@@ -211,8 +211,7 @@ impl H2ConnectionHelper {
             
             loop {
                 match Pin::new(&mut conn).poll(&mut cx) {
-                    Poll::Ready(Ok(())) => break,
-                    Poll::Ready(Err(_)) => break,
+                    Poll::Ready(Ok(()) | Err(_)) => break,
                     Poll::Pending => backoff.snooze(),
                 }
             }

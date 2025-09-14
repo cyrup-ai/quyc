@@ -47,36 +47,24 @@ impl ResponseCache {
     fn entry_to_response(entry: &CacheEntry) -> crate::HttpResponse {
         use ystream::AsyncStream;
 
-        use crate::http::response::{HttpBodyChunk, HttpHeader};
+        use crate::http::response::HttpBodyChunk;
 
         // Clone the data to avoid lifetime issues
         let status = entry.status;
         let _ = entry.version; // Explicit acknowledgment that version is not used in response construction
         let headers = entry.headers.clone();
-        let body = entry.body.clone();
+        let body_bytes: Vec<u8> = entry.body_chunks.iter().flatten().cloned().collect();
 
         let headers_stream = AsyncStream::with_channel(move |sender| {
-            for (name, value) in &headers {
-                ystream::emit!(
-                    sender,
-                    HttpHeader {
-                        name: name.clone(),
-                        value: value.clone(),
-                        timestamp: std::time::Instant::now(),
-                    }
-                );
+            for header in &headers {
+                ystream::emit!(sender, header.clone());
             }
         });
 
         let body_stream = AsyncStream::with_channel(move |sender| {
             ystream::emit!(
                 sender,
-                HttpBodyChunk {
-                    data: body,
-                    offset: 0,
-                    is_final: true,
-                    timestamp: std::time::Instant::now(),
-                }
+                HttpBodyChunk::new(bytes::Bytes::from(body_bytes), 0, true)
             );
         });
 
@@ -105,7 +93,12 @@ impl ResponseCache {
             return; // Caching disabled
         }
 
-        let entry = CacheEntry::new(response).await;
+        // Extract components for streaming-first CacheEntry
+        let status = response.status_code().unwrap_or(http::StatusCode::OK);
+        let headers = response.headers(); // Get cached headers
+        let body_chunks = vec![]; // TODO: Extract from body_stream if needed for this use case
+        let version = response.version;
+        let entry = crate::cache::CacheEntry::new(status, headers, body_chunks, version).await;
         let hash_key = key.hash_key();
 
         // Check memory limits

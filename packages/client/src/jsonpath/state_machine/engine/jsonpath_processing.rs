@@ -145,13 +145,20 @@ impl StreamStateMachine {
                         }
                     }
                 }
-                crate::jsonpath::ast::JsonSelector::Child { .. } => {
-                    // Property selectors will be handled when we encounter property names
-                    // For now, just add a placeholder navigation frame that will be updated
+                crate::jsonpath::ast::JsonSelector::Child { name, exact_match: _ } => {
+                    // Extract actual property name from Child selector AST
+                    // Use the real property name instead of empty string placeholder
                     jsonpath_state.push_navigation_frame(
-                        crate::jsonpath::deserializer::core::types::PathSegment::Property(String::new()),
-                        false
+                        crate::jsonpath::deserializer::core::types::PathSegment::Property(name.clone()),
+                        true // Mark as potential match for property evaluation
                     );
+                    
+                    // Advance selector for successful property name extraction
+                    match jsonpath_state.advance_selector() {
+                        crate::jsonpath::deserializer::core::types::SelectorAdvanceResult::Advanced(_) | crate::jsonpath::deserializer::core::types::SelectorAdvanceResult::ExpressionComplete => {
+                            // Property selector properly handled, continue with next selector or expression completed
+                        }
+                    }
                 }
                 crate::jsonpath::ast::JsonSelector::Filter { expression: _ } => {
                     // Filter selectors require object/array context for evaluation

@@ -58,28 +58,25 @@ impl TimeoutHandler {
         let cancel_flag = Arc::new(AtomicBool::new(false));
         let cancel_clone = cancel_flag.clone();
 
-        // Clone expression before moving into spawn_task
-        let expression_clone = expression.clone();
-
         // COOPERATIVE EXECUTION: Replace tokio spawn_blocking + block_on with ystream spawn_task
         // This eliminates all blocking operations and uses cooperative execution patterns
         Self::evaluate_with_cooperative_timeout(
-            expression_clone,
+            &expression,
             json_clone,
-            config,
+            &config,
             start_time,
-            cancel_flag,
+            &cancel_flag,
             cancel_clone,
         )
     }
 
     /// Cooperative implementation of timeout evaluation with elite polling backoff
     fn evaluate_with_cooperative_timeout(
-        expression: String,
+        expression: &str,
         json_clone: Value,
-        config: TimeoutConfig,
+        config: &TimeoutConfig,
         start_time: Instant,
-        cancel_flag: Arc<AtomicBool>,
+        cancel_flag: &Arc<AtomicBool>,
         cancel_clone: Arc<AtomicBool>,
     ) -> JsonPathResult<Vec<Value>> {
         if config.log_timeouts {
@@ -87,7 +84,7 @@ impl TimeoutHandler {
         }
 
         // Clone expression before moving into spawn_task
-        let expression_for_task = expression.clone();
+        let expression_for_task = expression.to_string();
 
         // ELITE COOPERATIVE EXECUTION: Replace spawn_blocking with ystream spawn_task
         // This provides cooperative execution without blocking the runtime
@@ -118,7 +115,7 @@ impl TimeoutHandler {
                             );
                         }
                         return Err(crate::jsonpath::error::invalid_expression_error(
-                            &expression,
+                            expression,
                             format!("evaluation task failed: {e:?}"),
                             None,
                         ));
@@ -131,7 +128,7 @@ impl TimeoutHandler {
                             );
                         }
                         return Err(crate::jsonpath::error::invalid_expression_error(
-                            &expression,
+                            expression,
                             format!("evaluation task panicked: {e:?}"),
                             None,
                         ));

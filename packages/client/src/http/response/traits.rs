@@ -29,7 +29,7 @@ impl ystream::prelude::MessageChunk for HttpResponse {
             cached_etag: once_cell::sync::OnceCell::new(),
             cached_last_modified: once_cell::sync::OnceCell::new(),
             cached_headers: RwLock::new(None),
-            cached_body: RwLock::new(None),
+            response_source: super::types::ResponseSource::Error("Default response".to_string()),
         }
     }
 

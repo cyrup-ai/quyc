@@ -16,6 +16,8 @@ use crate::http::response::{HttpResponse, HttpChunk};
 use crate::protocols::strategy_trait::ProtocolStrategy;
 use crate::protocols::response_converter::convert_http_chunks_to_response;
 use crate::protocols::strategy::H2Config;
+use crate::tls::TlsManager;
+use std::sync::Arc;
 
 /// Request execution context for H2 protocol
 ///
@@ -50,12 +52,14 @@ enum H2Stream {
 #[derive(Clone)]
 pub struct H2Strategy {
     config: H2Config,
+    tls_manager: Arc<TlsManager>, // Reusable TLS manager for connection pooling
 }
 
 impl H2Strategy {
     #[must_use] 
     pub fn new(config: H2Config) -> Self {
-        Self { config }
+        let tls_manager = Arc::new(TlsManager::with_config(crate::tls::TlsConfig::ai_optimized()));
+        Self { config, tls_manager }
     }
 }
 
@@ -66,22 +70,6 @@ impl Default for H2Strategy {
 }
 
 impl H2Strategy {
-    /// Create connection based on URL scheme
-    async fn create_connection(url: &url::Url, host: &str, port: u16) -> Result<H2Stream, String> {
-        if url.scheme() == "https" {
-            let tls_manager = crate::tls::TlsManager::new();
-            let tls_stream = tls_manager
-                .create_connection(host, port)
-                .await
-                .map_err(|e| format!("TLS connection error: {e:?}"))?;
-            Ok(H2Stream::Tls(Box::new(tls_stream)))
-        } else {
-            let tcp_stream = TcpStream::connect((host, port))
-                .await
-                .map_err(|e| format!("TCP connection error: {e:?}"))?;
-            Ok(H2Stream::Plain(tcp_stream))
-        }
-    }
 
     /// Send H2 request using client (generic over connection type)
     async fn send_h2_request(
@@ -244,6 +232,7 @@ impl H2Strategy {
         headers: http::HeaderMap,
         body_bytes: Option<Bytes>,
         h2_config: H2Config,
+        tls_manager: Arc<TlsManager>,
     ) {
         use ystream::spawn_task;
         
@@ -257,7 +246,7 @@ impl H2Strategy {
                 headers,
                 body_bytes,
             };
-            Self::execute_with_runtime(context, &h2_config)
+            Self::execute_with_runtime(context, &h2_config, &tls_manager)
         });
         
         match connection_and_request_task.collect() {
@@ -394,25 +383,28 @@ impl H2Strategy {
     fn execute_with_runtime(
         context: RequestExecutionContext<'_>,
         h2_config: &H2Config,
+        tls_manager: &TlsManager,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
         // Convert async execution to cooperative processing
-        Self::execute_with_cooperative_runtime(context, h2_config)
+        Self::execute_with_cooperative_runtime(&context, h2_config, tls_manager)
     }
 
-    /// Execute H2 request cooperatively without async/await or block_on
+    /// Execute H2 request cooperatively without async/await or `block_on`
     fn execute_with_cooperative_runtime(
-        context: RequestExecutionContext<'_>,
+        context: &RequestExecutionContext<'_>,
         h2_config: &H2Config,
+        tls_manager: &TlsManager,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
         // Extract owned data to avoid lifetime issues
         let url_owned = context.url.clone();
         let host_owned = context.host.to_string();
         let method_owned = context.method.clone();
-        let uri_owned = context.uri.to_string();
+        let request_uri_owned = context.uri.to_string();
         let headers_owned = context.headers.clone();
         let body_bytes_owned = context.body_bytes.clone();
         let port = context.port;
         let h2_config_owned = h2_config.clone();
+        let tls_manager_owned = tls_manager.clone();
         
         let connection_task = spawn_task(move || {
             let owned_context = RequestExecutionContext {
@@ -420,11 +412,11 @@ impl H2Strategy {
                 host: &host_owned,
                 port,
                 method: &method_owned,
-                uri: &uri_owned,
+                uri: &request_uri_owned,
                 headers: headers_owned,
                 body_bytes: body_bytes_owned,
             };
-            Self::create_h2_connection_cooperative(owned_context, &h2_config_owned)
+            Self::create_h2_connection_cooperative(owned_context, &h2_config_owned, &tls_manager_owned)
         });
         
         connection_task.collect()
@@ -435,26 +427,49 @@ impl H2Strategy {
     fn create_h2_connection_cooperative(
         context: RequestExecutionContext<'_>,
         h2_config: &H2Config,
+        tls_manager: &TlsManager,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
         // Elite polling setup
         let waker = futures::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
         let backoff = Backoff::new();
 
-        // Create TCP connection
-        let tcp_stream = std::net::TcpStream::connect(format!("{}:{}", context.host, context.port))
-            .map_err(|e| format!("TCP connection failed: {e}"))?;
-
-        // Convert to tokio TcpStream
-        let tokio_tcp = tokio::net::TcpStream::from_std(tcp_stream)
-            .map_err(|e| format!("TcpStream conversion failed: {e}"))?;
-
-        // Create appropriate stream based on scheme
+        // Create appropriate stream based on scheme - no double connection
         let h2_stream = if context.url.scheme() == "https" {
-            // For HTTPS, we'd need TLS here - simplified for now
-            H2Stream::Plain(tokio_tcp)
+            // Use reusable TLS manager with cooperative polling
+            let mut tls_future = Box::pin(tls_manager.create_connection(context.host, context.port));
+            
+            // Cooperative polling until TLS connection is ready
+            let tls_stream = loop {
+                match tls_future.as_mut().poll(&mut cx) {
+                    Poll::Ready(Ok(stream)) => break stream,
+                    Poll::Ready(Err(e)) => return Err(format!("TLS connection failed for {}:{}: {e}", context.host, context.port)),
+                    Poll::Pending => backoff.snooze(), // Cooperative yield
+                }
+            };
+            
+            H2Stream::Tls(Box::new(tls_stream))
         } else {
-            H2Stream::Plain(tokio_tcp)
+            // Create async TCP connection for plain HTTP with cooperative polling
+            let tcp_addr = format!("{}:{}", context.host, context.port);
+            let mut tcp_future = Box::pin(tokio::net::TcpStream::connect(tcp_addr));
+            
+            // Cooperative polling loop for TCP connection
+            let tcp_stream = loop {
+                match tcp_future.as_mut().poll(&mut cx) {
+                    Poll::Ready(Ok(stream)) => break stream,
+                    Poll::Ready(Err(e)) => {
+                        return Err(format!("Async TCP connection failed for {}:{}: {e}", context.host, context.port));
+                    }
+                    Poll::Pending => {
+                        // Yield execution cooperatively
+                        backoff.snooze();
+                        continue;
+                    }
+                }
+            };
+                
+            H2Stream::Plain(tcp_stream)
         };
 
         // Execute H2 request cooperatively
@@ -587,8 +602,7 @@ impl H2Strategy {
 
         loop {
             match Pin::new(&mut connection).poll(&mut cx) {
-                Poll::Ready(Ok(())) => break,
-                Poll::Ready(Err(_)) => break,
+                Poll::Ready(Ok(()) | Err(_)) => break,
                 Poll::Pending => backoff.snooze(),
             }
         }
@@ -604,8 +618,7 @@ impl H2Strategy {
 
         loop {
             match Pin::new(&mut connection).poll(&mut cx) {
-                Poll::Ready(Ok(())) => break,
-                Poll::Ready(Err(_)) => break,
+                Poll::Ready(Ok(()) | Err(_)) => break,
                 Poll::Pending => backoff.snooze(),
             }
         }
@@ -626,8 +639,9 @@ impl ProtocolStrategy for H2Strategy {
         };
 
         // Create streaming response using dedicated thread
+        let tls_manager_clone = self.tls_manager.clone();
         let chunk_stream = AsyncStream::<HttpChunk, 1024>::with_channel(move |sender| {
-            Self::execute_request_in_thread_static(sender, connection_info, method, uri, headers, body_bytes, h2_config);
+            Self::execute_request_in_thread_static(sender, connection_info, method, uri, headers, body_bytes, h2_config, tls_manager_clone);
         });
         
         convert_http_chunks_to_response(chunk_stream, 1)

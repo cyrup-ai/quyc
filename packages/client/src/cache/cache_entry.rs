@@ -9,18 +9,21 @@ use std::{
 };
 
 use bytes::Bytes;
-use http::{HeaderMap, StatusCode, Version};
+use http::{StatusCode, Version};
 
-use crate::http::response::HttpResponse;
+use crate::http::response::HttpHeader;
 use crate::cache::http_date::httpdate;
 
-/// Cached response entry with metadata
+/// Cached response entry with metadata - stores individual chunks to preserve boundaries
 #[derive(Debug)]
 pub struct CacheEntry {
-    /// Cached response data (materialized from streams)
+    /// Cached response status
     pub status: StatusCode,
-    pub headers: HeaderMap,
-    pub body: Bytes,
+    /// Cached response headers (collected from headers stream)
+    pub headers: Vec<HttpHeader>,
+    /// Cached body chunks preserving original boundaries for streaming compatibility
+    pub body_chunks: Vec<Bytes>,
+    /// HTTP version
     pub version: Version,
     /// Cache creation timestamp
     pub created_at: Instant,
@@ -34,19 +37,21 @@ pub struct CacheEntry {
     pub last_modified: Option<SystemTime>,
     /// Hit count for LRU tracking
     pub hit_count: AtomicU64,
-    /// Size in bytes for memory management
+    /// Size in bytes for memory management (sum of all chunks)
     pub size_bytes: u64,
 }
 
 impl CacheEntry {
-    /// Create new cache entry from HTTP response
-    #[allow(clippy::unused_async)]
-    pub async fn new(response: HttpResponse) -> Self {
+    /// Create new cache entry from individual chunks (streaming-first compatible)
+    /// 
+    /// This method preserves chunk boundaries for `JSONPath` compatibility
+    pub async fn new(
+        status: StatusCode,
+        headers: Vec<HttpHeader>,
+        body_chunks: Vec<Bytes>,
+        version: Version,
+    ) -> Self {
         let now = Instant::now();
-
-        // Collect headers from the streaming response
-        let headers_result = response.collect_headers();
-        let headers = headers_result.unwrap_or_else(|_| Vec::new());
         
         let etag = headers
             .iter()
@@ -68,18 +73,14 @@ impl CacheEntry {
         }
         let expires_at = Self::parse_expires(&header_map);
 
-        // Collect body and estimate response size
-        let body = response.collect_body();
-        let size_bytes = body.len() as u64 + headers.len() as u64 * 64; // Estimate header overhead
-
-        // Extract status from atomic field
-        let status = response.status_code().unwrap_or(StatusCode::OK);
-        let version = response.version;
+        // Calculate total size from individual chunks
+        let size_bytes = body_chunks.iter().map(|chunk| chunk.len() as u64).sum::<u64>()
+            + headers.len() as u64 * 64; // Estimate header overhead
 
         Self {
             status,
-            headers: header_map,
-            body: body.into(),
+            headers,
+            body_chunks,
             version,
             created_at: now,
             last_accessed: now,
@@ -163,7 +164,7 @@ impl Clone for CacheEntry {
         Self {
             status: self.status,
             headers: self.headers.clone(),
-            body: self.body.clone(),
+            body_chunks: self.body_chunks.clone(),
             version: self.version,
             created_at: self.created_at,
             last_accessed: self.last_accessed,

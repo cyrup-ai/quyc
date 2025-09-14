@@ -11,7 +11,6 @@ use bytes::Bytes;
 use ystream::AsyncStream;
 
 /// Response source enumeration for header collection
-#[derive(Debug)]
 pub enum ResponseSource {
     Stream(Box<dyn Iterator<Item = HttpChunk> + Send>),
     Cached { headers: Vec<(String, String)>, body: Vec<u8> },
@@ -56,9 +55,6 @@ pub struct HttpResponse {
     /// Cached headers collected from the stream
     pub(super) cached_headers: RwLock<Option<Vec<HttpHeader>>>,
     
-    /// Cached body bytes collected from the stream
-    pub(super) cached_body: RwLock<Option<Vec<u8>>>,
-
     /// Response source for header collection
     pub(super) response_source: ResponseSource,
 }

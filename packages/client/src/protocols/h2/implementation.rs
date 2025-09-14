@@ -185,8 +185,7 @@ impl H2Chunk {
         loop {
             let pinned_conn = Pin::new(&mut connection);
             match Future::poll(pinned_conn, &mut cx) {
-                Poll::Ready(Ok(())) => break, // Connection completed normally
-                Poll::Ready(Err(_)) => break, // Connection error
+                Poll::Ready(Ok(()) | Err(_)) => break, // Connection completed normally or error
                 Poll::Pending => {
                     backoff.snooze();
                 }
@@ -282,7 +281,7 @@ impl H2Chunk {
         }
     }
 
-    /// Convert HTTP headers to HashMap
+    /// Convert HTTP headers to `HashMap`
     fn convert_headers_to_map(headers: &http::HeaderMap) -> HashMap<String, String> {
         let mut header_map = HashMap::new();
         for (name, value) in headers {

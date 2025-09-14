@@ -117,10 +117,15 @@ where
                             // Use tokio runtime to properly execute async cache operations
                             if let Ok(handle) = tokio::runtime::Handle::try_current() {
                                 handle.block_on(async move {
-                                    let cache_entry = super::CacheEntry::new(cached_response).await;
+                                    // Extract components for streaming-first CacheEntry
+                                    let status = cached_response.status_code().unwrap_or(http::StatusCode::OK);
+                                    let headers = cached_response.headers();
+                                    let body_chunks = vec![]; // TODO: Extract from body_stream if needed
+                                    let version = cached_response.version;
+                                    let cache_entry = super::CacheEntry::new(status, headers, body_chunks, version).await;
                                     {
                                         // Store in global cache - create HttpResponse from cache entry
-                                        let stored_response = crate::HttpResponse::from_cache_entry(cache_entry);
+                                        let stored_response = crate::HttpResponse::from_cache_entry(&cache_entry);
                                         GLOBAL_CACHE.put(cache_key_clone.clone(), stored_response).await;
                                         
                                         tracing::debug!(

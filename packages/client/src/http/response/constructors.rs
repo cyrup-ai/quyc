@@ -32,55 +32,13 @@ impl HttpResponse {
             cached_etag: once_cell::sync::OnceCell::new(),
             cached_last_modified: once_cell::sync::OnceCell::new(),
             cached_headers: RwLock::new(None),
-            cached_body: RwLock::new(None),
+            response_source: super::types::ResponseSource::Error("Empty response".to_string()),
         }
     }
 
     /// Create `HttpResponse` from cached entry
     /// 
-    /// Converts a `CacheEntry` back into an `HttpResponse` for serving cached responses.
-    pub fn from_cache_entry(cache_entry: crate::cache::cache_entry::CacheEntry) -> Self {
-        // Create channels for streaming the cached data
-        let (headers_sender, headers_stream) = AsyncStream::channel();
-        let (body_sender, body_stream) = AsyncStream::channel();
-        let (_, trailers_stream) = AsyncStream::channel(); // No trailers in cache
 
-        // Emit cached headers
-        for (name, value) in &cache_entry.headers {
-            let http_header = HttpHeader {
-                name: name.clone(),
-                value: value.clone(),
-                timestamp: Instant::now(),
-            };
-            // Emit header to stream
-            drop(headers_sender.send(http_header));
-        }
-
-        // Emit cached body as single chunk
-        if !cache_entry.body.is_empty() {
-            let body_chunk = HttpBodyChunk::new(cache_entry.body.clone(), 0, true);
-            drop(body_sender.send(body_chunk));
-        }
-
-        Self {
-            status: AtomicU16::new(cache_entry.status.as_u16()),
-            headers_internal: headers_stream,
-            body_internal: body_stream,
-            trailers_internal: trailers_stream,
-            version: cache_entry.version,
-            stream_id: 0, // Cache entries don't have stream IDs
-            cached_etag: if let Some(etag) = cache_entry.etag {
-                let cell = once_cell::sync::OnceCell::new();
-                cell.set(etag).ok();
-                cell
-            } else {
-                once_cell::sync::OnceCell::new()
-            },
-            cached_last_modified: once_cell::sync::OnceCell::new(), // Would need conversion from SystemTime
-            cached_headers: RwLock::new(None),
-            cached_body: RwLock::new(Some(cache_entry.body.to_vec())),
-        }
-    }
 
     /// Create `HttpResponse` from HTTP/2 response
     #[must_use] 
@@ -115,7 +73,7 @@ impl HttpResponse {
             cached_etag: once_cell::sync::OnceCell::new(),
             cached_last_modified: once_cell::sync::OnceCell::new(),
             cached_headers: RwLock::new(None),
-            cached_body: RwLock::new(None),
+            response_source: super::types::ResponseSource::Stream(Box::new(std::iter::empty())),
         }
     }
 
@@ -152,7 +110,7 @@ impl HttpResponse {
             cached_etag: once_cell::sync::OnceCell::new(),
             cached_last_modified: once_cell::sync::OnceCell::new(),
             cached_headers: RwLock::new(None),
-            cached_body: RwLock::new(None),
+            response_source: super::types::ResponseSource::Stream(Box::new(std::iter::empty())),
         }
     }
 
@@ -173,6 +131,9 @@ impl HttpResponse {
         // Intentionally ignore send result - error response setup
         drop(headers_sender.send(content_type_header));
 
+        // Clone message for response_source before moving it
+        let message_for_source = message.clone();
+        
         // Emit error message as body
         let error_chunk = HttpBodyChunk::new(
             Bytes::from(message), 
@@ -192,7 +153,7 @@ impl HttpResponse {
             cached_etag: once_cell::sync::OnceCell::new(),
             cached_last_modified: once_cell::sync::OnceCell::new(),
             cached_headers: RwLock::new(None),
-            cached_body: RwLock::new(None),
+            response_source: super::types::ResponseSource::Error(message_for_source),
         }
     }
 }

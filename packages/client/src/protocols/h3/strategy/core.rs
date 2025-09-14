@@ -226,7 +226,7 @@ impl ProtocolStrategy for H3Strategy {
                     headers,
                     body_data,
                 };
-                Self::execute_with_runtime(context, &h3_config)
+                Self::execute_with_runtime(&context, &h3_config)
             });
             
             match connection_and_request_task.collect() {
@@ -281,14 +281,14 @@ impl ProtocolStrategy for H3Strategy {
 impl H3Strategy {
     /// Execute H3 request with proper runtime handling and real response parsing
     fn execute_with_runtime(
-        context: RequestExecutionContext<'_>,
+        context: &RequestExecutionContext<'_>,
         h3_config: &H3Config,
     ) -> Result<(http::StatusCode, http::HeaderMap, AsyncStream<crate::http::HttpChunk, 1024>), String> {
         // Convert to cooperative task execution - extract owned data
         let url_owned = context._url.clone();
         let host_owned = context.host.to_string();
         let method_owned = context.method.clone();
-        let uri_owned = context.uri.to_string();
+        let request_uri_owned = context.uri.to_string();
         let headers_owned = context.headers.clone();
         let body_data_owned = context.body_data.clone();
         let port = context.port;
@@ -301,7 +301,7 @@ impl H3Strategy {
                 &host_owned,
                 port,
                 &method_owned,
-                &uri_owned,
+                &request_uri_owned,
                 headers_owned,
                 body_data_owned,
                 &h3_config_owned
@@ -313,7 +313,7 @@ impl H3Strategy {
             .map_err(|_| "HTTP/3 connection establishment failed".to_string())?
     }
     
-    /// Execute H3 request cooperatively without async/await or block_on
+    /// Execute H3 request cooperatively without async/await or `block_on`
     fn execute_with_cooperative_runtime_owned(
         _url: &url::Url,
         host: &str,
@@ -331,7 +331,7 @@ impl H3Strategy {
         
         // Create QUIC connection - this is synchronous
         let scid = generate_connection_id();
-        let peer_addr = format!("{}:{}", host, port).parse()
+        let peer_addr = format!("{host}:{port}").parse()
             .map_err(|e| format!("Peer address parse error: {e}"))?;
         let local_addr = Self::resolve_local_address(h3_config, &peer_addr);
 

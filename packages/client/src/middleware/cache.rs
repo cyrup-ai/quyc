@@ -7,7 +7,7 @@ use std::sync::Arc;
 use ystream::AsyncStream;
 use bytes::Bytes;
 use super::Middleware;
-use crate::cache::{CacheKey, CacheEntry, GLOBAL_CACHE, httpdate};
+use crate::cache::{CacheKey, GLOBAL_CACHE, httpdate};
 use crate::http::response::{HttpBodyChunk, HttpHeader};
 use crate::{HttpRequest, HttpResponse};
 
@@ -148,6 +148,7 @@ impl Middleware for CacheMiddleware {
         };
         let cache_key = Self::generate_cache_key_from_context(&context);
         let (stream_id, version) = (response.stream_id, response.version);
+        let status = response.status_code().unwrap_or(http::StatusCode::OK);
         let (headers_stream, body_stream, trailers_stream) = response.into_streams();
 
         // Create response streams for forwarding to client
@@ -204,7 +205,7 @@ impl Middleware for CacheMiddleware {
             
             // Create cache entry if we have data
             if !cached_body_chunks.is_empty() || !cached_headers.is_empty() {
-                Self::create_cache_entry_background(cache_key, cached_headers, cached_body_chunks, total_body_size);
+                Self::create_cache_entry_background(cache_key, status, cached_headers, cached_body_chunks, version, total_body_size);
             }
         });
 
@@ -237,44 +238,35 @@ impl CacheMiddleware {
 
     fn create_cache_entry_background(
         cache_key: CacheKey,
+        status: http::StatusCode,
         cached_headers: Vec<HttpHeader>,
         cached_body_chunks: Vec<Bytes>,
+        version: http::Version,
         total_body_size: usize,
     ) {
-        let cached_body: Vec<u8> = cached_body_chunks.into_iter().flatten().collect();
-        
-        let (cache_entry_headers_tx, cache_entry_headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
-        let (cache_entry_body_tx, cache_entry_body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
-        let (_, cache_entry_trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
-        
-        for header in cached_headers {
-            ystream::emit!(cache_entry_headers_tx, header);
-        }
-        
-        if !cached_body.is_empty() {
-            let body_chunk = HttpBodyChunk::new(Bytes::from(cached_body), 0, true);
-            ystream::emit!(cache_entry_body_tx, body_chunk);
-        }
-        
-        let cache_response = HttpResponse::new(
-            cache_entry_headers_stream,
-            cache_entry_body_stream, 
-            cache_entry_trailers_stream,
-            http::Version::HTTP_11,
-            0,
-        );
+        // STREAMING-FIRST FIX: Store individual chunks to preserve boundaries for JSONPath
+        // This is the critical fix that enables JSONPath to work with cached responses
         
         ystream::spawn_task(move || {
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
                 handle.block_on(async move {
-                    let cache_entry = CacheEntry::new(cache_response).await;
-                    GLOBAL_CACHE.put(cache_key.clone(), HttpResponse::from_cache_entry(cache_entry)).await;
+                    // Create cache entry with individual chunks preserved
+                    let cache_entry = crate::cache::CacheEntry::new(
+                        status,
+                        cached_headers,
+                        cached_body_chunks,
+                        version,
+                    ).await;
+                    
+                    // Store the cached response with streaming boundaries preserved
+                    let cached_response = HttpResponse::from_cache_entry(&cache_entry);
+                    GLOBAL_CACHE.put(cache_key.clone(), cached_response).await;
                     
                     tracing::debug!(
                         target: "quyc::middleware::cache",
                         cache_key = %cache_key.url,
                         body_size = total_body_size,
-                        "Streaming response successfully cached in background"
+                        "Streaming response successfully cached with boundaries preserved"
                     );
                 });
             } else {
