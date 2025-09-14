@@ -93,6 +93,8 @@ impl FilterParser<'_> {
             Some(Token::Number(n)) => {
                 let value = *n;
                 self.consume_token();
+                // Intentional precision loss for range comparison - f64 can represent i64 range bounds
+                #[allow(clippy::cast_precision_loss)]
                 if value.fract() == 0.0 && value >= i64::MIN as f64 && value <= i64::MAX as f64 {
                     // Safe cast: value is whole number within i64 range
                     #[allow(clippy::cast_possible_truncation)]
@@ -133,7 +135,7 @@ impl FilterParser<'_> {
             Some(Token::LeftParen) => {
                 self.consume_token();
                 let expr = self.parse_logical_or()?;
-                self.expect_token(Token::RightParen)?;
+                self.expect_token(&Token::RightParen)?;
                 Ok(expr)
             }
             Some(Token::Identifier(name)) => {
@@ -144,7 +146,7 @@ impl FilterParser<'_> {
                 if matches!(self.peek_token(), Some(Token::LeftParen)) {
                     self.consume_token(); // consume '('
                     let args = self.parse_function_arguments()?;
-                    self.expect_token(Token::RightParen)?;
+                    self.expect_token(&Token::RightParen)?;
 
                     // RFC 9535: Validate function argument count
                     self.validate_function_arguments(&name, &args)?;
@@ -173,6 +175,8 @@ impl FilterParser<'_> {
 
     /// Parse `JSONPath` expression starting with $ or @
     fn parse_root_jsonpath(&mut self) -> JsonPathResult<FilterExpression> {
+        use crate::jsonpath::ast::JsonSelector;
+        
         // Parse JSONPath expression starting with $ or @
         let mut jsonpath_tokens = Vec::new();
 
@@ -199,7 +203,6 @@ impl FilterParser<'_> {
         }
 
         // Parse the collected tokens into selectors
-        use crate::jsonpath::ast::JsonSelector;
 
         if jsonpath_tokens.is_empty() {
             return Err(invalid_expression_error(

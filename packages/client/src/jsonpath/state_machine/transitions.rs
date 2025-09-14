@@ -87,14 +87,14 @@ pub fn attempt_recovery(machine: &mut StreamStateMachine) -> bool {
 /// Check if current state allows transition to target state
 pub fn can_transition_to(current: &JsonStreamState, target_state: StateType) -> bool {
     match (current, target_state) {
-        (JsonStreamState::Initial, StateType::Navigating) => true,
-        (JsonStreamState::Navigating { .. }, StateType::Streaming) => true,
-        (JsonStreamState::Navigating { .. }, StateType::ProcessingObject) => true,
-        (JsonStreamState::StreamingArray { .. }, StateType::ProcessingObject) => true,
-        (JsonStreamState::ProcessingObject { .. }, StateType::Streaming) => true,
-        (_, StateType::Finishing) => true,
-        (_, StateType::Complete) => true,
-        (_, StateType::Error) => true,
+        // Valid transitions: all return true
+        (JsonStreamState::Initial, StateType::Navigating)
+        | (JsonStreamState::Navigating { .. }, StateType::Streaming | StateType::ProcessingObject)
+        | (JsonStreamState::StreamingArray { .. }, StateType::ProcessingObject)
+        | (JsonStreamState::ProcessingObject { .. }, StateType::Streaming)
+        | (_, StateType::Finishing | StateType::Complete | StateType::Error) => true,
+        
+        // All other transitions are invalid
         _ => false,
     }
 }

@@ -48,140 +48,150 @@ impl ValueComparator {
         _existing_properties: &HashSet<String>,
     ) -> JsonPathResult<bool> {
         match (left, right) {
-            (FilterValue::Integer(a), FilterValue::Integer(b)) => Ok(match op {
-                ComparisonOp::Equal => a == b,
-                ComparisonOp::NotEqual => a != b,
-                ComparisonOp::Less => a < b,
-                ComparisonOp::LessEq => a <= b,
-                ComparisonOp::Greater => a > b,
-                ComparisonOp::GreaterEq => a >= b,
-                _ => false,
-            }),
-            (FilterValue::Number(a), FilterValue::Number(b)) => Ok(match op {
-                ComparisonOp::Equal => (a - b).abs() < f64::EPSILON,
-                ComparisonOp::NotEqual => (a - b).abs() >= f64::EPSILON,
-                ComparisonOp::Less => a < b,
-                ComparisonOp::LessEq => a <= b,
-                ComparisonOp::Greater => a > b,
-                ComparisonOp::GreaterEq => a >= b,
-                _ => false,
-            }),
-            (FilterValue::String(a), FilterValue::String(b)) => Ok(match op {
-                ComparisonOp::Equal => a == b,
-                ComparisonOp::NotEqual => a != b,
-                ComparisonOp::Less => a < b,
-                ComparisonOp::LessEq => a <= b,
-                ComparisonOp::Greater => a > b,
-                ComparisonOp::GreaterEq => a >= b,
-                _ => false,
-            }),
-            (FilterValue::Boolean(a), FilterValue::Boolean(b)) => Ok(match op {
-                ComparisonOp::Equal => a == b,
-                ComparisonOp::NotEqual => a != b,
-                _ => false,
-            }),
-            // RFC 9535: Missing properties context-aware comparison
-            (FilterValue::Missing, FilterValue::Null) => {
-                PropertyResolver::with_missing_context(|context_info| {
-                    tracing::debug!(
-                        target: "quyc::jsonpath::filter",
-                        context = ?context_info,
-                        op = ?op,
-                        "Missing vs Null comparison with RFC 9535 context"
-                    );
-                    if let Some((property_name, exists_in_context)) = context_info {
-                        // Clear the context after use
-                        PropertyResolver::clear_missing_context();
-                        let result = match op {
-                            ComparisonOp::NotEqual => exists_in_context, /* missing != null only if property exists somewhere */
-                            _ => false, // missing is never equal to null (and false for other comparisons)
-                        };
-                        tracing::debug!(
-                            target: "quyc::jsonpath::filter",
-                            property = %property_name,
-                            exists_in_context = exists_in_context,
-                            result = result,
-                            "Context-aware comparison result"
-                        );
-                        Ok(result)
-                    } else {
-                        // Fallback: missing properties don't participate in comparisons
-                        tracing::debug!(
-                            target: "quyc::jsonpath::filter",
-                            "No context available for missing property comparison, returning false"
-                        );
-                        Ok(false)
-                    }
-                })
-            }
-            (FilterValue::Null, FilterValue::Missing) => {
-                PropertyResolver::with_missing_context(|context_info| {
-                    if let Some((_, exists_in_context)) = context_info {
-                        // Clear the context after use
-                        PropertyResolver::clear_missing_context();
-                        Ok(match op {
-                            ComparisonOp::NotEqual => exists_in_context, /* null != missing only if property exists somewhere */
-                            _ => false, // null is never equal to missing (and false for other comparisons)
-                        })
-                    } else {
-                        // Fallback: missing properties don't participate in comparisons
-                        Ok(false)
-                    }
-                })
-            }
-            // Other missing property comparisons always false
+            (FilterValue::Integer(a), FilterValue::Integer(b)) => Ok(Self::compare_integers(*a, *b, op)),
+            (FilterValue::Number(a), FilterValue::Number(b)) => Ok(Self::compare_numbers(*a, *b, op)),
+            (FilterValue::String(a), FilterValue::String(b)) => Ok(Self::compare_strings(a, b, op)),
+            (FilterValue::Boolean(a), FilterValue::Boolean(b)) => Ok(Self::compare_booleans(*a, *b, op)),
+            (FilterValue::Missing, FilterValue::Null) => Self::compare_missing_vs_null(op),
+            (FilterValue::Null, FilterValue::Missing) => Self::compare_null_vs_missing(op),
             (FilterValue::Missing, _) | (_, FilterValue::Missing) => Ok(false),
-            // RFC 9535: Null value comparisons
-            (FilterValue::Null, FilterValue::Null) => Ok(match op {
-                ComparisonOp::Equal => true,
-                _ => false, // NotEqual and other operations are false for null == null
-            }),
-            (FilterValue::Null, _) | (_, FilterValue::Null) => Ok(match op {
-                ComparisonOp::NotEqual => true,
-                _ => false, // Equal and other operations are false for null comparisons
-            }),
-            // Type coercion for number/integer comparisons with safe precision handling
-            (FilterValue::Integer(a), FilterValue::Number(b)) => {
-                // Use safe integer to f64 conversion that preserves precision when possible
-                let safe_float = if a.abs() > (1i64 << 53) {
-                    // For very large integers that might lose precision in f64,
-                    // compare as strings to maintain exact precision
-                    return Self::compare_values(
-                        &FilterValue::String(a.to_string()),
-                        op,
-                        &FilterValue::String(b.to_string()),
-                    );
-                } else {
-                    // Safe to convert to f64 without precision loss
-                    *a as f64
-                };
-                Self::compare_values(
-                    &FilterValue::Number(safe_float),
-                    op,
-                    &FilterValue::Number(*b),
-                )
-            },
-            (FilterValue::Number(a), FilterValue::Integer(b)) => {
-                // Use safe integer to f64 conversion that preserves precision when possible
-                let safe_float = if b.abs() > (1i64 << 53) {
-                    // For very large integers that might lose precision in f64,
-                    // compare as strings to maintain exact precision
-                    return Self::compare_values(
-                        &FilterValue::String(a.to_string()),
-                        op,
-                        &FilterValue::String(b.to_string()),
-                    );
-                } else {
-                    // Safe to convert to f64 without precision loss
-                    *b as f64
-                };
-                Self::compare_values(
-                    &FilterValue::Number(*a),
-                    op,
-                    &FilterValue::Number(safe_float),
-                )
-            },
-            _ => Ok(false), // Other cross-type comparisons are false
+            (FilterValue::Null, FilterValue::Null) => Ok(Self::compare_null_vs_null(op)),
+            (FilterValue::Null, _) | (_, FilterValue::Null) => Ok(Self::compare_null_vs_other(op)),
+            (FilterValue::Integer(a), FilterValue::Number(b)) => Self::compare_integer_vs_number(*a, *b, op),
+            (FilterValue::Number(a), FilterValue::Integer(b)) => Self::compare_number_vs_integer(*a, *b, op),
+            _ => Ok(false),
         }
+    }
+
+    fn compare_integers(a: i64, b: i64, op: ComparisonOp) -> bool {
+        match op {
+            ComparisonOp::Equal => a == b,
+            ComparisonOp::NotEqual => a != b,
+            ComparisonOp::Less => a < b,
+            ComparisonOp::LessEq => a <= b,
+            ComparisonOp::Greater => a > b,
+            ComparisonOp::GreaterEq => a >= b,
+            _ => false,
+        }
+    }
+
+    fn compare_numbers(a: f64, b: f64, op: ComparisonOp) -> bool {
+        match op {
+            ComparisonOp::Equal => (a - b).abs() < f64::EPSILON,
+            ComparisonOp::NotEqual => (a - b).abs() >= f64::EPSILON,
+            ComparisonOp::Less => a < b,
+            ComparisonOp::LessEq => a <= b,
+            ComparisonOp::Greater => a > b,
+            ComparisonOp::GreaterEq => a >= b,
+            _ => false,
+        }
+    }
+
+    fn compare_strings(a: &str, b: &str, op: ComparisonOp) -> bool {
+        match op {
+            ComparisonOp::Equal => a == b,
+            ComparisonOp::NotEqual => a != b,
+            ComparisonOp::Less => a < b,
+            ComparisonOp::LessEq => a <= b,
+            ComparisonOp::Greater => a > b,
+            ComparisonOp::GreaterEq => a >= b,
+            _ => false,
+        }
+    }
+
+    fn compare_booleans(a: bool, b: bool, op: ComparisonOp) -> bool {
+        match op {
+            ComparisonOp::Equal => a == b,
+            ComparisonOp::NotEqual => a != b,
+            _ => false,
+        }
+    }
+
+    fn compare_missing_vs_null(op: ComparisonOp) -> JsonPathResult<bool> {
+        PropertyResolver::with_missing_context(|context_info| {
+            tracing::debug!(
+                target: "quyc::jsonpath::filter",
+                context = ?context_info,
+                op = ?op,
+                "Missing vs Null comparison with RFC 9535 context"
+            );
+            if let Some((property_name, exists_in_context)) = context_info {
+                PropertyResolver::clear_missing_context();
+                let result = match op {
+                    ComparisonOp::NotEqual => exists_in_context,
+                    _ => false,
+                };
+                tracing::debug!(
+                    target: "quyc::jsonpath::filter",
+                    property = %property_name,
+                    exists_in_context = exists_in_context,
+                    result = result,
+                    "Context-aware comparison result"
+                );
+                Ok(result)
+            } else {
+                tracing::debug!(
+                    target: "quyc::jsonpath::filter",
+                    "No context available for missing property comparison, returning false"
+                );
+                Ok(false)
+            }
+        })
+    }
+
+    fn compare_null_vs_missing(op: ComparisonOp) -> JsonPathResult<bool> {
+        PropertyResolver::with_missing_context(|context_info| {
+            if let Some((_, exists_in_context)) = context_info {
+                PropertyResolver::clear_missing_context();
+                Ok(match op {
+                    ComparisonOp::NotEqual => exists_in_context,
+                    _ => false,
+                })
+            } else {
+                Ok(false)
+            }
+        })
+    }
+
+    fn compare_null_vs_null(op: ComparisonOp) -> bool {
+        matches!(op, ComparisonOp::Equal)
+    }
+
+    fn compare_null_vs_other(op: ComparisonOp) -> bool {
+        matches!(op, ComparisonOp::NotEqual)
+    }
+
+    fn compare_integer_vs_number(a: i64, b: f64, op: ComparisonOp) -> JsonPathResult<bool> {
+        let safe_float = if a.abs() > (1i64 << 53) {
+            return Self::compare_values(
+                &FilterValue::String(a.to_string()),
+                op,
+                &FilterValue::String(b.to_string()),
+            );
+        } else {
+            a as f64
+        };
+        Self::compare_values(
+            &FilterValue::Number(safe_float),
+            op,
+            &FilterValue::Number(b),
+        )
+    }
+
+    fn compare_number_vs_integer(a: f64, b: i64, op: ComparisonOp) -> JsonPathResult<bool> {
+        let safe_float = if b.abs() > (1i64 << 53) {
+            return Self::compare_values(
+                &FilterValue::String(a.to_string()),
+                op,
+                &FilterValue::String(b.to_string()),
+            );
+        } else {
+            b as f64
+        };
+        Self::compare_values(
+            &FilterValue::Number(a),
+            op,
+            &FilterValue::Number(safe_float),
+        )
     }
 }

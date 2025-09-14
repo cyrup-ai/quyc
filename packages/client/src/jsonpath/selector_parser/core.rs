@@ -30,6 +30,14 @@ impl<'a> SelectorParser<'a> {
     }
 
     /// Parse a single `JSONPath` selector
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - Unexpected token encountered during parsing
+    /// - Invalid selector syntax
+    /// - Missing required tokens
+    /// - Parser state is invalid
     pub fn parse_selector(&mut self) -> JsonPathResult<JsonSelector> {
         match self.peek_token() {
             Some(Token::Root) => {
@@ -87,10 +95,10 @@ impl<'a> SelectorParser<'a> {
     }
 
     /// Expect specific token and consume it
-    pub(super) fn expect_token(&mut self, expected: Token) -> JsonPathResult<()> {
+    pub(super) fn expect_token(&mut self, expected: &Token) -> JsonPathResult<()> {
         let token = self.consume_token();
         match token {
-            Some(actual) if self.tokens_match(&actual, &expected) => Ok(()),
+            Some(actual) if Self::tokens_match(&actual, expected) => Ok(()),
             Some(actual) => Err(invalid_expression_error(
                 self.input,
                 format!("expected {expected:?}, found {actual:?}"),
@@ -106,7 +114,7 @@ impl<'a> SelectorParser<'a> {
 
     /// Check if two tokens match (handles different variants with same discriminant)
     #[inline]
-    fn tokens_match(&self, actual: &Token, expected: &Token) -> bool {
+    fn tokens_match(actual: &Token, expected: &Token) -> bool {
         use crate::jsonpath::tokens::TokenMatcher;
         TokenMatcher::tokens_match(actual, expected)
     }

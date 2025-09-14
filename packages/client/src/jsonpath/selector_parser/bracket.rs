@@ -12,18 +12,26 @@ use crate::jsonpath::{
 };
 
 /// Parse bracket-notation selector ([index], [start:end], [?expression])
+///
+/// # Errors
+///
+/// Returns `JsonPathError` if:
+/// - Expected closing bracket `]` is missing
+/// - Invalid filter expression syntax
+/// - Invalid index or slice notation
+/// - Parser encounters unexpected tokens
 pub fn parse_bracket_selector(parser: &mut SelectorParser) -> JsonPathResult<JsonSelector> {
     match parser.peek_token() {
         Some(Token::Star) => {
             parser.consume_token();
-            parser.expect_token(Token::RightBracket)?;
+            parser.expect_token(&Token::RightBracket)?;
             Ok(JsonSelector::Wildcard)
         }
         Some(Token::Question) => {
             parser.consume_token();
             let mut filter_parser = FilterParser::new(parser.tokens, parser.input, parser.position);
             let expression = filter_parser.parse_filter_expression()?;
-            parser.expect_token(Token::RightBracket)?;
+            parser.expect_token(&Token::RightBracket)?;
             Ok(JsonSelector::Filter { expression })
         }
         Some(Token::String(s)) => {
@@ -34,7 +42,7 @@ pub fn parse_bracket_selector(parser: &mut SelectorParser) -> JsonPathResult<Jso
             if matches!(parser.peek_token(), Some(Token::Comma)) {
                 parse_string_union_selector(parser, name)
             } else {
-                parser.expect_token(Token::RightBracket)?;
+                parser.expect_token(&Token::RightBracket)?;
                 Ok(JsonSelector::Child {
                     name,
                     exact_match: true,
@@ -104,6 +112,6 @@ fn parse_string_union_selector(
         }
     }
 
-    parser.expect_token(Token::RightBracket)?;
+    parser.expect_token(&Token::RightBracket)?;
     Ok(JsonSelector::Union { selectors })
 }

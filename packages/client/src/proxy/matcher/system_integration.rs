@@ -64,6 +64,21 @@ pub mod utils {
     use super::Url;
 
     /// Normalize proxy URL for consistent handling
+    ///
+    /// Validates and normalizes proxy URL strings to ensure proper format and scheme.
+    /// Only HTTP and HTTPS schemes are supported for proxy configuration.
+    ///
+    /// # Arguments
+    /// * `url_str` - Proxy URL string to normalize
+    ///
+    /// # Returns
+    /// Normalized `Url` object on success
+    ///
+    /// # Errors
+    /// Returns `String` error if:
+    /// - URL parsing fails due to invalid URL format or syntax
+    /// - URL scheme is not http or https (unsupported proxy scheme)
+    /// - URL contains malformed components or invalid characters
     pub fn normalize_proxy_url(url_str: &str) -> Result<Url, String> {
         let url = url_str
             .parse::<Url>()

@@ -164,7 +164,7 @@ where
             let chunk_len = chunk_data.len();
             
             // Feed chunk to buffer
-            json_array_stream.append_chunk(chunk_data);
+            json_array_stream.append_chunk(&chunk_data);
             
             // Get current buffer content as a Vec to avoid borrowing conflicts
             let buffer_bytes_vec = json_array_stream.buffer_as_bytes().to_vec();

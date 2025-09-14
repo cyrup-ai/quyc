@@ -11,6 +11,13 @@ use crate::jsonpath::{
 };
 
 /// Parse dot-notation selector (.property or ..)
+///
+/// # Errors
+///
+/// Returns `JsonPathError` if:
+/// - Unexpected token after dot notation
+/// - Invalid property name
+/// - Parser encounters malformed dot selector
 pub fn parse_dot_selector(parser: &mut SelectorParser) -> JsonPathResult<JsonSelector> {
     match parser.peek_token() {
         Some(Token::Dot) => {

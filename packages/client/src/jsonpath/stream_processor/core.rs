@@ -55,7 +55,7 @@ where
                     HttpChunk::Body(bytes) => {
                         self.stats.record_chunk_processed(bytes.len());
 
-                        match self.process_body_chunk(&sender, bytes) {
+                        match self.process_body_chunk(&sender, &bytes) {
                             Ok(()) => {
                                 self.record_success();
                             }
@@ -128,7 +128,7 @@ where
                             self.stats.record_chunk_processed(chunk_size);
                             
                             // Process the chunk
-                            if let Err(e) = self.process_body_chunk(&sender, data.clone()) {
+                            if let Err(e) = self.process_body_chunk(&sender, data) {
                                 self.stats.record_processing_error();
                                 handle_error!(e, "Body chunk processing failed");
                             } 

@@ -38,9 +38,9 @@ pub fn evaluate_value_function(
         FilterExpression::JsonPath { selectors } => {
             evaluate_jsonpath_expression(context, selectors)
         }
-        FilterExpression::Property { path } => evaluate_property_expression(context, path),
-        FilterExpression::Current => evaluate_current_expression(context),
-        FilterExpression::Literal { value } => evaluate_literal_expression(value),
+        FilterExpression::Property { path } => Ok(evaluate_property_expression(context, path)),
+        FilterExpression::Current => Ok(evaluate_current_expression(context)),
+        FilterExpression::Literal { value } => Ok(evaluate_literal_expression(value)),
         _ => {
             // For other expressions, evaluate directly (they produce single values)
             expression_evaluator(context, &args[0])
@@ -80,7 +80,7 @@ fn evaluate_jsonpath_expression(
 fn evaluate_property_expression(
     context: &serde_json::Value,
     path: &[String],
-) -> JsonPathResult<FilterValue> {
+) -> FilterValue {
     // Property access produces exactly one node or null
     let mut current = context;
     for segment in path {
@@ -88,20 +88,20 @@ fn evaluate_property_expression(
             serde_json::Value::Object(obj) => {
                 current = obj.get(segment).map_or(&serde_json::Value::Null, |v| v);
             }
-            _ => return Ok(FilterValue::Null),
+            _ => return FilterValue::Null,
         }
     }
-    Ok(FunctionEvaluator::json_value_to_filter_value(current))
+    FunctionEvaluator::json_value_to_filter_value(current)
 }
 
 /// Evaluate current context expression
-fn evaluate_current_expression(context: &serde_json::Value) -> JsonPathResult<FilterValue> {
+fn evaluate_current_expression(context: &serde_json::Value) -> FilterValue {
     // Current context produces exactly one node
-    Ok(FunctionEvaluator::json_value_to_filter_value(context))
+    FunctionEvaluator::json_value_to_filter_value(context)
 }
 
 /// Evaluate literal expression
-fn evaluate_literal_expression(value: &FilterValue) -> JsonPathResult<FilterValue> {
+fn evaluate_literal_expression(value: &FilterValue) -> FilterValue {
     // Literal produces exactly one value
-    Ok(value.clone())
+    value.clone()
 }

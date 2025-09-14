@@ -6,6 +6,14 @@ use std::time::{Duration, SystemTime};
 
 use super::authority::CertificateAuthority;
 
+// Type aliases for boxed errors to reduce Result size
+/// Boxed `CertificateAuthorityResponse` for use in Result types
+pub type BoxedCertificateAuthorityResponse = Box<CertificateAuthorityResponse>;
+/// Boxed `CertificateValidationResponse` for use in Result types
+pub type BoxedCertificateValidationResponse = Box<CertificateValidationResponse>;
+/// Boxed `CertificateGenerationResponse` for use in Result types
+pub type BoxedCertificateGenerationResponse = Box<CertificateGenerationResponse>;
+
 /// Response from certificate authority operations
 #[derive(Debug)]
 pub struct CertificateAuthorityResponse {
@@ -127,7 +135,7 @@ pub struct ValidationSummary {
     pub crl_status: Option<CheckResult>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum CheckResult {
     Passed,
     Failed(String),

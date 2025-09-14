@@ -32,6 +32,8 @@ pub struct ClientStats {
     pub compression_attempted: AtomicU64,
     /// Total requests where compression was actually applied (worthwhile)
     pub compression_applied: AtomicU64,
+    /// Total responses where decompression was attempted
+    pub decompression_attempted: AtomicU64,
     /// Total responses that were decompressed
     pub decompression_applied: AtomicU64,
     /// Total bytes before compression (for calculating compression ratio)

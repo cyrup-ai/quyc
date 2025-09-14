@@ -22,8 +22,7 @@ impl TypeSystem {
             FilterValue::Number(n) => TypedValue::Value(serde_json::json!(*n)),
             FilterValue::Integer(i) => TypedValue::Value(serde_json::json!(*i)),
             FilterValue::Boolean(b) => TypedValue::Logical(*b),
-            FilterValue::Null => TypedValue::Value(serde_json::Value::Null),
-            FilterValue::Missing => TypedValue::Value(serde_json::Value::Null), /* Missing converts to null */
+            FilterValue::Null | FilterValue::Missing => TypedValue::Value(serde_json::Value::Null), /* Missing converts to null */
         }
     }
 
@@ -31,6 +30,13 @@ impl TypeSystem {
     ///
     /// Converts from the new type system back to the existing `FilterValue`
     /// for compatibility with existing code.
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - Number conversion fails due to overflow or precision loss
+    /// - String conversion fails due to invalid UTF-8
+    /// - Complex type conversion is not supported
     #[inline]
     pub fn typed_value_to_filter_value(value: &TypedValue) -> JsonPathResult<FilterValue> {
         match value {
@@ -75,6 +81,12 @@ impl TypeSystem {
     ///
     /// Returns the underlying node vector if the value is `NodesType`,
     /// otherwise returns an error.
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - The `TypedValue` is not of `Nodes` variant
+    /// - Invalid expression error when type mismatch occurs
     #[inline]
     pub fn extract_nodes(value: &TypedValue) -> JsonPathResult<&[serde_json::Value]> {
         match value {
@@ -123,8 +135,7 @@ impl TypeSystem {
                 }
             }
             serde_json::Value::String(s) => !s.is_empty(),
-            serde_json::Value::Array(_) => true, // Always true, even if empty
-            serde_json::Value::Object(_) => true, // Always true, even if empty
+            serde_json::Value::Array(_) | serde_json::Value::Object(_) => true, // Always true, even if empty
         }
     }
 }

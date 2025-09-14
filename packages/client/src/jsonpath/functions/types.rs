@@ -40,9 +40,7 @@ impl RegexCache {
     }
 }
 
-lazy_static::lazy_static! {
-    pub(super) static ref REGEX_CACHE: RegexCache = RegexCache::new();
-}
+pub(super) static REGEX_CACHE: std::sync::LazyLock<RegexCache> = std::sync::LazyLock::new(RegexCache::new);
 
 /// RFC 9535 Function Extensions Implementation
 pub struct FunctionEvaluator;

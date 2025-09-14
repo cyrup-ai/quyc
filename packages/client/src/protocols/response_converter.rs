@@ -181,10 +181,7 @@ fn parse_http_response_headers(header_data: &[u8]) -> (StatusCode, HeaderMap) {
     let mut status = StatusCode::OK; // Safe default
     
     // Convert to string for parsing (with error handling)
-    let header_str = match std::str::from_utf8(header_data) {
-        Ok(s) => s,
-        Err(_) => return (status, headers), // Return defaults on invalid UTF-8
-    };
+    let Ok(header_str) = std::str::from_utf8(header_data) else { return (status, headers) };
     
     let lines: Vec<&str> = header_str.lines().collect();
     

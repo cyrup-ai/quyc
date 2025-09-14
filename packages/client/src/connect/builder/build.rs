@@ -24,10 +24,10 @@ impl ConnectorBuilder {
             self.user_agent,
             self.local_address,
             self.interface,
-            self.nodelay,
+            self.tcp_flags.nodelay,
             self.connect_timeout,
             self.happy_eyeballs_timeout,
-            self.tls_info,
+            self.tcp_flags.tls_info,
         )?;
 
         let kind = {

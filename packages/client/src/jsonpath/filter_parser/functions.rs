@@ -40,11 +40,8 @@ impl FilterParser<'_> {
     ) -> JsonPathResult<()> {
         // Check for known functions with case sensitivity
         let expected_count = match function_name {
-            "count" => 1,
-            "length" => 1,
-            "value" => 1,
-            "match" => 2,
-            "search" => 2,
+            "count" | "length" | "value" => 1,
+            "match" | "search" => 2,
             _ => {
                 // Check if this might be a case-sensitivity error
                 let lowercase_name = function_name.to_lowercase();

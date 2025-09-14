@@ -15,6 +15,7 @@ impl TypeSystem {
     /// Performs type conversion according to RFC 9535 specifications:
     /// - `ValueType` can be converted to `LogicalType` using test expression conversion
     /// - `NodesType` can be converted to `ValueType` if nodelist has exactly one node
+    ///
     /// Convert typed value to target function type
     ///
     /// # Errors
@@ -159,9 +160,8 @@ impl TypeSystem {
         // Check if conversion is possible
         match (&actual_type, expected_type) {
             // ValueType can be converted to LogicalType
-            (FunctionType::ValueType, FunctionType::LogicalType) => Ok(()),
             // NodesType can be converted to ValueType (runtime check needed)
-            (FunctionType::NodesType, FunctionType::ValueType) => Ok(()),
+            (FunctionType::ValueType, FunctionType::LogicalType) | (FunctionType::NodesType, FunctionType::ValueType) => Ok(()),
             _ => Err(invalid_expression_error(
                 "",
                 format!(
@@ -179,16 +179,13 @@ impl TypeSystem {
     #[inline]
     fn infer_expression_type(expr: &FilterExpression) -> JsonPathResult<FunctionType> {
         match expr {
-            FilterExpression::Current => Ok(FunctionType::ValueType),
-            FilterExpression::Property { .. } => Ok(FunctionType::ValueType),
+            FilterExpression::Current | FilterExpression::Property { .. } => Ok(FunctionType::ValueType),
             FilterExpression::JsonPath { .. } => Ok(FunctionType::NodesType),
             FilterExpression::Literal { value } => match value {
                 FilterValue::Boolean(_) => Ok(FunctionType::LogicalType),
                 _ => Ok(FunctionType::ValueType),
             },
-            FilterExpression::Comparison { .. } => Ok(FunctionType::LogicalType),
-            FilterExpression::Logical { .. } => Ok(FunctionType::LogicalType),
-            FilterExpression::Regex { .. } => Ok(FunctionType::LogicalType),
+            FilterExpression::Comparison { .. } | FilterExpression::Logical { .. } | FilterExpression::Regex { .. } => Ok(FunctionType::LogicalType),
             FilterExpression::Function { name, args } => {
                 // Validate the function expression and get its return type
                 let signature = Self::validate_function_expression(name, args)?;

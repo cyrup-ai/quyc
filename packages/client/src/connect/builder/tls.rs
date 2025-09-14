@@ -106,7 +106,7 @@ impl ConnectorBuilder {
         let mut builder = Self::new();
         #[cfg(feature = "__tls")]
         {
-            builder.tls_built = true;
+            builder.security_mode = crate::connect::builder::types::SecurityMode::TlsBuilt;
         }
         builder.http_connector = Some(http);
         builder.rustls_config = Some(config);
@@ -116,8 +116,8 @@ impl ConnectorBuilder {
         if let Some(iface) = interface {
             builder.interface = Some(iface.to_string());
         }
-        builder.nodelay = nodelay;
-        builder.tls_info = tls_info;
+        builder.tcp_flags.nodelay = nodelay;
+        builder.tcp_flags.tls_info = tls_info;
         Ok(builder)
     }
 

@@ -144,6 +144,13 @@ impl JsonPathParser {
     /// Validate `JSONPath` expression syntax without compilation
     ///
     /// Faster than full compilation when only validation is needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - `JSONPath` expression has invalid syntax
+    /// - Parser encounters unexpected tokens
+    /// - Compilation fails due to unsupported features
     pub fn validate(expression: &str) -> JsonPathResult<()> {
         Self::compile(expression).map(|_| ())
     }

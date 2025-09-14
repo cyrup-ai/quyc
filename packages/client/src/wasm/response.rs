@@ -7,7 +7,7 @@ use std::fmt;
 
 use bytes::Bytes;
 use ystream::prelude::*;
-use http::{HeaderMap, StatusCode, Version};
+use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Version};
 use serde::de::DeserializeOwned;
 use url::Url;
 
@@ -263,8 +263,18 @@ impl WasmResponse {
 
     /// Get the headers - NOTE: This requires consuming the headers stream
     #[inline]
-    pub async fn headers(&mut self) -> HeaderMap {
-        self.inner.collect_headers().await
+    pub fn headers(&mut self) -> HeaderMap {
+        self.inner.collect_headers()
+            .unwrap_or_default()
+            .into_iter()
+            .fold(HeaderMap::new(), |mut map, header| {
+                if let Ok(name) = HeaderName::from_str(&header.name) {
+                    if let Ok(value) = HeaderValue::from_str(&header.value) {
+                        map.insert(name, value);
+                    }
+                }
+                map
+            })
     }
 
     /// Get the HTTP version
@@ -323,13 +333,13 @@ impl WasmResponse {
 
     /// Collect response body as bytes
     pub async fn collect_bytes(mut self) -> Vec<u8> {
-        let body = self.inner.collect_body().await;
+        let body = self.inner.collect_body();
         body.to_vec()
     }
 
     /// Collect response body as string
     pub async fn collect_string(mut self) -> Result<String, std::string::FromUtf8Error> {
-        let body = self.inner.collect_body().await;
+        let body = self.inner.collect_body();
         String::from_utf8(body.to_vec())
     }
 
@@ -338,7 +348,7 @@ impl WasmResponse {
     where
         T: DeserializeOwned,
     {
-        let body = self.inner.collect_body().await;
+        let body = self.inner.collect_body();
         serde_json::from_slice(&body)
     }
 

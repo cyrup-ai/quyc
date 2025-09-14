@@ -11,6 +11,13 @@ use crate::jsonpath::{
 };
 
 /// Parse index or slice notation after initial integer
+///
+/// # Errors
+///
+/// Returns `JsonPathError` if:
+/// - Missing closing bracket `]`
+/// - Invalid slice syntax (e.g., malformed step)
+/// - Parser encounters unexpected tokens in slice notation
 pub fn parse_index_or_slice(
     parser: &mut SelectorParser,
     start: i64,
@@ -77,11 +84,18 @@ fn parse_integer_union_selector(
         }
     }
 
-    parser.expect_token(Token::RightBracket)?;
+    parser.expect_token(&Token::RightBracket)?;
     Ok(JsonSelector::Union { selectors })
 }
 
 /// Parse slice notation starting with integer (e.g., [1:5])
+///
+/// # Errors
+///
+/// Returns `JsonPathError` if:
+/// - Missing closing bracket `]`
+/// - Invalid slice step value
+/// - Parser encounters malformed slice syntax
 pub fn parse_slice_from_start(
     parser: &mut SelectorParser,
     start: i64,
@@ -93,18 +107,18 @@ pub fn parse_slice_from_start(
         let n = *n;
         parser.consume_token();
         Some(n)
-    } else if matches!(parser.peek_token(), Some(Token::RightBracket)) {
-        None // Open-ended slice like [1:]
-    } else if matches!(parser.peek_token(), Some(Token::Colon)) {
-        None // Empty end in patterns like [1::2]
     } else {
+        // Handle all cases where end is not provided:
+        // - Open-ended slice like [1:]
+        // - Empty end in patterns like [1::2]
+        // - Any other case
         None
     };
 
     // Parse optional step
     let step = parse_optional_step(parser)?;
 
-    parser.expect_token(Token::RightBracket)?;
+    parser.expect_token(&Token::RightBracket)?;
     Ok(JsonSelector::Slice {
         start: Some(start),
         end,
@@ -113,6 +127,13 @@ pub fn parse_slice_from_start(
 }
 
 /// Parse slice notation starting with colon (e.g., [:5])
+///
+/// # Errors
+///
+/// Returns `JsonPathError` if:
+/// - Missing closing bracket `]`
+/// - Invalid slice step value
+/// - Parser encounters malformed slice syntax starting with colon
 pub fn parse_slice_from_colon(parser: &mut SelectorParser) -> JsonPathResult<JsonSelector> {
     parser.consume_token(); // consume colon
 
@@ -121,16 +142,17 @@ pub fn parse_slice_from_colon(parser: &mut SelectorParser) -> JsonPathResult<Jso
         let n = *n;
         parser.consume_token();
         Some(n)
-    } else if matches!(parser.peek_token(), Some(Token::Colon)) {
-        None // Empty end in patterns like [::2]
     } else {
+        // Handle cases where end is not provided:
+        // - Empty end in patterns like [::2]
+        // - Any other case
         None
     };
 
     // Parse optional step
     let step = parse_optional_step(parser)?;
 
-    parser.expect_token(Token::RightBracket)?;
+    parser.expect_token(&Token::RightBracket)?;
     Ok(JsonSelector::Slice {
         start: None,
         end,

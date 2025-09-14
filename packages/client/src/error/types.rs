@@ -46,6 +46,8 @@ pub enum Kind {
     PayloadTooLarge,
     /// Stream processing error
     Stream,
+    /// Compression/decompression errors
+    Compression,
 }
 
 impl Error {
@@ -113,6 +115,7 @@ impl fmt::Display for Error {
             Kind::Timeout => f.write_str("request timeout"),
             Kind::PayloadTooLarge => f.write_str("payload too large"),
             Kind::Stream => f.write_str("stream processing error"),
+            Kind::Compression => f.write_str("compression/decompression error"),
             #[cfg(target_arch = "wasm32")]
             Kind::Status(ref code) => {
                 let prefix = if code.is_client_error() {

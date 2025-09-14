@@ -15,11 +15,8 @@ where
     #[inline]
     pub(super) fn matches_root_object_path(&self) -> bool {
         // Check if the root selector matches object access
-        match self.deserializer.path_expression.root_selector() {
-            Some(crate::jsonpath::parser::JsonSelector::Child { .. }) => true,
-            Some(crate::jsonpath::parser::JsonSelector::Filter { .. }) => true,
-            _ => false,
-        }
+        matches!(self.deserializer.path_expression.root_selector(), Some(crate::jsonpath::parser::JsonSelector::Child { .. } |
+            crate::jsonpath::parser::JsonSelector::Filter { .. }))
     }
 
     /// Check if current position matches `JSONPath` root array selector

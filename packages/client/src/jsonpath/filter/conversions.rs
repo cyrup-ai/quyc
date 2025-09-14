@@ -51,11 +51,11 @@ pub fn evaluate_expression_with_context(
     match expr {
         FilterExpression::Current => Ok(json_value_to_filter_value(context)),
         FilterExpression::Property { path } => {
-            super::properties::resolve_property_path_with_context(
+            Ok(super::properties::resolve_property_path_with_context(
                 context,
                 path,
                 existing_properties,
-            )
+            ))
         }
         FilterExpression::JsonPath { selectors } => {
             super::selectors::SelectorEvaluator::evaluate_jsonpath_selectors(context, selectors)

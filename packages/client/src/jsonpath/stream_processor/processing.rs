@@ -15,7 +15,7 @@ where
     pub(super) fn process_body_chunk<S>(
         &mut self,
         sender: &AsyncStreamSender<S>,
-        bytes: Bytes,
+        bytes: &Bytes,
     ) -> Result<(), JsonPathError>
     where
         S: MessageChunk + MessageChunk + Default + Send + 'static,

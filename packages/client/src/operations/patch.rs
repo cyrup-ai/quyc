@@ -5,8 +5,9 @@ use serde_json::Value;
 
 use crate::operations::HttpOperation;
 use crate::{
-    client::HttpClient, http::request::HttpRequest, prelude::AsyncStream,
+    client::HttpClient, http::request::HttpRequest,
 };
+use ystream::AsyncStream;
 
 /// PATCH operation implementation supporting multiple patch formats
 #[derive(Clone)]
@@ -150,7 +151,6 @@ impl HttpOperation for PatchOperation {
             None,
         );
 
-        use ystream::AsyncStream;
         let client = self.client.clone();
         AsyncStream::with_channel(move |sender| {
             let http_response = client.execute(request);

@@ -82,34 +82,34 @@ impl CrlCache {
     // Streaming wrapper removed - using direct async methods per cryypt pattern
 
     /// Check certificate status against specific CRL URL - used by TLS verifier
-    pub async fn check_certificate_status(
+    pub fn check_certificate_status(
         &self,
         serial_number: &[u8],
         crl_url: &str,
-    ) -> Result<CrlStatus, TlsError> {
+    ) -> CrlStatus {
         match self.check_against_crl_sync(serial_number, crl_url) {
             Ok(is_revoked) => {
                 if is_revoked {
-                    Ok(CrlStatus::Revoked)
+                    CrlStatus::Revoked
                 } else {
-                    Ok(CrlStatus::Valid)
+                    CrlStatus::Valid
                 }
             },
             Err(e) => {
                 tracing::warn!("CRL validation error for {}: {}", crl_url, e);
-                Ok(CrlStatus::Unknown)
+                CrlStatus::Unknown
             }
         }
     }
 
     /// Check if certificate serial number is revoked using CRL
-    pub async fn check_certificate_revocation(
+    pub fn check_certificate_revocation(
         &self,
         cert: &ParsedCertificate,
-    ) -> Result<bool, TlsError> {
+    ) -> bool {
         if cert.crl_urls.is_empty() {
             tracing::warn!("No CRL URLs found in certificate, skipping CRL validation");
-            return Ok(false); // Not revoked (no CRL available)
+            return false; // Not revoked (no CRL available)
         }
 
         // Try each CRL URL until one succeeds
@@ -122,7 +122,7 @@ impl CrlCache {
                             hex::encode(&cert.serial_number),
                             crl_url
                         );
-                        return Ok(true);
+                        return true;
                     }
                     tracing::info!(
                         "Certificate serial {:?} not found in CRL from {}",
@@ -137,7 +137,7 @@ impl CrlCache {
         }
 
         // If all CRLs were checked and certificate not found in any, it's not revoked
-        Ok(false)
+        false
     }
 
     fn check_against_crl_sync(
@@ -159,7 +159,7 @@ impl CrlCache {
         self.cache_misses.fetch_add(1, Ordering::Relaxed);
 
         // Download and parse CRL
-        let crl_entry = self.download_and_parse_crl_sync(crl_url)?;
+        let crl_entry = Self::download_and_parse_crl_sync(crl_url)?;
 
         // Cache the CRL
         self.cache_crl(cache_key, crl_entry.clone());
@@ -207,9 +207,11 @@ impl CrlCache {
         }
     }
 
-    fn download_and_parse_crl_sync(&self, crl_url: &str) -> Result<CrlCacheEntry, TlsError> {
+    fn download_and_parse_crl_sync(crl_url: &str) -> Result<CrlCacheEntry, TlsError> {
         use http::Method;
         use url::Url;
+        
+        const MAX_CRL_SIZE: usize = 50 * 1024 * 1024; // 50MB max CRL size
         
         // Parse URL
         let url = Url::parse(crl_url)
@@ -229,7 +231,6 @@ impl CrlCache {
         let body_stream = response.into_body_stream();
         
         let mut crl_bytes = Vec::new();
-        const MAX_CRL_SIZE: usize = 50 * 1024 * 1024; // 50MB max CRL size
         
         // Collect body stream using Iterator
         for chunk in body_stream {
@@ -251,10 +252,11 @@ impl CrlCache {
         }
 
         // Parse CRL
-        self.parse_crl_data(&crl_bytes)
+        Self::parse_crl_data(&crl_bytes)
     }
 
-    fn parse_crl_data(&self, crl_bytes: &[u8]) -> Result<CrlCacheEntry, TlsError> {
+    #[allow(clippy::cast_sign_loss)]
+    fn parse_crl_data(crl_bytes: &[u8]) -> Result<CrlCacheEntry, TlsError> {
         // Parse PEM if it starts with "-----BEGIN"
         let der_bytes = if crl_bytes.starts_with(b"-----BEGIN") {
             let crl_pem = std::str::from_utf8(crl_bytes)
@@ -301,7 +303,14 @@ impl CrlCache {
 
         // Extract next update time
         let next_update = crl.next_update().map(|time| {
-            std::time::UNIX_EPOCH + std::time::Duration::from_secs(time.timestamp() as u64)
+            let timestamp = time.timestamp();
+            #[allow(clippy::cast_sign_loss)]
+            let timestamp_u64 = if timestamp < 0 {
+                0u64 // Use epoch for negative timestamps
+            } else {
+                timestamp as u64
+            };
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(timestamp_u64)
         });
 
         tracing::info!(

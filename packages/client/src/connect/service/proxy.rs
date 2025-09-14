@@ -117,7 +117,7 @@ impl ConnectorService {
                 };
 
                 // Configure final stream
-                if connector_service.nodelay {
+                if connector_service.tcp_flags.nodelay {
                     let _ = final_stream.set_nodelay(true);
                 }
 

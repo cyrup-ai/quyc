@@ -9,7 +9,7 @@ pub enum JsonSelector {
     /// Root selector ($)
     Root,
 
-    /// Child property access (.property or ['property'])
+    /// Child property access (.property or `['property']`)
     Child {
         /// Name of the child property to access
         name: String,
@@ -235,12 +235,11 @@ impl FilterExpression {
     #[must_use] 
     pub fn complexity_score(&self) -> u32 {
         match self {
-            FilterExpression::Current => 1,
+            FilterExpression::Current | FilterExpression::Literal { .. } => 1,
             FilterExpression::Property { path } => {
                 // Cap at u32::MAX for complexity scoring
                 u32::try_from(path.len()).unwrap_or(u32::MAX)
             },
-            FilterExpression::Literal { .. } => 1,
             FilterExpression::Comparison { left, right, .. } => {
                 2 + left.complexity_score() + right.complexity_score()
             }

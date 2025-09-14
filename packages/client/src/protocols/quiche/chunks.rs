@@ -296,7 +296,7 @@ impl QuicheConnectionEvent {
         }
     }
 
-    pub fn streams_available(readable_streams: Vec<u64>, writable_streams: Vec<u64>) -> Self {
+    pub fn streams_available(readable_streams: &[u64], writable_streams: &[u64]) -> Self {
         let connection_id = QUICHE_COUNTER.fetch_add(1, Ordering::Relaxed);
         // For now, we'll create a Connected event if there are any available streams
         // In a full implementation, we would encode the stream lists in the event

@@ -57,21 +57,21 @@ impl NullSemantics {
     #[inline]
     #[must_use] 
     pub fn evaluate_existence_filter(context: &JsonValue, property_path: &[String]) -> bool {
-        comparison::evaluate_existence_filter(context, property_path)
+        comparison::Comparison::evaluate_existence_filter(context, property_path)
     }
 
     /// Comparison with null vs missing distinction
     ///
     /// # Errors
     ///
-    /// Returns `JsonPathError` if:
-    /// - Property access results cannot be compared due to type incompatibility
-    /// - Memory allocation fails during comparison processing
+    /// Returns `true` if the values are equal according to null vs missing semantics,
+    /// `false` otherwise.
     #[inline]
+    #[must_use]
     pub fn compare_with_null_semantics(
         left: &PropertyAccessResult,
         right: &PropertyAccessResult,
-    ) -> crate::jsonpath::error::JsonPathResult<bool> {
+    ) -> bool {
         comparison::compare_with_null_semantics(left, right)
     }
 

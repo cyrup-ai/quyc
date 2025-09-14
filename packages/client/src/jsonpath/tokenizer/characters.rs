@@ -74,7 +74,7 @@ pub(crate) fn parse_character_token(
             parser.tokens.push_back(Token::Star);
             Ok(i)
         }
-        c if c.is_alphabetic() || c == '_' => parse_identifier(parser, chars, i),
+        c if c.is_alphabetic() || c == '_' => Ok(parse_identifier(parser, chars, i)),
         _ => Err(invalid_expression_error(
             &parser.input,
             format!("unexpected character '{}'", chars[i]),
@@ -88,7 +88,7 @@ fn parse_identifier(
     parser: &mut ExpressionParser,
     chars: &[char],
     mut i: usize,
-) -> JsonPathResult<usize> {
+) -> usize {
     let start = i;
     while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
         i += 1;
@@ -104,5 +104,5 @@ fn parse_identifier(
     };
 
     parser.tokens.push_back(token);
-    Ok(i.saturating_sub(1)) // Adjust for loop increment
+    i.saturating_sub(1) // Adjust for loop increment
 }

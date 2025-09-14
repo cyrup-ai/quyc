@@ -22,6 +22,26 @@ pub struct ClientStats {
     pub connections_total: AtomicU64,
     /// Number of connection failures
     pub connections_failed: AtomicU64,
+    /// Number of compression attempts
+    pub compression_attempted: AtomicU64,
+    /// Bytes before compression
+    pub bytes_before_compression: AtomicU64,
+    /// Number of successful compressions applied
+    pub compression_applied: AtomicU64,
+    /// Bytes after compression
+    pub bytes_after_compression: AtomicU64,
+    /// Total compression time in microseconds
+    pub compression_time_micros: AtomicU64,
+    /// Number of decompression attempts
+    pub decompression_attempted: AtomicU64,
+    /// Bytes before decompression
+    pub bytes_before_decompression: AtomicU64,
+    /// Number of successful decompressions applied
+    pub decompression_applied: AtomicU64,
+    /// Bytes after decompression
+    pub bytes_after_decompression: AtomicU64,
+    /// Total decompression time in microseconds
+    pub decompression_time_micros: AtomicU64,
     /// Client creation time
     pub created_at: Instant,
 }
@@ -45,6 +65,16 @@ impl ClientStats {
             connections_active: AtomicU64::new(0),
             connections_total: AtomicU64::new(0),
             connections_failed: AtomicU64::new(0),
+            compression_attempted: AtomicU64::new(0),
+            bytes_before_compression: AtomicU64::new(0),
+            compression_applied: AtomicU64::new(0),
+            bytes_after_compression: AtomicU64::new(0),
+            compression_time_micros: AtomicU64::new(0),
+            decompression_attempted: AtomicU64::new(0),
+            bytes_before_decompression: AtomicU64::new(0),
+            decompression_applied: AtomicU64::new(0),
+            bytes_after_decompression: AtomicU64::new(0),
+            decompression_time_micros: AtomicU64::new(0),
             created_at: Instant::now(),
         }
     }

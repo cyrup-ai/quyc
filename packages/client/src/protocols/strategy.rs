@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 use std::net::SocketAddr;
+use std::convert::TryFrom;
 // task imports removed - not used
 
 // prelude import removed - not used
@@ -75,7 +76,7 @@ impl HttpProtocolStrategy {
                 }))
             },
             Self::Auto { prefer, fallback_chain: _, configs } => {
-                Box::new(AutoStrategy::new(prefer.clone(), configs.clone()))
+                Box::new(AutoStrategy::new(prefer.clone(), &configs.clone()))
             },
         }
     }
@@ -465,7 +466,6 @@ fn convert_h3_config_to_quiche(h3_config: &H3Config) -> Result<quiche::Config, S
     config.set_initial_max_stream_data_uni(h3_config.initial_max_stream_data_uni);
     
     // Set idle timeout
-    use std::convert::TryFrom;
     config.set_max_idle_timeout(
         u64::try_from(h3_config.max_idle_timeout.as_millis())
             .unwrap_or_else(|_| {
@@ -475,18 +475,8 @@ fn convert_h3_config_to_quiche(h3_config: &H3Config) -> Result<quiche::Config, S
     );
     
     // Set UDP payload size
-    config.set_max_recv_udp_payload_size(
-        usize::try_from(h3_config.max_udp_payload_size).unwrap_or_else(|_| {
-            tracing::warn!("UDP payload size exceeds usize range, using default");
-            1452
-        })
-    );
-    config.set_max_send_udp_payload_size(
-        usize::try_from(h3_config.max_udp_payload_size).unwrap_or_else(|_| {
-            tracing::warn!("UDP payload size exceeds usize range, using default");
-            1452
-        })
-    );
+    config.set_max_recv_udp_payload_size(usize::from(h3_config.max_udp_payload_size));
+    config.set_max_send_udp_payload_size(usize::from(h3_config.max_udp_payload_size));
 
     // Enable early data and 0-RTT if requested
     config.enable_early_data();
@@ -531,18 +521,8 @@ fn convert_quiche_config_to_quiche(quiche_config: &QuicheConfig) -> Result<quich
     );
     
     // Set UDP payload size
-    config.set_max_recv_udp_payload_size(
-        usize::try_from(quiche_config.max_udp_payload_size).unwrap_or_else(|_| {
-            tracing::warn!("UDP payload size exceeds usize range, using default");
-            1452
-        })
-    );
-    config.set_max_send_udp_payload_size(
-        usize::try_from(quiche_config.max_udp_payload_size).unwrap_or_else(|_| {
-            tracing::warn!("UDP payload size exceeds usize range, using default");
-            1452
-        })
-    );
+    config.set_max_recv_udp_payload_size(usize::from(quiche_config.max_udp_payload_size));
+    config.set_max_send_udp_payload_size(usize::from(quiche_config.max_udp_payload_size));
 
     // Enable early data and 0-RTT if requested
     if quiche_config.enable_early_data {

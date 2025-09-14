@@ -15,7 +15,8 @@ use ring::digest::{Context as DigestContext, SHA256};
 
 use x509_cert::serial_number::SerialNumber;
 // HttpChunk import removed - not used
-use x509_ocsp::{CertId, OcspRequest, OcspResponse};
+use x509_ocsp::{CertId, OcspRequest, OcspResponse, Request, TbsRequest};
+use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use super::types::ParsedCertificate;
 use super::errors::TlsError;
@@ -100,6 +101,7 @@ impl OcspCache {
     }
 
     /// Check OCSP status for a certificate with caching
+    #[allow(clippy::unused_async)]
     pub async fn check_certificate(
         &self,
         cert: &ParsedCertificate,
@@ -279,7 +281,7 @@ impl OcspCache {
         }
 
         // Parse OCSP response
-        self.parse_ocsp_response(&response_bytes, &nonce, &cert.serial_number)
+        Self::parse_ocsp_response(&response_bytes, &nonce, &cert.serial_number)
     }
 
     fn create_ocsp_request(
@@ -303,8 +305,6 @@ impl OcspCache {
         let serial = SerialNumber::new(&cert.serial_number)
             .map_err(|e| TlsError::OcspValidation(format!("Invalid serial number: {e}")))?;
 
-        use x509_cert::spki::AlgorithmIdentifierOwned;
-
         let cert_id = CertId {
             hash_algorithm: AlgorithmIdentifierOwned {
                 oid: der::asn1::ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1"), // SHA-256
@@ -318,8 +318,6 @@ impl OcspCache {
             )?,
             serial_number: serial,
         };
-
-        use x509_ocsp::{Request, TbsRequest};
 
         let tbs_request = TbsRequest {
             version: x509_ocsp::Version::V1,
@@ -344,7 +342,6 @@ impl OcspCache {
     }
 
     fn parse_ocsp_response(
-        &self,
         response_bytes: &[u8],
         expected_nonce: &[u8],
         cert_serial: &[u8],

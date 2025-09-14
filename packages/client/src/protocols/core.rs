@@ -72,6 +72,10 @@ impl Default for TimeoutConfig {
 /// Protocol-specific configuration trait
 pub trait ProtocolConfig: Clone + Send + Sync {
     /// Validate configuration parameters
+    ///
+    /// # Errors
+    ///
+    /// Returns `String` error if configuration parameters are invalid
     fn validate(&self) -> Result<(), String>;
 
     /// Get timeout settings

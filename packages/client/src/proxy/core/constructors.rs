@@ -23,6 +23,12 @@ impl Proxy {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Proxy URL parsing fails due to invalid URL format
+    /// - URL scheme is unsupported for proxy configuration
+    /// - URL contains invalid characters or malformed components
     pub fn all<U: IntoUrlSealed>(
         proxy_url: U,
     ) -> std::result::Result<Proxy, crate::error::HttpError> {
@@ -40,6 +46,12 @@ impl Proxy {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Proxy URL parsing fails due to invalid URL format
+    /// - URL scheme is unsupported for HTTP proxy configuration
+    /// - URL contains invalid characters or malformed components
     pub fn http<U: IntoUrlSealed>(
         proxy_url: U,
     ) -> std::result::Result<Proxy, crate::error::HttpError> {
@@ -57,6 +69,12 @@ impl Proxy {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Proxy URL parsing fails due to invalid URL format
+    /// - URL scheme is unsupported for HTTPS proxy configuration
+    /// - URL contains invalid characters or malformed components
     pub fn https<U: IntoUrlSealed>(
         proxy_url: U,
     ) -> std::result::Result<Proxy, crate::error::HttpError> {
@@ -99,7 +117,7 @@ impl Proxy {
                 misc: None,
             },
             intercept,
-            no_proxy: None,
+            exclusions: None,
         }
     }
 }

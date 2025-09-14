@@ -109,7 +109,7 @@ impl ConnectorService {
                         Some(timeout) => {
                             if let Ok(stream) = TcpStream::connect_timeout(&addr, timeout) {
                                 // Configure socket for optimal performance
-                                if connector_service.nodelay {
+                                if connector_service.tcp_flags.nodelay {
                                     let _ = stream.set_nodelay(true);
                                 }
 
@@ -122,7 +122,7 @@ impl ConnectorService {
                             }
                         }
                         None => if let Ok(stream) = TcpStream::connect(addr) {
-                            if connector_service.nodelay {
+                            if connector_service.tcp_flags.nodelay {
                                 let _ = stream.set_nodelay(true);
                             }
 

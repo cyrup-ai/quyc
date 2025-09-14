@@ -12,7 +12,7 @@ impl fmt::Debug for Proxy {
         f.debug_struct("Proxy")
             .field("extra", &self.extra)
             .field("intercept", &self.intercept)
-            .field("no_proxy", &self.no_proxy)
+            .field("exclusions", &self.exclusions)
             .finish()
     }
 }

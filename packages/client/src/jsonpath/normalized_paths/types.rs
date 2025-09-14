@@ -25,7 +25,7 @@ pub struct NormalizedPath {
 pub enum PathSegment {
     /// Root segment ($)
     Root,
-    /// Object member access (['`member_name`'])
+    /// Object member access ([`member_name`])
     Member(String),
     /// Array index access ([index])
     Index(i64),

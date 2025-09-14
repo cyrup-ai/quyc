@@ -17,8 +17,8 @@ impl Comparison {
     pub fn evaluate_existence_filter(
         context: &JsonValue,
         property_path: &[String],
-    ) -> JsonPathResult<bool> {
-        Ok(evaluate_existence_filter(context, property_path))
+    ) -> bool {
+        evaluate_existence_filter_impl(context, property_path)
     }
 
     /// Compare values with null semantics
@@ -26,7 +26,7 @@ impl Comparison {
     pub fn compare_with_null_semantics(
         left: &PropertyAccessResult,
         right: &PropertyAccessResult,
-    ) -> JsonPathResult<bool> {
+    ) -> bool {
         compare_with_null_semantics(left, right)
     }
 }
@@ -48,7 +48,7 @@ pub fn is_present(result: &PropertyAccessResult) -> bool {
 /// Evaluates filter expressions while correctly handling the distinction
 /// between null values and missing properties.
 #[inline]
-pub fn evaluate_existence_filter(context: &JsonValue, property_path: &[String]) -> bool {
+fn evaluate_existence_filter_impl(context: &JsonValue, property_path: &[String]) -> bool {
     let result = access_property_path(context, property_path);
     is_present(&result)
 }
@@ -61,25 +61,20 @@ pub fn evaluate_existence_filter(context: &JsonValue, property_path: &[String]) 
 pub fn compare_with_null_semantics(
     left: &PropertyAccessResult,
     right: &PropertyAccessResult,
-) -> JsonPathResult<bool> {
+) -> bool {
     match (left, right) {
-        // Both null values or both missing - considered equal
-        (PropertyAccessResult::NullValue, PropertyAccessResult::NullValue) |
-        (PropertyAccessResult::Missing, PropertyAccessResult::Missing) => Ok(true),
-
-        // Null vs missing (different)
-        (PropertyAccessResult::NullValue, PropertyAccessResult::Missing) | 
-        (PropertyAccessResult::Missing, PropertyAccessResult::NullValue) => Ok(false),
+        // Both null values, both missing, or null values equal to JsonValue::Null - considered equal
+        (PropertyAccessResult::NullValue |
+        PropertyAccessResult::Value(JsonValue::Null), PropertyAccessResult::NullValue)
+        | (PropertyAccessResult::Missing, PropertyAccessResult::Missing) |
+        (PropertyAccessResult::NullValue,
+        PropertyAccessResult::Value(JsonValue::Null)) => true,
 
         // Value comparisons
-        (PropertyAccessResult::Value(a), PropertyAccessResult::Value(b)) => Ok(a == b),
-
-        // Value vs null (different unless value is explicitly null)
-        (PropertyAccessResult::Value(JsonValue::Null), PropertyAccessResult::NullValue) | 
-        (PropertyAccessResult::NullValue, PropertyAccessResult::Value(JsonValue::Null)) => Ok(true),
+        (PropertyAccessResult::Value(a), PropertyAccessResult::Value(b)) => a == b,
         
-        // All other combinations are different
-        _ => Ok(false),
+        // All other combinations are different (including null vs missing)
+        _ => false,
     }
 }
 

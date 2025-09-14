@@ -90,6 +90,7 @@ impl H2FrameProcessor {
     }
 
     /// Check if the connection is closed
+    #[must_use]
     pub fn is_closed(&self) -> bool {
         self.is_closed.load(Ordering::Acquire)
     }

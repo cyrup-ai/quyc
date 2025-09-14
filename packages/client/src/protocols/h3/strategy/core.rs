@@ -5,6 +5,7 @@
 // SocketAddr import removed - not used
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::net::{SocketAddr, IpAddr, Ipv4Addr, Ipv6Addr};
+use std::convert::TryFrom;
 
 use ystream::{AsyncStream, emit};
 use crate::protocols::strategy_trait::ProtocolStrategy;
@@ -13,6 +14,7 @@ use crate::http::{HttpRequest, HttpResponse};
 use crate::http::HttpChunk;
 use crate::protocols::response_converter::convert_http_chunks_to_response;
 use crate::protocols::h3::connection::H3Connection;
+use crate::protocols::strategy::CongestionControl;
 
 /// Request execution context for H3 protocol
 ///
@@ -78,7 +80,6 @@ impl H3Strategy {
         config.set_initial_max_stream_data_uni(self.config.initial_max_stream_data_uni);
         
         // Set idle timeout
-        use std::convert::TryFrom;
         config.set_max_idle_timeout(
             u64::try_from(self.config.max_idle_timeout.as_millis())
                 .unwrap_or_else(|_| {
@@ -88,18 +89,8 @@ impl H3Strategy {
         );
         
         // Set UDP payload size
-        config.set_max_recv_udp_payload_size(
-            usize::try_from(self.config.max_udp_payload_size).unwrap_or_else(|_| {
-                tracing::warn!("UDP payload size exceeds usize range, using default");
-                1452
-            })
-        );
-        config.set_max_send_udp_payload_size(
-            usize::try_from(self.config.max_udp_payload_size).unwrap_or_else(|_| {
-                tracing::warn!("UDP payload size exceeds usize range, using default");
-                1452
-            })
-        );
+        config.set_max_recv_udp_payload_size(usize::from(self.config.max_udp_payload_size));
+        config.set_max_send_udp_payload_size(usize::from(self.config.max_udp_payload_size));
         
         // Enable early data if configured
         if self.config.enable_early_data {
@@ -107,7 +98,6 @@ impl H3Strategy {
         }
         
         // Set congestion control algorithm
-        use crate::protocols::strategy::CongestionControl;
         match self.config.congestion_control {
             CongestionControl::Cubic => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC),
             CongestionControl::Reno => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno),
@@ -156,12 +146,12 @@ impl H3Strategy {
     /// - Preferred IP version setting
     /// 
     /// Returns a `SocketAddr` suitable for binding the UDP socket.
-    fn resolve_local_address(config: &crate::protocols::strategy::H3Config, remote_addr: &SocketAddr) -> Result<SocketAddr, String> {
+    fn resolve_local_address(config: &crate::protocols::strategy::H3Config, remote_addr: &SocketAddr) -> SocketAddr {
         use crate::protocols::strategy::IpVersion;
         
         // Use explicit local address if configured
         if let Some(addr) = config.local_bind_address {
-            return Ok(addr);
+            return addr;
         }
         
         // Dynamic resolution based on remote address family and preferences
@@ -186,7 +176,7 @@ impl H3Strategy {
         };
         
         // Use port 0 for automatic port assignment
-        Ok(SocketAddr::new(local_ip, 0))
+        SocketAddr::new(local_ip, 0)
     }
 }
 
@@ -316,7 +306,7 @@ impl H3Strategy {
             let scid = generate_connection_id();
             let peer_addr = format!("{}:{}", context.host, context.port).parse()
                 .map_err(|e| format!("Peer address parse error: {e}"))?;
-            let local_addr = Self::resolve_local_address(h3_config, &peer_addr)?;
+            let local_addr = Self::resolve_local_address(h3_config, &peer_addr);
 
             let quic_conn = quiche::connect(None, &scid, local_addr, peer_addr, &mut quic_config)
                 .map_err(|e| format!("QUIC connection failed: {e}"))?;
@@ -511,12 +501,8 @@ fn serialize_streaming_request_body(
     
     for chunk in chunks {
         match chunk {
-            crate::http::HttpChunk::Data(data) => {
-                body_bytes.extend_from_slice(&data);
-            },
-            crate::http::HttpChunk::Body(data) => {
-                body_bytes.extend_from_slice(&data);
-            },
+            crate::http::HttpChunk::Data(data) | 
+            crate::http::HttpChunk::Body(data) | 
             crate::http::HttpChunk::Chunk(data) => {
                 body_bytes.extend_from_slice(&data);
             },
@@ -533,6 +519,10 @@ fn serialize_streaming_request_body(
 }
 
 // Make functions public for testing
+///
+/// # Errors
+///
+/// Returns `String` error if multipart serialization fails
 pub fn serialize_multipart_form_data_public(
     fields: &[crate::http::request::MultipartField],
     headers: &mut http::HeaderMap,
@@ -540,6 +530,26 @@ pub fn serialize_multipart_form_data_public(
     serialize_multipart_form_data(fields, headers)
 }
 
+/// Serialize HTTP request body for HTTP/3 transmission
+///
+/// This function extracts and serializes the request body for HTTP/3 protocol.
+/// Headers are handled separately by the quiche H3 connection layer.
+///
+/// # Arguments
+/// * `method` - HTTP method for the request
+/// * `uri` - Target URI string 
+/// * `headers` - Mutable header map (may be modified for multipart requests)
+/// * `body_data` - Optional request body data to serialize
+///
+/// # Returns
+/// Serialized body bytes ready for HTTP/3 transmission
+///
+/// # Errors
+/// Returns `String` error if:
+/// - JSON body serialization fails due to invalid JSON data
+/// - Form body serialization encounters malformed form data
+/// - Multipart body serialization fails during boundary or field processing
+/// - Stream body serialization encounters I/O or formatting errors
 pub fn serialize_http_request_for_h3_public(
     method: &http::Method,
     uri: &str,

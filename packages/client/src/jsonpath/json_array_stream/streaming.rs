@@ -33,58 +33,90 @@ where
     ///
     /// Uses zero-copy techniques where possible and pre-allocated buffers to minimize allocations.
     /// Lock-free processing with const-generic capacity for blazing-fast performance.
-    pub fn process_chunk(&mut self, chunk: Bytes) -> AsyncStream<T, 1024>
+    pub fn process_chunk(&mut self, chunk: &Bytes) -> AsyncStream<T, 1024>
     where
         T: MessageChunk + MessageChunk + Default + Send + 'static,
     {
-        // Append chunk to internal buffer
-        self.buffer.append_chunk(&chunk);
-
-        // Try to parse as complete JSON first using simple evaluator
-        let all_data = self.buffer.as_bytes();
-        let Ok(json_str) = std::str::from_utf8(all_data) else {
-            // Invalid UTF-8, return empty stream
-            return AsyncStream::with_channel(|_sender| {
-                // Empty stream - no chunks to emit
-            });
+        self.buffer.append_chunk(chunk);
+        let json_str = match self.validate_utf8_buffer() {
+            Ok(s) => s,
+            Err(stream) => return stream,
         };
 
-        // Try to parse as complete JSON
-        let json_value = match serde_json::from_str::<serde_json::Value>(json_str) {
+        let json_value = match self.parse_complete_json(&json_str) {
+            Ok(value) => value,
+            Err(stream) => return stream,
+        };
+
+        let evaluator = match self.create_evaluator() {
+            Ok(eval) => eval,
+            Err(stream) => return stream,
+        };
+
+        let results = match Self::evaluate_json_path(&evaluator, &json_value) {
+            Ok(values) => values,
+            Err(stream) => return stream,
+        };
+
+        let typed_results = Self::convert_to_typed_results(results);
+        Self::create_result_stream(typed_results)
+    }
+
+    fn validate_utf8_buffer(&self) -> Result<String, AsyncStream<T, 1024>>
+    where
+        T: MessageChunk + Default + Send + 'static,
+    {
+        let all_data = self.buffer.as_bytes();
+        match std::str::from_utf8(all_data) {
+            Ok(json_str) => Ok(json_str.to_string()),
+            Err(_) => Err(AsyncStream::with_channel(|_sender| {
+                // Empty stream - invalid UTF-8
+            })),
+        }
+    }
+
+    fn parse_complete_json(&mut self, json_str: &str) -> Result<serde_json::Value, AsyncStream<T, 1024>>
+    where
+        T: MessageChunk + Default + Send + 'static,
+    {
+        match serde_json::from_str::<serde_json::Value>(json_str) {
             Ok(value) => {
                 tracing::debug!(
                     target: "quyc::jsonpath::streaming",
                     json_type = ?value.as_array().map(|a| format!("array[{}]", a.len())).or_else(|| value.as_object().map(|o| format!("object[{}]", o.len()))).unwrap_or_else(|| "primitive".to_string()),
                     "JSON parsing succeeded"
                 );
-                value
+                Ok(value)
             }
             Err(e) => {
                 tracing::debug!(
                     target: "quyc::jsonpath::streaming",
                     error = %e,
-                    buffer_size = all_data.len(),
+                    buffer_size = json_str.len(),
                     "JSON parsing failed, falling back to streaming deserializer"
                 );
-                // Not complete JSON yet, fall back to streaming deserializer
-                return self.fallback_to_streaming_deserializer();
+                Err(self.fallback_to_streaming_deserializer())
             }
-        };
+        }
+    }
 
-        // Use core evaluator for complete JSON
+    fn create_evaluator(&self) -> Result<CoreJsonPathEvaluator, AsyncStream<T, 1024>>
+    where
+        T: MessageChunk + Default + Send + 'static,
+    {
         let expression = self.path_expression.as_string();
         tracing::debug!(
             target: "quyc::jsonpath::streaming",
             expression = %expression,
             "Creating CoreJsonPathEvaluator"
         );
-        let evaluator = match CoreJsonPathEvaluator::new(&expression) {
+        match CoreJsonPathEvaluator::new(&expression) {
             Ok(eval) => {
                 tracing::debug!(
                     target: "quyc::jsonpath::streaming",
                     "CoreJsonPathEvaluator created successfully"
                 );
-                eval
+                Ok(eval)
             }
             Err(e) => {
                 tracing::warn!(
@@ -93,24 +125,29 @@ where
                     expression = %expression,
                     "CoreJsonPathEvaluator creation failed"
                 );
-                return AsyncStream::with_channel(|_sender| {
+                Err(AsyncStream::with_channel(|_sender| {
                     // Empty stream - no chunks to emit
-                });
+                }))
             }
-        };
+        }
+    }
 
+    fn evaluate_json_path(evaluator: &CoreJsonPathEvaluator, json_value: &serde_json::Value) -> Result<Vec<serde_json::Value>, AsyncStream<T, 1024>>
+    where
+        T: MessageChunk + Default + Send + 'static,
+    {
         tracing::debug!(
             target: "quyc::jsonpath::streaming",
             "Evaluating expression against JSON value"
         );
-        let results = match evaluator.evaluate(&json_value) {
+        match evaluator.evaluate(json_value) {
             Ok(values) => {
                 tracing::debug!(
                     target: "quyc::jsonpath::streaming",
                     result_count = values.len(),
                     "CoreJsonPathEvaluator succeeded"
                 );
-                values
+                Ok(values)
             }
             Err(e) => {
                 tracing::warn!(
@@ -118,20 +155,19 @@ where
                     error = %e,
                     "CoreJsonPathEvaluator evaluation failed"
                 );
-                return AsyncStream::with_channel(|_sender| {
+                Err(AsyncStream::with_channel(|_sender| {
                     // Empty stream - no chunks to emit
-                });
+                }))
             }
-        };
+        }
+    }
 
-        // Convert JSON values to target type T
+    fn convert_to_typed_results(results: Vec<serde_json::Value>) -> Vec<T> {
         let raw_result_count = results.len();
         let mut typed_results = Vec::new();
         for value in results {
             if let Ok(typed_value) = serde_json::from_value::<T>(value.clone()) {
                 typed_results.push(typed_value);
-            } else {
-                // Skip invalid values
             }
         }
 
@@ -141,21 +177,23 @@ where
             raw_result_count,
             "Complete JSON path processing finished"
         );
+        typed_results
+    }
 
-        // If no results, return a Vec directly instead of an AsyncStream that waits for timeout
+    fn create_result_stream(typed_results: Vec<T>) -> AsyncStream<T, 1024>
+    where
+        T: MessageChunk + Default + Send + 'static,
+    {
         if typed_results.is_empty() {
             tracing::debug!(
                 target: "quyc::jsonpath::streaming",
                 "Creating immediate empty stream for 0 results"
             );
-            // Create a stream that immediately signals completion
             return AsyncStream::with_channel(move |sender| {
-                // Send nothing and exit immediately - this signals the producer is done
                 drop(sender);
             });
         }
 
-        // Create AsyncStream from the processed results using proper streaming architecture
         AsyncStream::with_channel(move |sender| {
             tracing::trace!(
                 target: "quyc::jsonpath::streaming",
@@ -169,7 +207,7 @@ where
                         sent_count = i,
                         "Complete JSON AsyncStream channel closed during send"
                     );
-                    break; // Channel closed
+                    break;
                 }
             }
             tracing::trace!(

@@ -194,8 +194,8 @@ let client = HttpClient::with_config(config)?;
 use quyc::middleware::{MiddlewareChain, LoggingMiddleware, RetryMiddleware};
 
 let middleware = MiddlewareChain::new()
-    .add(LoggingMiddleware::new())
-    .add(RetryMiddleware::new(5));
+    .with_middleware(LoggingMiddleware::new())
+    .with_middleware(RetryMiddleware::new(5));
 
 // Apply middleware to requests
 let response = client
@@ -298,7 +298,7 @@ println!("Average response time: {:?}", stats.average_response_time);
 use quyc::middleware::MetricsMiddleware;
 
 let metrics = MetricsMiddleware::new();
-let middleware = MiddlewareChain::new().add(metrics.clone());
+let middleware = MiddlewareChain::new().with_middleware(metrics.clone());
 
 // Use middleware...
 

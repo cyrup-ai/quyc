@@ -80,7 +80,7 @@ impl NullSemantics {
     /// between null values and missing properties.
     #[inline]
     pub fn evaluate_existence_filter(context: &JsonValue, property_path: &[String]) -> bool {
-        Comparison::evaluate_existence_filter(context, property_path).unwrap_or(false)
+        Comparison::evaluate_existence_filter(context, property_path)
     }
 
     /// Comparison with null vs missing distinction
@@ -91,7 +91,7 @@ impl NullSemantics {
     pub fn compare_with_null_semantics(
         left: &PropertyAccessResult,
         right: &PropertyAccessResult,
-    ) -> JsonPathResult<bool> {
+    ) -> bool {
         Comparison::compare_with_null_semantics(left, right)
     }
 

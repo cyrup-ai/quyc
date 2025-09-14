@@ -17,6 +17,9 @@ pub use matcher::Matcher;
 pub use url_handling::Custom;
 
 /// Create a proxy that intercepts all HTTP traffic
+///
+/// # Errors
+/// Returns error if proxy URL parsing or configuration fails
 pub fn http<U>(proxy_url: U) -> std::result::Result<Proxy, Box<dyn std::error::Error + Send + Sync>>
 where
     U: Into<crate::Url>,
@@ -25,6 +28,9 @@ where
 }
 
 /// Create a proxy that intercepts all HTTPS traffic
+///
+/// # Errors
+/// Returns error if proxy URL parsing or configuration fails
 pub fn https<U>(
     proxy_url: U,
 ) -> std::result::Result<Proxy, Box<dyn std::error::Error + Send + Sync>>
@@ -35,6 +41,9 @@ where
 }
 
 /// Create a proxy that intercepts all traffic
+///
+/// # Errors
+/// Returns error if proxy URL parsing or configuration fails
 pub fn all<U>(proxy_url: U) -> std::result::Result<Proxy, Box<dyn std::error::Error + Send + Sync>>
 where
     U: Into<crate::Url>,

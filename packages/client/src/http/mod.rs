@@ -19,6 +19,8 @@ pub use conversions::*;
 pub use escape::*;
 pub use headers::*;
 pub use into_url::*;
-pub use request::*;
+// Re-export main types from request module
+pub use request::{HttpRequest, HttpRequestBuilder, RequestBody, RequestAuth, MultipartField, MultipartValue};
+pub use request::{create_safe_url, SAFE_FALLBACK_URL};
 pub use response::*;
 pub use url::*;

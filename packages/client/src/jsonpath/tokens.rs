@@ -176,38 +176,8 @@ impl TokenMatcher {
     #[inline]
     #[must_use] 
     pub fn tokens_match(actual: &Token, expected: &Token) -> bool {
-        match (actual, expected) {
-            (Token::RightBracket, Token::RightBracket) => true,
-            (Token::RightParen, Token::RightParen) => true,
-            (Token::LeftParen, Token::LeftParen) => true,
-            (Token::LeftBracket, Token::LeftBracket) => true,
-            (Token::Dot, Token::Dot) => true,
-            (Token::DoubleDot, Token::DoubleDot) => true,
-            (Token::Comma, Token::Comma) => true,
-            (Token::Colon, Token::Colon) => true,
-            (Token::Question, Token::Question) => true,
-            (Token::At, Token::At) => true,
-            (Token::Star, Token::Star) => true,
-            (Token::Equal, Token::Equal) => true,
-            (Token::NotEqual, Token::NotEqual) => true,
-            (Token::Less, Token::Less) => true,
-            (Token::LessEq, Token::LessEq) => true,
-            (Token::Greater, Token::Greater) => true,
-            (Token::GreaterEq, Token::GreaterEq) => true,
-            (Token::LogicalAnd, Token::LogicalAnd) => true,
-            (Token::LogicalOr, Token::LogicalOr) => true,
-            (Token::True, Token::True) => true,
-            (Token::False, Token::False) => true,
-            (Token::Null, Token::Null) => true,
-            (Token::Root, Token::Root) => true,
-            (Token::EOF, Token::EOF) => true,
-            // For tokens with data, we only check the discriminant
-            (Token::String(_), Token::String(_)) => true,
-            (Token::Integer(_), Token::Integer(_)) => true,
-            (Token::Number(_), Token::Number(_)) => true,
-            (Token::Identifier(_), Token::Identifier(_)) => true,
-            _ => false,
-        }
+        // Check if tokens have the same discriminant (same variant)
+        std::mem::discriminant(actual) == std::mem::discriminant(expected)
     }
 
     /// Get precedence level for operators (higher number = higher precedence)

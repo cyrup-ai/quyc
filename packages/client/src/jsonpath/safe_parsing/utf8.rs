@@ -15,7 +15,8 @@ impl Utf8Handler {
     /// - Strict: Return error on any invalid sequences
     /// - Replace: Replace invalid sequences with replacement character
     /// - Ignore: Skip invalid sequences entirely
-    /// Validate UTF-8 input with configurable recovery strategy
+    ///
+    ///   Validate UTF-8 input with configurable recovery strategy
     ///
     /// # Errors
     ///

@@ -104,15 +104,16 @@ pub fn encode_basic_auth(username: &str, password: &str) -> HeaderValue {
 // Note: Legacy proxy scheme implementation removed for cleaner codebase.
 // Current implementation focuses on HTTP/HTTPS proxy support with proper error handling.
 
+/// Type alias for proxy function result
+type ProxyResult = std::result::Result<Url, Box<dyn std::error::Error + Send + Sync>>;
+
+/// Type alias for custom proxy function
+type CustomProxyFn = Arc<dyn Fn(&Url) -> Option<ProxyResult> + Send + Sync + 'static>;
+
 /// Custom proxy function type for dynamic proxy selection
 #[derive(Clone)]
 pub struct Custom {
-    pub(crate) func: Arc<
-        dyn Fn(&Url) -> Option<std::result::Result<Url, Box<dyn std::error::Error + Send + Sync>>>
-            + Send
-            + Sync
-            + 'static,
-    >,
+    pub(crate) func: CustomProxyFn,
     pub(crate) no_proxy: Option<NoProxy>,
 }
 

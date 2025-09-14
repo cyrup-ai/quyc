@@ -40,26 +40,36 @@ pub struct CacheEntry {
 
 impl CacheEntry {
     /// Create new cache entry from HTTP response
-    pub async fn new(mut response: HttpResponse) -> Self {
+    #[allow(clippy::unused_async)]
+    pub async fn new(response: HttpResponse) -> Self {
         let now = Instant::now();
 
         // Collect headers from the streaming response
-        let headers = response.collect_headers().await;
+        let headers_result = response.collect_headers();
+        let headers = headers_result.unwrap_or_else(|_| Vec::new());
+        
         let etag = headers
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
+            .iter()
+            .find(|h| h.name.as_str().eq_ignore_ascii_case("etag"))
+            .and_then(|h| h.value.to_str().ok())
             .map(std::string::ToString::to_string);
 
         let last_modified = headers
-            .get("last-modified")
-            .and_then(|v| v.to_str().ok())
+            .iter()
+            .find(|h| h.name.as_str().eq_ignore_ascii_case("last-modified"))
+            .and_then(|h| h.value.to_str().ok())
             .and_then(|s| httpdate::parse_http_date(s).ok());
 
         // Calculate expiration based on Cache-Control or Expires headers
-        let expires_at = Self::parse_expires(&headers);
+        // Convert headers to HeaderMap for parse_expires function
+        let mut header_map = http::HeaderMap::new();
+        for header in &headers {
+            header_map.insert(header.name.clone(), header.value.clone());
+        }
+        let expires_at = Self::parse_expires(&header_map);
 
         // Collect body and estimate response size
-        let body = response.collect_body().await;
+        let body = response.collect_body();
         let size_bytes = body.len() as u64 + headers.len() as u64 * 64; // Estimate header overhead
 
         // Extract status from atomic field
@@ -68,8 +78,8 @@ impl CacheEntry {
 
         Self {
             status,
-            headers: headers.clone(),
-            body,
+            headers: header_map,
+            body: body.into(),
             version,
             created_at: now,
             last_accessed: now,

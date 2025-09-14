@@ -22,7 +22,7 @@ impl Proxy {
     /// - Lazy iterator evaluation for `no_proxy` parsing
     /// - Perfect error propagation without unwrap/expect
     #[inline]
-    pub(crate) fn into_matcher(self) -> Result<super::super::matcher::types::Matcher, crate::Error> {
+    pub(crate) fn into_matcher(self) -> super::super::matcher::types::Matcher {
         use super::super::matcher::{
             implementation::Matcher as ImplMatcher,
             types::{Matcher, Matcher_}
@@ -33,7 +33,7 @@ impl Proxy {
         let maybe_has_http_custom_headers = self.extra.misc.is_some();
 
         // Extract no_proxy reference before moving intercept to avoid borrow checker issues
-        let no_proxy_ref = self.no_proxy.as_ref();
+        let no_proxy_ref = self.exclusions.as_ref();
         
         // Ultra-fast pattern matching with zero allocations
         let inner = match self.intercept {
@@ -75,19 +75,19 @@ impl Proxy {
             if no_proxy.inner.is_empty() {
                 inner
             } else {
-                Self::apply_no_proxy_patterns_static(inner, &no_proxy.inner)?
+                Self::apply_no_proxy_patterns_static(inner, &no_proxy.inner)
             }
         } else {
             inner
         };
 
         // Move ownership of extra for zero-copy transfer
-        Ok(Matcher {
+        Matcher {
             inner: processed_inner,
             extra: self.extra,
             maybe_has_http_auth,
             maybe_has_http_custom_headers,
-        })
+        }
     }
 
     /// Apply no-proxy patterns with zero-allocation lazy evaluation
@@ -95,7 +95,7 @@ impl Proxy {
     fn apply_no_proxy_patterns_static(
         mut inner: Matcher_,
         no_proxy_str: &str,
-    ) -> Result<Matcher_, crate::Error> {
+    ) -> Matcher_ {
         if let Matcher_::Util(ref mut impl_matcher) = inner {
             // Lazy iterator processing - no intermediate Vec allocations until necessary
             let exclusion_count = no_proxy_str.matches(',').count() + 1;
@@ -128,6 +128,6 @@ impl Proxy {
             }
         }
         // Custom variants handle no_proxy internally through their function
-        Ok(inner)
+        inner
     }
 }

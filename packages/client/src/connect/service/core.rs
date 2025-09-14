@@ -14,6 +14,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use rustls;
 
 use super::super::proxy::Intercepted;
+use crate::connect::builder::types::TcpFlags;
 use crate::error::BoxError;
 
 /// Configuration for connector service
@@ -30,14 +31,12 @@ pub struct ConnectorServiceConfig {
     pub local_address: Option<std::net::IpAddr>,
     /// Network interface to bind to
     pub interface: Option<String>,
-    /// Whether to disable Nagle's algorithm (`TCP_NODELAY`)
-    pub nodelay: bool,
+    /// TCP connection flags
+    pub tcp_flags: TcpFlags,
     /// Connection timeout duration
     pub connect_timeout: Option<Duration>,
     /// Happy eyeballs timeout for dual-stack connections
     pub happy_eyeballs_timeout: Option<Duration>,
-    /// Whether to collect TLS connection information
-    pub tls_info: bool,
 }
 
 impl Default for ConnectorServiceConfig {
@@ -47,10 +46,12 @@ impl Default for ConnectorServiceConfig {
             user_agent: None,
             local_address: None,
             interface: None,
-            nodelay: true,
+            tcp_flags: TcpFlags {
+                nodelay: true,
+                tls_info: false,
+            },
             connect_timeout: Some(Duration::from_secs(10)),
             happy_eyeballs_timeout: Some(Duration::from_millis(300)),
-            tls_info: false,
         }
     }
 }
@@ -66,10 +67,9 @@ pub struct ConnectorService {
     pub(super) user_agent: Option<http::HeaderValue>,
     pub(super) local_address: Option<std::net::IpAddr>,
     pub(super) interface: Option<String>,
-    pub(super) nodelay: bool,
+    pub(super) tcp_flags: TcpFlags,
     pub(super) connect_timeout: Option<Duration>,
     pub(super) happy_eyeballs_timeout: Option<Duration>,
-    pub(super) tls_info: bool,
 }
 
 impl ConnectorService {
@@ -107,10 +107,12 @@ impl ConnectorService {
             user_agent,
             local_address,
             interface,
-            nodelay,
+            tcp_flags: TcpFlags {
+                nodelay,
+                tls_info,
+            },
             connect_timeout,
             happy_eyeballs_timeout,
-            tls_info,
         })
     }
 
@@ -137,10 +139,10 @@ impl ConnectorService {
             config.user_agent,
             config.local_address,
             config.interface,
-            config.nodelay,
+            config.tcp_flags.nodelay,
             config.connect_timeout,
             config.happy_eyeballs_timeout,
-            config.tls_info,
+            config.tcp_flags.tls_info,
         )
     }
 }

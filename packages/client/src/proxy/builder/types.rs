@@ -76,7 +76,7 @@ impl Proxy {
 
     /// Get the no-proxy configuration
     pub(crate) fn no_proxy(&self) -> Option<&NoProxy> {
-        self.no_proxy.as_ref()
+        self.exclusions.as_ref()
     }
 }
 
@@ -85,7 +85,7 @@ impl std::fmt::Debug for Proxy {
         f.debug_struct("Proxy")
             .field("intercept", &"<intercept>")
             .field("extra", &self.extra)
-            .field("no_proxy", &self.no_proxy)
+            .field("exclusions", &self.exclusions)
             .finish()
     }
 }

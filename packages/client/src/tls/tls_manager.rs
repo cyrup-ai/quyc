@@ -208,6 +208,14 @@ impl TlsManager {
     }
     
     /// Create new TLS manager with certificate directory (async)
+    ///
+    /// # Errors
+    /// Returns `TlsError` if:
+    /// - Certificate directory creation fails due to filesystem permissions
+    /// - TLS configuration initialization encounters invalid settings
+    /// - Self-signed CA generation fails during setup
+    /// - Certificate storage initialization encounters I/O errors
+    #[allow(clippy::unused_async)]
     pub async fn with_cert_dir(cert_dir: std::path::PathBuf) -> Result<Self, TlsError> {
         // Create certificate directory if it doesn't exist
         if !cert_dir.exists() {
@@ -233,6 +241,12 @@ impl TlsManager {
     }
     
     /// Add custom certificate authority
+    ///
+    /// # Errors
+    /// Returns `TlsError` if:
+    /// - CA lock acquisition fails due to mutex poisoning
+    /// - Certificate authority validation fails (expired or invalid)
+    /// - Certificate format is malformed or unsupported
     pub fn add_certificate_authority(&self, name: String, ca: CertificateAuthority) -> Result<(), TlsError> {
         let mut cas = self.custom_cas.write()
             .map_err(|_| TlsError::Internal("Failed to acquire CA lock".to_string()))?;
@@ -247,6 +261,13 @@ impl TlsManager {
     }
     
     /// Create enterprise TLS connection with full validation
+    ///
+    /// # Errors
+    /// Returns `TlsError` if:
+    /// - TLS handshake fails due to certificate validation errors
+    /// - Connection establishment fails due to network issues
+    /// - Certificate chain validation encounters invalid or expired certificates
+    /// - OCSP/CRL validation fails for certificate revocation checks
     pub async fn create_connection(
         &self,
         host: &str,
@@ -413,6 +434,13 @@ impl TlsManager {
     }
     
     /// Validate certificate using OCSP (Online Certificate Status Protocol)
+    ///
+    /// # Errors
+    /// Returns `TlsError` if:
+    /// - OCSP responder network requests fail due to connectivity issues
+    /// - Certificate parsing fails for malformed PEM data
+    /// - OCSP response validation encounters invalid or expired responses
+    /// - Certificate status indicates revocation or suspension
     pub async fn validate_certificate_ocsp(
         &self,
         cert_pem: &str,
@@ -451,6 +479,14 @@ impl TlsManager {
     }
     
     /// Validate certificate using CRL (Certificate Revocation List)
+    ///
+    /// # Errors
+    /// Returns `TlsError` if:
+    /// - Certificate parsing fails for malformed PEM data
+    /// - CRL download fails due to network connectivity issues
+    /// - CRL parsing encounters invalid or corrupted revocation list data
+    /// - Certificate is found in the revocation list (revoked status)
+    #[allow(clippy::unused_async)]
     pub async fn validate_certificate_crl(&self, cert_pem: &str) -> Result<(), TlsError> {
         let parsed_cert = crate::tls::certificate::parse_certificate_from_pem(cert_pem)?;
 
@@ -464,22 +500,17 @@ impl TlsManager {
             match self
                 .crl_cache
                 .check_certificate_status(&parsed_cert.serial_number, crl_url)
-                .await
             {
-                Ok(crate::tls::crl_cache::CrlStatus::Valid) => {
+                crate::tls::crl_cache::CrlStatus::Valid => {
                     tracing::debug!("CRL validation passed for URL: {}", crl_url);
                 },
-                Ok(crate::tls::crl_cache::CrlStatus::Revoked) => {
+                crate::tls::crl_cache::CrlStatus::Revoked => {
                     return Err(TlsError::CertificateRevoked(format!("Certificate revoked via CRL: {crl_url}")));
                 },
-                Ok(crate::tls::crl_cache::CrlStatus::Unknown) => {
+                crate::tls::crl_cache::CrlStatus::Unknown => {
                     tracing::warn!("CRL validation inconclusive for URL: {}", crl_url);
                     // Continue checking other CRL URLs
                 },
-                Err(e) => {
-                    tracing::warn!("CRL validation failed for {}: {}", crl_url, e);
-                    // Continue checking other CRL URLs
-                }
             }
         }
 
@@ -575,26 +606,20 @@ impl rustls::client::danger::ServerCertVerifier for EnterpriseServerCertVerifier
             // Check certificate against each CRL URL
             for crl_url in &parsed_cert.crl_urls {
                 match tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        self.crl_cache.check_certificate_status(&parsed_cert.serial_number, crl_url)
-                    )
+                    self.crl_cache.check_certificate_status(&parsed_cert.serial_number, crl_url)
                 }) {
-                    Ok(crate::tls::crl_cache::CrlStatus::Valid) => {
+                    crate::tls::crl_cache::CrlStatus::Valid => {
                         tracing::debug!("CRL validation passed for {:?} against {}", server_name, crl_url);
                     },
-                    Ok(crate::tls::crl_cache::CrlStatus::Revoked) => {
+                    crate::tls::crl_cache::CrlStatus::Revoked => {
                         // SECURITY: Don't expose internal CRL URLs in logs or error messages
                         tracing::error!("Certificate revoked via CRL for {:?}", server_name);
                         return Err(rustls::Error::General("Certificate revoked via CRL check".to_string()));
                     },
-                    Ok(crate::tls::crl_cache::CrlStatus::Unknown) => {
+                    crate::tls::crl_cache::CrlStatus::Unknown => {
                         tracing::warn!("CRL validation inconclusive for {:?} against {}", server_name, crl_url);
                         // Allow unknown status but log warning
                     },
-                    Err(e) => {
-                        tracing::warn!("CRL validation failed for {:?} against {}: {}", server_name, crl_url, e);
-                        // Allow validation errors but log them
-                    }
                 }
             }
         }

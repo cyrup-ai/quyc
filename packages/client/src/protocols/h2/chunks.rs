@@ -33,7 +33,7 @@ impl MessageChunk for H2ConnectionChunk {
     fn error(&self) -> Option<&str> {
         match self {
             H2ConnectionChunk::ConnectionError { message } => Some(message),
-            _ => None,
+            H2ConnectionChunk::Ready => None,
         }
     }
 }
@@ -75,7 +75,7 @@ impl MessageChunk for H2RequestChunk {
     fn error(&self) -> Option<&str> {
         match self {
             H2RequestChunk::SendError { message } => Some(message),
-            _ => None,
+            H2RequestChunk::Sent { .. } => None,
         }
     }
 }

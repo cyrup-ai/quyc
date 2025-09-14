@@ -46,7 +46,7 @@ use crate::Url;
 pub struct Proxy {
     pub(crate) extra: Extra,
     pub(crate) intercept: Intercept,
-    pub(crate) no_proxy: Option<NoProxy>,
+    pub(crate) exclusions: Option<NoProxy>,
 }
 
 /// A configuration for filtering out requests that shouldn't be proxied

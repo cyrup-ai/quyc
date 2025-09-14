@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::property::MISSING_PROPERTY_CONTEXT;
-use crate::jsonpath::error::JsonPathResult;
+
 use crate::jsonpath::parser::FilterValue;
 
 /// Check if property path exists and is truthy in filter context
@@ -15,7 +15,7 @@ use crate::jsonpath::parser::FilterValue;
 pub(super) fn property_exists_and_truthy(
     context: &serde_json::Value,
     path: &[String],
-) -> JsonPathResult<bool> {
+) -> bool {
     tracing::debug!(
         target: "quyc::jsonpath::filter",
         context = %serde_json::to_string(context).unwrap_or("invalid".to_string()),
@@ -47,7 +47,7 @@ pub(super) fn property_exists_and_truthy(
                     property = %property,
                     "Property does not exist, returning false"
                 );
-                return Ok(false);
+                return false;
             }
         } else {
             // Current value is not an object - can't access properties
@@ -55,7 +55,7 @@ pub(super) fn property_exists_and_truthy(
                 target: "quyc::jsonpath::filter",
                 "Current value is not an object, returning false"
             );
-            return Ok(false);
+            return false;
         }
     }
 
@@ -67,7 +67,7 @@ pub(super) fn property_exists_and_truthy(
         result = result,
         "Property path exists, evaluated truthiness"
     );
-    Ok(result)
+    result
 }
 
 /// Resolve property path with context about which properties exist
@@ -76,7 +76,7 @@ pub(super) fn resolve_property_path_with_context(
     context: &serde_json::Value,
     path: &[String],
     existing_properties: &HashSet<String>,
-) -> JsonPathResult<FilterValue> {
+) -> FilterValue {
     let mut current = context;
 
     for (i, property) in path.iter().enumerate() {
@@ -99,12 +99,12 @@ pub(super) fn resolve_property_path_with_context(
                         *ctx.borrow_mut() = Some((property.clone(), exists_in_context));
                     });
                 }
-                return Ok(FilterValue::Missing);
+                return FilterValue::Missing;
             }
         } else {
-            return Ok(FilterValue::Missing);
+            return FilterValue::Missing;
         }
     }
 
-    Ok(super::conversions::json_value_to_filter_value(current))
+    super::conversions::json_value_to_filter_value(current)
 }

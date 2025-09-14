@@ -6,7 +6,7 @@
 use crate::jsonpath::error::JsonPathError;
 
 /// Error recovery strategy
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RecoveryStrategy {
     /// Skip the current object and continue
     SkipObject,
@@ -41,9 +41,9 @@ pub fn determine_recovery_strategy(
                 RecoveryStrategy::Abort
             }
         }
-        crate::jsonpath::error::ErrorKind::InvalidPath => RecoveryStrategy::ContinuePartial,
-        crate::jsonpath::error::ErrorKind::ProcessingError => RecoveryStrategy::ResetArray,
+        crate::jsonpath::error::ErrorKind::InvalidPath | 
         crate::jsonpath::error::ErrorKind::IoError => RecoveryStrategy::ContinuePartial,
+        crate::jsonpath::error::ErrorKind::ProcessingError => RecoveryStrategy::ResetArray,
         _ => RecoveryStrategy::Abort,
     }
 }
@@ -54,17 +54,13 @@ pub fn attempt_recovery(
     context: &mut RecoveryContext,
 ) -> bool {
     match strategy {
-        RecoveryStrategy::SkipObject => {
-            // Skip to next object boundary
+        RecoveryStrategy::SkipObject | RecoveryStrategy::ContinuePartial => {
+            // Skip to next object boundary or continue with what we have
             true
         }
         RecoveryStrategy::ResetArray => {
             // Reset array processing state
             context.object_count = 0;
-            true
-        }
-        RecoveryStrategy::ContinuePartial => {
-            // Continue with what we have
             true
         }
         RecoveryStrategy::Abort => {

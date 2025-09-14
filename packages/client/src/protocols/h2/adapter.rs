@@ -22,22 +22,11 @@ pub fn execute_h2_request(
     AsyncStream::with_channel(move |sender| {
         spawn_task(move || {
             // Use existing H2Connection for streams-first request handling
-            match create_h2_connection_stream(request, config) {
-                Ok(http_chunk_stream) => {
-                    // Convert HttpChunk stream to HttpResponse using existing converter
-                    let stream_id = 1; // HTTP/2 stream ID
-                    let response = convert_http_chunks_to_response(http_chunk_stream, stream_id);
-                    emit!(sender, response);
-                }
-                Err(e) => {
-                    // Emit error response using HttpResponse::error
-                    let error_response = HttpResponse::error(
-                        http::StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("H2 connection failed: {e}")
-                    );
-                    emit!(sender, error_response);
-                }
-            }
+            let http_chunk_stream = create_h2_connection_stream(request, config);
+            // Convert HttpChunk stream to HttpResponse using existing converter
+            let stream_id = 1; // HTTP/2 stream ID
+            let response = convert_http_chunks_to_response(http_chunk_stream, stream_id);
+            emit!(sender, response);
         });
     })
 }
@@ -48,14 +37,14 @@ pub fn execute_h2_request(
 fn create_h2_connection_stream(
     _request: HttpRequest,
     _config: H2Config,
-) -> Result<AsyncStream<HttpChunk, 1024>, HttpError> {
+) -> AsyncStream<HttpChunk, 1024> {
     // Create H2Connection directly - no circular dependency
     let _h2_connection = H2Connection::new(); // Default configuration
     
     // Convert request to format needed by H2Connection
     // This is where the actual H2 protocol work happens
     // For now, return a simple stream with test data
-    Ok(AsyncStream::with_channel(move |sender| {
+    AsyncStream::with_channel(move |sender| {
         // In production, this would:
         // 1. Establish TCP connection
         // 2. Do TLS handshake if needed
@@ -74,5 +63,5 @@ fn create_h2_connection_stream(
         ));
         
         emit!(sender, HttpChunk::End);
-    }))
+    })
 }

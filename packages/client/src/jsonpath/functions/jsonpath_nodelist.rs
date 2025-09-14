@@ -105,7 +105,7 @@ impl JsonPathNodelistEvaluator {
                     } => {
                         for union_selector in union_selectors {
                             let union_nodes =
-                                Self::evaluate_jsonpath_nodelist(node, &[union_selector.clone()])?;
+                                Self::evaluate_jsonpath_nodelist(node, std::slice::from_ref(union_selector))?;
                             next_nodes.extend(union_nodes);
                         }
                     }

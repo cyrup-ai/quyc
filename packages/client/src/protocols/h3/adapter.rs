@@ -5,13 +5,13 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ystream::{AsyncStream, spawn_task};
+use ystream::{AsyncStream, spawn_task, AsyncStreamSender};
 
 use crate::prelude::*;
 use crate::http::request::RequestBody;
 use bytes::Bytes;
 use crate::protocols::h3::connection::H3Connection;
-use crate::protocols::h3::strategy::processing::H3RequestProcessor;
+use crate::protocols::h3::strategy::processing::{H3RequestProcessor, BodyPreparation};
 
 use crate::protocols::strategy::H3Config;
 use crate::protocols::core::ProtocolConfig;
@@ -156,34 +156,41 @@ impl From<H3AdapterError> for HttpError {
 ///
 /// Uses the production-quality `H3RequestProcessor` instead of broken text serialization.
 /// This follows the same pattern as `H3Strategy` for proper HTTP/3 request handling.
+///
+/// # Errors
+/// Returns `HttpError` if HTTP/3 connection fails, QUIC handshake encounters issues,
+/// request processing fails, or if there are network connectivity problems.
 pub fn execute_h3_request(
-    request: HttpRequest,
-    config: H3Config,
+    request: &HttpRequest,
+    config: &H3Config,
 ) -> Result<HttpResponse, HttpError> {
-    // Create response streams for H3RequestProcessor
+    // Create response channels
     let (headers_tx, headers_rx) = AsyncStream::<crate::http::response::HttpHeader, 256>::channel();
     let (body_tx, body_rx) = AsyncStream::<crate::http::response::HttpBodyChunk, 1024>::channel();
     let (trailers_tx, trailers_rx) = AsyncStream::<crate::http::response::HttpHeader, 64>::channel();
     
-    // Extract request components for H3RequestProcessor (same as H3Strategy)
-    let method = request.method().clone();
-    let url = request.url().clone();
-    let headers = request.headers().clone();
-    let body_data = request.body().cloned();
+    // Setup connection and stream processing
+    let h3_connection = setup_h3_connection(request, config)?;
+    let stream_id = STREAM_ID_COUNTER.fetch_add(2, Ordering::SeqCst);
     
-    // Parse URL components
-    let host = url.host_str().unwrap_or("localhost").to_string();
+    // Launch request processing task
+    launch_request_task(
+        request, config, h3_connection, stream_id,
+        headers_tx, body_tx, trailers_tx
+    );
+    
+    // Create and return response
+    Ok(create_h3_response(headers_rx, body_rx, trailers_rx, stream_id))
+}
+
+/// Setup H3 connection from request and config
+fn setup_h3_connection(request: &HttpRequest, config: &H3Config) -> Result<H3Connection, HttpError> {
+    let mut quic_config = create_quiche_config(config)?;
+    let url = request.url();
+    
+    let host = url.host_str().unwrap_or("localhost");
     let port = url.port().unwrap_or(443);
-    let path = match url.query() {
-        Some(query) => format!("{}?{}", url.path(), query),
-        None => url.path().to_string(),
-    };
-    let scheme = url.scheme().to_string();
     
-    // Use proper H3 connection establishment (same as H3Strategy)
-    let mut quic_config = create_quiche_config(&config)?;
-    
-    // Create quiche connection first
     let scid = generate_connection_id();
     let local_addr = "127.0.0.1:0".parse()
         .map_err(|e| HttpError::new(crate::error::types::Kind::Request).with(e))?;
@@ -200,153 +207,226 @@ pub fn execute_h3_request(
         keepalive_timeout: Some(config.max_idle_timeout / 2),
     };
     
-    let h3_connection = H3Connection::new(quiche_connection, timeout_config);
-    
-    // Clone config for task
+    Ok(H3Connection::new(quiche_connection, timeout_config))
+}
+
+/// Launch the background task for request processing
+fn launch_request_task(
+    request: &HttpRequest,
+    config: &H3Config,
+    h3_connection: H3Connection,
+    stream_id: u64,
+    headers_tx: AsyncStreamSender<crate::http::response::HttpHeader, 256>,
+    body_tx: AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
+    trailers_tx: AsyncStreamSender<crate::http::response::HttpHeader, 64>,
+) {
+    let method = request.method().clone();
+    let url = request.url().clone();
+    let headers = request.headers().clone();
+    let body_data = request.body().cloned();
     let config_clone = config.clone();
     
-    // Generate dynamic stream ID for proper HTTP/3 stream management
-    let stream_id = STREAM_ID_COUNTER.fetch_add(2, Ordering::SeqCst); // HTTP/3 client streams must be odd
-    
-    // Spawn task to handle H3 protocol using proper H3RequestProcessor
     spawn_task(move || {
-        // Use H3Connection's existing methods for request processing
-        let serialized_request = match serialize_http_request(HttpRequest::new(
-            method.clone(),
-            match url::Url::parse(&format!("{scheme}://{host}{path}")) {
-                Ok(url) => url,
-                Err(e) => {
-                    // Communicate URL parsing error through body channel
-                    let error_chunk = crate::http::response::HttpBodyChunk::new(
-                        bytes::Bytes::from(format!("URL parsing failed: {e}")),
-                        0,
-                        true // This is a final error chunk
-                    );
-                    let _ = body_tx.try_send(error_chunk);
-                    return;
-                }
-            },
-            Some(headers.clone()),
-            body_data.clone(),
-            None,
-        ), &config_clone) {
+        let url_string = format!("{}://{}{}", url.scheme(), 
+            url.host_str().unwrap_or("localhost"), url.path());
+        
+        let request_for_serialization = match create_request_for_serialization(
+            method, &url_string, headers, body_data
+        ) {
             Ok(req) => req,
-            Err(e) => {
-                // Communicate request serialization error through body channel
-                let error_chunk = crate::http::response::HttpBodyChunk::new(
-                    bytes::Bytes::from(format!("Request serialization failed: {e}")),
-                    0,
-                    true // This is a final error chunk
-                );
-                let _ = body_tx.try_send(error_chunk);
+            Err(error_msg) => {
+                send_error_chunk(&body_tx, error_msg);
                 return;
             }
         };
         
-        // Use the pre-generated stream ID
-        let response_stream = h3_connection.send_request(&serialized_request, stream_id);
+        let serialized_request = match serialize_http_request(&request_for_serialization, &config_clone) {
+            Ok(req) => req,
+            Err(e) => {
+                send_error_chunk(&body_tx, format!("Request serialization failed: {e}"));
+                return;
+            }
+        };
         
-        // Track response headers for decompression detection
-        let mut response_headers = http::HeaderMap::new();
-        let mut compression_algorithm: Option<crate::http::headers::CompressionAlgorithm> = None;
-        
-        // Forward response chunks to the appropriate channels
-        for chunk in response_stream.collect() {
-            match chunk {
-                HttpChunk::Headers(status, headers_map) => {
-                    // Create a special header for status
-                    use http::{HeaderName, HeaderValue};
-                    let status_name = HeaderName::from_static("x-http-status");
-                    if let Ok(status_value) = HeaderValue::from_str(&status.as_u16().to_string()) {
-                        let status_header = crate::http::response::HttpHeader::new(status_name, status_value);
-                        let _ = headers_tx.try_send(status_header);
-                    }
-                    
-                    // Store headers for compression detection and send them
-                    for (name, value) in &headers_map {
-                        response_headers.insert(name.clone(), value.clone());
-                        let header = crate::http::response::HttpHeader::new(name.clone(), value.clone());
-                        let _ = headers_tx.try_send(header);
-                    }
-                    
-                    // Detect compression algorithm from response headers
-                    compression_algorithm = crate::http::headers::needs_decompression(&response_headers, &config_clone.to_http_config());
-                    
-                    if let Some(algo) = compression_algorithm {
-                        tracing::debug!(
-                            target: "quyc::protocols::h3",
-                            algorithm = %algo.encoding_name(),
-                            "Response decompression will be applied"
-                        );
-                    }
-                },
-                HttpChunk::Data(data) => {
-                    // Apply decompression if needed
-                    let processed_data = if let Some(algorithm) = compression_algorithm {
-                        match crate::http::compression::decompress_bytes_with_metrics(&data, algorithm, None) {
-                            Ok(decompressed) => {
-                                tracing::debug!(
-                                    target: "quyc::protocols::h3",
-                                    algorithm = %algorithm.encoding_name(),
-                                    compressed_size = data.len(),
-                                    decompressed_size = decompressed.len(),
-                                    "Response chunk decompressed"
-                                );
-                                bytes::Bytes::from(decompressed)
-                            },
-                            Err(e) => {
-                                tracing::error!(
-                                    target: "quyc::protocols::h3",
-                                    algorithm = %algorithm.encoding_name(),
-                                    error = %e,
-                                    "Response decompression failed, using original data"
-                                );
-                                data // Use original data on decompression failure
-                            }
-                        }
-                    } else {
-                        data // No decompression needed
-                    };
-                    
-                    // Track actual byte position for proper progress reporting
-                    let byte_offset = BYTES_RECEIVED_COUNTER.fetch_add(processed_data.len() as u64, Ordering::SeqCst);
-                    let body_chunk = crate::http::response::HttpBodyChunk::new(processed_data, byte_offset, false);
-                    let _ = body_tx.try_send(body_chunk);
-                },
-                HttpChunk::Trailers(trailers) => {
-                    for (name, value) in &trailers {
-                        let trailer = crate::http::response::HttpHeader::new(name.clone(), value.clone());
-                        let _ = trailers_tx.try_send(trailer);
-                    }
-                },
-                HttpChunk::End => {
-                    // Send a final empty chunk to indicate end
-                    let final_byte_offset = BYTES_RECEIVED_COUNTER.load(Ordering::SeqCst);
-                    let end_chunk = crate::http::response::HttpBodyChunk::new(bytes::Bytes::new(), final_byte_offset, true);
-                    let _ = body_tx.try_send(end_chunk);
-                },
-                _ => {} // Handle other chunk types as needed
+        process_response_stream(
+            &h3_connection, &serialized_request, stream_id, &config_clone,
+            &headers_tx, &body_tx, &trailers_tx
+        );
+    });
+}
+
+/// Create request for serialization with proper error handling
+fn create_request_for_serialization(
+    method: http::Method,
+    url_string: &str,
+    headers: http::HeaderMap,
+    body_data: Option<crate::http::request::RequestBody>,
+) -> Result<HttpRequest, String> {
+    match url::Url::parse(url_string) {
+        Ok(url) => Ok(HttpRequest::new(method, url, Some(headers), body_data, None)),
+        Err(e) => Err(format!("URL parsing failed: {e}")),
+    }
+}
+
+/// Send an error chunk through the body channel
+fn send_error_chunk(
+    body_tx: &AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
+    error_msg: String
+) {
+    let error_chunk = crate::http::response::HttpBodyChunk::new(
+        bytes::Bytes::from(error_msg), 0, true
+    );
+    let _ = body_tx.try_send(error_chunk);
+}
+
+/// Process the response stream and forward chunks to appropriate channels
+fn process_response_stream(
+    h3_connection: &H3Connection,
+    serialized_request: &[u8],
+    stream_id: u64,
+    config: &H3Config,
+    headers_tx: &AsyncStreamSender<crate::http::response::HttpHeader, 256>,
+    body_tx: &AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
+    trailers_tx: &AsyncStreamSender<crate::http::response::HttpHeader, 64>,
+) {
+    let response_stream = h3_connection.send_request(serialized_request, stream_id);
+    let mut response_headers = http::HeaderMap::new();
+    let mut compression_algorithm = None;
+    
+    for chunk in response_stream.collect() {
+        match chunk {
+            HttpChunk::Headers(status, headers_map) => {
+                process_headers_chunk(status, &headers_map, headers_tx, &mut response_headers, &mut compression_algorithm, config);
+            }
+            HttpChunk::Data(data) => {
+                process_data_chunk(data, compression_algorithm, body_tx);
+            }
+            HttpChunk::Trailers(trailers) => {
+                process_trailers_chunk(&trailers, trailers_tx);
+            }
+            HttpChunk::End => {
+                process_end_chunk(body_tx);
+            }
+            _ => {} // Handle other chunk types as needed
+        }
+    }
+}
+
+/// Process headers chunk
+fn process_headers_chunk(
+    status: http::StatusCode,
+    headers_map: &http::HeaderMap,
+    headers_tx: &AsyncStreamSender<crate::http::response::HttpHeader, 256>,
+    response_headers: &mut http::HeaderMap,
+    compression_algorithm: &mut Option<crate::http::headers::CompressionAlgorithm>,
+    config: &H3Config,
+) {
+    // Send status as header
+    use http::{HeaderName, HeaderValue};
+    let status_name = HeaderName::from_static("x-http-status");
+    if let Ok(status_value) = HeaderValue::from_str(&status.as_u16().to_string()) {
+        let status_header = crate::http::response::HttpHeader::new(status_name, status_value);
+        let _ = headers_tx.try_send(status_header);
+    }
+    
+    // Process and send headers
+    for (name, value) in headers_map {
+        response_headers.insert(name.clone(), value.clone());
+        let header = crate::http::response::HttpHeader::new(name.clone(), value.clone());
+        let _ = headers_tx.try_send(header);
+    }
+    
+    // Detect compression
+    *compression_algorithm = crate::http::headers::needs_decompression(response_headers, &config.to_http_config());
+    
+    if let Some(algo) = compression_algorithm {
+        tracing::debug!(
+            target: "quyc::protocols::h3",
+            algorithm = %algo.encoding_name(),
+            "Response decompression will be applied"
+        );
+    }
+}
+
+/// Process data chunk with optional decompression
+fn process_data_chunk(
+    data: bytes::Bytes,
+    compression_algorithm: Option<crate::http::headers::CompressionAlgorithm>,
+    body_tx: &AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
+) {
+    let processed_data = if let Some(algorithm) = compression_algorithm {
+        match crate::http::compression::decompress_bytes_with_metrics(&data, algorithm, None) {
+            Ok(decompressed) => {
+                tracing::debug!(
+                    target: "quyc::protocols::h3",
+                    algorithm = %algorithm.encoding_name(),
+                    compressed_size = data.len(),
+                    decompressed_size = decompressed.len(),
+                    "Response chunk decompressed"
+                );
+                bytes::Bytes::from(decompressed)
+            },
+            Err(e) => {
+                tracing::error!(
+                    target: "quyc::protocols::h3",
+                    algorithm = %algorithm.encoding_name(),
+                    error = %e,
+                    "Response decompression failed, using original data"
+                );
+                data
             }
         }
-    });
+    } else {
+        data
+    };
     
-    // Create and return HttpResponse using proper stream pattern
+    let byte_offset = BYTES_RECEIVED_COUNTER.fetch_add(processed_data.len() as u64, Ordering::SeqCst);
+    let body_chunk = crate::http::response::HttpBodyChunk::new(processed_data, byte_offset, false);
+    let _ = body_tx.try_send(body_chunk);
+}
+
+/// Process trailers chunk
+fn process_trailers_chunk(
+    trailers: &http::HeaderMap,
+    trailers_tx: &AsyncStreamSender<crate::http::response::HttpHeader, 64>,
+) {
+    for (name, value) in trailers {
+        let trailer = crate::http::response::HttpHeader::new(name.clone(), value.clone());
+        let _ = trailers_tx.try_send(trailer);
+    }
+}
+
+/// Process end chunk
+fn process_end_chunk(body_tx: &AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>) {
+    let final_byte_offset = BYTES_RECEIVED_COUNTER.load(Ordering::SeqCst);
+    let end_chunk = crate::http::response::HttpBodyChunk::new(bytes::Bytes::new(), final_byte_offset, true);
+    let _ = body_tx.try_send(end_chunk);
+}
+
+/// Create the final HTTP response
+fn create_h3_response(
+    headers_rx: AsyncStream<crate::http::response::HttpHeader, 256>,
+    body_rx: AsyncStream<crate::http::response::HttpBodyChunk, 1024>,
+    trailers_rx: AsyncStream<crate::http::response::HttpHeader, 64>,
+    stream_id: u64,
+) -> HttpResponse {
     let response = crate::http::response::HttpResponse::new(
         headers_rx,
         body_rx,
         trailers_rx,
         http::Version::HTTP_3,
-        stream_id, // Use real stream ID
+        stream_id,
     );
     
-    // Set initial status
     response.set_status(http::StatusCode::OK);
-    
-    Ok(response)
+    response
 }
 
 /// Create quiche configuration from `H3Config`
 fn create_quiche_config(config: &H3Config) -> Result<quiche::Config, HttpError> {
+    use std::convert::TryFrom;
+    use crate::protocols::strategy::CongestionControl;
+    
     let mut quiche_config = quiche::Config::new(quiche::PROTOCOL_VERSION)
         .map_err(|e| HttpError::new(crate::error::types::Kind::Request).with(e))?;
         
@@ -359,7 +439,6 @@ fn create_quiche_config(config: &H3Config) -> Result<quiche::Config, HttpError> 
     quiche_config.set_initial_max_stream_data_uni(config.initial_max_stream_data_uni);
     
     // Set idle timeout
-    use std::convert::TryFrom;
     quiche_config.set_max_idle_timeout(
         u64::try_from(config.max_idle_timeout.as_millis())
             .unwrap_or_else(|_| {
@@ -382,7 +461,6 @@ fn create_quiche_config(config: &H3Config) -> Result<quiche::Config, HttpError> 
     }
     
     // Set congestion control algorithm
-    use crate::protocols::strategy::CongestionControl;
     match config.congestion_control {
         CongestionControl::Cubic => quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC),
         CongestionControl::Reno => quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno),
@@ -494,7 +572,7 @@ fn generate_connection_id() -> quiche::ConnectionId<'static> {
 }
 
 /// Serialize `HttpRequest` for H3 transmission using proper HTTP/3 binary format
-fn serialize_http_request(request: HttpRequest, config: &H3Config) -> Result<Vec<u8>, HttpError> {
+fn serialize_http_request(request: &HttpRequest, config: &H3Config) -> Result<Vec<u8>, HttpError> {
     // FIXED: HTTP/3 uses proper binary HPACK/QPACK format
     // Headers are handled by quiche::h3::Connection.send_request() with proper H3 encoding
     tracing::debug!(
@@ -570,14 +648,11 @@ fn serialize_multipart_body_smart(fields: &[crate::http::request::MultipartField
 
 /// Bridge function to serialize streaming body using existing `H3RequestProcessor`
 fn serialize_streaming_body_bridge(stream: AsyncStream<HttpChunk, 1024>, config: &H3Config) -> Bytes {
-    // Use the existing H3RequestProcessor implementation directly
-    let processor = H3RequestProcessor::new();
-    
     // Create dummy channel locally (minimal allocation cost)
     let (dummy_sender, _dummy_receiver) = AsyncStream::<HttpBodyChunk, 1024>::channel();
     
     // Call existing production-quality streaming body processing implementation (parameter unused)
-    let body_vec = processor.prepare_stream_body(stream, config, &dummy_sender);
+    let body_vec = H3RequestProcessor::prepare_stream_body(stream, config, &dummy_sender);
     
     Bytes::from(body_vec)
 }
@@ -592,7 +667,7 @@ fn serialize_streaming_body_bridge(stream: AsyncStream<HttpChunk, 1024>, config:
 fn convert_streaming_body_to_bytes_lock_free(
     stream: AsyncStream<HttpChunk, 1024>,
     config: &H3Config,
-) -> Result<Bytes, HttpError> {
+) -> Bytes {
     tracing::debug!(target: "quyc::h3", "Converting streaming body to bytes using production-grade implementation");
-    Ok(serialize_streaming_body_bridge(stream, config))
+    serialize_streaming_body_bridge(stream, config)
 }

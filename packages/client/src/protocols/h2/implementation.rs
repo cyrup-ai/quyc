@@ -83,12 +83,11 @@ pub fn execute_h2_request(
                 Ok((h2, connection)) => {
                     // Spawn connection task
                     std::thread::spawn(move || {
-                        let _ = connection;
+                        std::mem::drop(connection);
                     });
 
-                    // LOOP pattern for H2 streaming
-                    loop {
-                        match rt.block_on(h2.ready()) {
+                    // H2 streaming - single request processing
+                    match rt.block_on(h2.ready()) {
                             Ok(mut ready_h2) => {
                                 // Use the ready h2 client
                                 let req = match http::Request::builder()
@@ -125,7 +124,6 @@ pub fn execute_h2_request(
                                                     error_message: None,
                                                 };
                                                 emit!(sender, chunk);
-                                                break;
                                             }
                                             Err(e) => {
                                                 emit!(
@@ -134,7 +132,6 @@ pub fn execute_h2_request(
                                                         "H2 response error: {e}"
                                                     ))
                                                 );
-                                                break;
                                             }
                                         }
                                     }
@@ -143,16 +140,13 @@ pub fn execute_h2_request(
                                             sender,
                                             H2Chunk::bad_chunk(format!("H2 send error: {e}"))
                                         );
-                                        break;
                                     }
                                 }
                             }
                             Err(e) => {
                                 emit!(sender, H2Chunk::bad_chunk(format!("H2 ready error: {e}")));
-                                break;
                             }
                         }
-                    }
                 }
                 Err(e) => {
                     emit!(

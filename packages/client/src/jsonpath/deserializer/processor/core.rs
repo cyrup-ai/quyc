@@ -44,7 +44,7 @@ where
     pub(super) fn process_json_byte(&mut self, byte: u8) -> JsonPathResult<JsonProcessResult> {
         match &self.deserializer.state {
             super::super::core::DeserializerState::Initial => Ok(self.process_initial_byte(byte)),
-            super::super::core::DeserializerState::Navigating => self.process_navigating_byte(byte),
+            super::super::core::DeserializerState::Navigating => Ok(self.process_navigating_byte(byte)),
             super::super::core::DeserializerState::ProcessingArray => Ok(self.process_array_byte(byte)),
             super::super::core::DeserializerState::ProcessingObject => {
                 self.process_object_byte(byte)
@@ -55,9 +55,9 @@ where
 
     /// Skip over JSON string content including escaped characters
     pub(super) fn skip_string_content(&mut self) -> JsonPathResult<()> {
+        const MAX_STRING_BYTES: usize = 1024 * 1024; // 1MB limit for JSON strings
         let mut escaped = false;
         let mut bytes_processed = 0;
-        const MAX_STRING_BYTES: usize = 1024 * 1024; // 1MB limit for JSON strings
 
         while let Some(byte) = self.read_next_byte()? {
             bytes_processed += 1;

@@ -61,7 +61,7 @@ impl ErrorRecoveryState {
         let state = self.circuit_state.load(Ordering::Relaxed);
 
         match state {
-            0 => true, // Closed - allow all requests
+            0 | 2 => true, // Closed or HalfOpen - allow requests
             1 => {
                 // Open - check if timeout has passed
                 let now = std::time::SystemTime::now()
@@ -79,7 +79,6 @@ impl ErrorRecoveryState {
                     false
                 }
             }
-            2 => true,  // HalfOpen - allow limited requests
             _ => false, // Unknown state - be conservative
         }
     }
@@ -118,10 +117,9 @@ impl ErrorRecoveryState {
     pub fn get_current_state(&self) -> CircuitState {
         use std::sync::atomic::Ordering;
         match self.circuit_state.load(Ordering::Relaxed) {
-            0 => CircuitState::Closed,
             1 => CircuitState::Open,
             2 => CircuitState::HalfOpen,
-            _ => CircuitState::Closed, // Default to closed for unknown states
+            _ => CircuitState::Closed, // Default to closed (includes 0 and unknown states)
         }
     }
 }
@@ -170,20 +168,21 @@ pub struct ProcessorStatsSnapshot {
     pub elapsed_seconds: f64,
 }
 
+/// Type alias for chunk handler function to reduce complexity
+type ChunkHandler<T> = Box<
+    dyn FnMut(
+            Result<T, super::super::JsonPathError>,
+        ) -> Result<T, super::super::JsonPathError>
+        + Send,
+>;
+
 /// High-performance HTTP chunk processor for `JSONPath` streaming
 pub struct JsonStreamProcessor<T>
 where
     T: ystream::prelude::MessageChunk + Default + Send + 'static,
 {
     pub(super) json_array_stream: super::super::JsonArrayStream<T>,
-    pub(super) chunk_handlers: Vec<
-        Box<
-            dyn FnMut(
-                    Result<T, super::super::JsonPathError>,
-                ) -> Result<T, super::super::JsonPathError>
-                + Send,
-        >,
-    >,
+    pub(super) chunk_handlers: Vec<ChunkHandler<T>>,
     pub(super) stats: ProcessorStats,
     pub(super) error_recovery: ErrorRecoveryState,
 }

@@ -114,88 +114,60 @@ impl CertificateGeneratorWithDomain {
     }
 
     /// Execute certificate generation
+    #[allow(clippy::unused_async)]
     pub async fn generate(self) -> CertificateGenerationResponse {
-        // Setup certificate parameters
         let params = match self.setup_certificate_params() {
             Ok(params) => params,
             Err(msg) => return Self::error_response(msg, Some("Check certificate parameters and domain names".to_string())),
         };
 
-        // Generate key pair
-        let key_pair = match self.generate_key_pair() {
+        let key_pair = match CertificateGeneratorWithDomain::generate_key_pair() {
             Ok(kp) => kp,
             Err(msg) => return Self::error_response(msg, Some("Check system entropy and crypto libraries".to_string())),
         };
 
-        // Generate certificate (self-signed or CA-signed)
         let cert = match self.generate_certificate(&params, &key_pair) {
             Ok(cert) => cert,
             Err(msg) => return Self::error_response(msg, Some("Check certificate parameters and CA authority".to_string())),
         };
 
-        // Serialize certificate and key (rcgen 0.14.3 returns String directly)
         let cert_pem = cert.pem();
         let key_pem = key_pair.serialize_pem();
+
+        let files_created = match self.save_certificate_files(&cert_pem, &key_pem) {
+            Ok(files) => files,
+            Err(response) => return *response,
+        };
+
+        let certificate_info = self.create_certificate_info();
         
+        CertificateGenerationResponse {
+            success: true,
+            certificate_info: Some(certificate_info),
+            files_created,
+            certificate_pem: Some(cert_pem),
+            private_key_pem: Some(key_pem),
+            issues: vec![],
+        }
+    }
+
+    fn save_certificate_files(&self, cert_pem: &str, key_pem: &str) -> Result<Vec<GeneratedFile>, super::super::responses::BoxedCertificateGenerationResponse> {
         let mut files_created = vec![];
 
-        // Save files if path specified
         if let Some(save_path) = &self.save_path {
-            // Create directory if it doesn't exist
-            if let Err(e) = std::fs::create_dir_all(save_path) {
-                return CertificateGenerationResponse {
-                    success: false,
-                    certificate_info: None,
-                    files_created: vec![],
-                    certificate_pem: Some(cert_pem),
-                    private_key_pem: Some(key_pem),
-                    issues: vec![GenerationIssue {
-                        severity: IssueSeverity::Error,
-                        message: format!("Failed to create directory: {e}"),
-                        suggestion: Some("Check directory permissions".to_string()),
-                    }],
-                };
-            }
-
+            Self::create_save_directory(save_path, cert_pem, key_pem)?;
+            
             let cert_file = save_path.join("cert.pem");
             let key_file = save_path.join("key.pem");
 
-            // Write certificate file
-            if let Err(e) = std::fs::write(&cert_file, &cert_pem) {
-                return CertificateGenerationResponse {
-                    success: false,
-                    certificate_info: None,
-                    files_created: vec![],
-                    certificate_pem: Some(cert_pem),
-                    private_key_pem: Some(key_pem),
-                    issues: vec![GenerationIssue {
-                        severity: IssueSeverity::Error,
-                        message: format!("Failed to write certificate file: {e}"),
-                        suggestion: Some("Check file permissions".to_string()),
-                    }],
-                };
-            }
+            Self::write_certificate_file(&cert_file, cert_pem, key_pem)?;
             files_created.push(GeneratedFile {
                 path: cert_file,
                 file_type: FileType::Certificate,
                 size_bytes: cert_pem.len() as u64,
             });
 
-            // Write key file
-            if let Err(e) = std::fs::write(&key_file, &key_pem) {
-                return CertificateGenerationResponse {
-                    success: false,
-                    certificate_info: None,
-                    files_created: vec![],
-                    certificate_pem: Some(cert_pem),
-                    private_key_pem: Some(key_pem),
-                    issues: vec![GenerationIssue {
-                        severity: IssueSeverity::Error,
-                        message: format!("Failed to write private key file: {e}"),
-                        suggestion: Some("Check file permissions".to_string()),
-                    }],
-                };
-            }
+            CertificateGeneratorWithDomain::write_key_file(&key_file, cert_pem, key_pem)?;
             files_created.push(GeneratedFile {
                 path: key_file,
                 file_type: FileType::PrivateKey,
@@ -203,39 +175,82 @@ impl CertificateGeneratorWithDomain {
             });
         }
 
+        Ok(files_created)
+    }
+
+    fn create_save_directory(save_path: &std::path::Path, cert_pem: &str, key_pem: &str) -> Result<(), super::super::responses::BoxedCertificateGenerationResponse> {
+        if let Err(e) = std::fs::create_dir_all(save_path) {
+            return Err(Box::new(CertificateGenerationResponse {
+                success: false,
+                certificate_info: None,
+                files_created: vec![],
+                certificate_pem: Some(cert_pem.to_string()),
+                private_key_pem: Some(key_pem.to_string()),
+                issues: vec![GenerationIssue {
+                    severity: IssueSeverity::Error,
+                    message: format!("Failed to create directory: {e}"),
+                    suggestion: Some("Check directory permissions".to_string()),
+                }],
+            }));
+        }
+        Ok(())
+    }
+
+    fn write_certificate_file(cert_file: &std::path::Path, cert_pem: &str, key_pem: &str) -> Result<(), super::super::responses::BoxedCertificateGenerationResponse> {
+        if let Err(e) = std::fs::write(cert_file, cert_pem) {
+            return Err(Box::new(CertificateGenerationResponse {
+                success: false,
+                certificate_info: None,
+                files_created: vec![],
+                certificate_pem: Some(cert_pem.to_string()),
+                private_key_pem: Some(key_pem.to_string()),
+                issues: vec![GenerationIssue {
+                    severity: IssueSeverity::Error,
+                    message: format!("Failed to write certificate file: {e}"),
+                    suggestion: Some("Check file permissions".to_string()),
+                }],
+            }));
+        }
+        Ok(())
+    }
+
+    fn write_key_file(key_file: &std::path::Path, cert_pem: &str, key_pem: &str) -> Result<(), super::super::responses::BoxedCertificateGenerationResponse> {
+        if let Err(e) = std::fs::write(key_file, key_pem) {
+            return Err(Box::new(CertificateGenerationResponse {
+                success: false,
+                certificate_info: None,
+                files_created: vec![],
+                certificate_pem: Some(cert_pem.to_string()),
+                private_key_pem: Some(key_pem.to_string()),
+                issues: vec![GenerationIssue {
+                    severity: IssueSeverity::Error,
+                    message: format!("Failed to write private key file: {e}"),
+                    suggestion: Some("Check file permissions".to_string()),
+                }],
+            }));
+        }
+        Ok(())
+    }
+
+    fn create_certificate_info(&self) -> CertificateInfo {
         let now = std::time::SystemTime::now();
         
-        CertificateGenerationResponse {
-            success: true,
-            certificate_info: Some(CertificateInfo {
-                subject: self
-                    .domains
-                    .first()
-                    .unwrap_or(&"Unknown".to_string())
-                    .clone(),
-                issuer: if self.self_signed {
-                    self.domains
-                        .first()
-                        .unwrap_or(&"Unknown".to_string())
-                        .clone()
-                } else if let Some(ca) = &self.authority {
-                    ca.metadata.subject.clone()
-                } else {
-                    "Unknown CA".to_string()
-                },
-                serial_number: "1".to_string(),
-                valid_from: now,
-                valid_until: now
-                    + std::time::Duration::from_secs(u64::from(self.valid_for_days) * 24 * 3600),
-                domains: self.domains.clone(),
-                is_ca: false,
-                key_algorithm: "RSA".to_string(),
-                key_size: Some(2048),
-            }),
-            files_created,
-            certificate_pem: Some(cert_pem),
-            private_key_pem: Some(key_pem),
-            issues: vec![],
+        CertificateInfo {
+            subject: self.domains.first().unwrap_or(&"Unknown".to_string()).clone(),
+            issuer: if self.self_signed {
+                self.domains.first().unwrap_or(&"Unknown".to_string()).clone()
+            } else if let Some(ca) = &self.authority {
+                ca.metadata.subject.clone()
+            } else {
+                "Unknown CA".to_string()
+            },
+            serial_number: "1".to_string(),
+            valid_from: now,
+            valid_until: now + std::time::Duration::from_secs(u64::from(self.valid_for_days) * 24 * 3600),
+            domains: self.domains.clone(),
+            is_ca: false,
+            key_algorithm: "RSA".to_string(),
+            key_size: Some(2048),
         }
     }
     
@@ -267,7 +282,7 @@ impl CertificateGeneratorWithDomain {
     }
     
     /// Generate cryptographic key pair
-    fn generate_key_pair(&self) -> Result<rcgen::KeyPair, String> {
+    fn generate_key_pair() -> Result<rcgen::KeyPair, String> {
         rcgen::KeyPair::generate()
             .map_err(|e| format!("Failed to generate key pair: {e}"))
     }

@@ -47,7 +47,7 @@ where
     pub(super) fn process_navigating_byte(
         &mut self,
         byte: u8,
-    ) -> JsonPathResult<JsonProcessResult> {
+    ) -> JsonProcessResult {
         // Check for recursive descent mode entry before processing
         if !self.deserializer.streaming_state.in_recursive_descent && self.should_enter_recursive_descent() {
             self.enter_recursive_descent_mode();
@@ -67,9 +67,9 @@ where
                 if self.matches_current_path() && self.deserializer.in_target_array {
                     self.deserializer.object_buffer.clear();
                     self.deserializer.object_buffer.push(byte);
-                    Ok(JsonProcessResult::Continue)
+                    JsonProcessResult::Continue
                 } else {
-                    Ok(JsonProcessResult::Continue)
+                    JsonProcessResult::Continue
                 }
             }
             b'[' => {
@@ -89,7 +89,7 @@ where
                 if self.matches_current_path() {
                     self.deserializer.in_target_array = true;
                 }
-                Ok(JsonProcessResult::Continue)
+                JsonProcessResult::Continue
             }
             b']' => {
                 if self.deserializer.in_target_array {
@@ -102,9 +102,9 @@ where
                 }
                 if self.deserializer.current_depth == 0 {
                     self.deserializer.transition_to_complete();
-                    Ok(JsonProcessResult::Complete)
+                    JsonProcessResult::Complete
                 } else {
-                    Ok(JsonProcessResult::Continue)
+                    JsonProcessResult::Continue
                 }
             }
             b'}' => {
@@ -112,12 +112,12 @@ where
                     self.deserializer.object_nesting.saturating_sub(1);
                 if self.deserializer.object_nesting == 0 {
                     self.deserializer.transition_to_complete();
-                    Ok(JsonProcessResult::Complete)
+                    JsonProcessResult::Complete
                 } else {
-                    Ok(JsonProcessResult::Continue)
+                    JsonProcessResult::Continue
                 }
             }
-            _ => Ok(JsonProcessResult::Continue), // Skip whitespace, separators, and other characters
+            _ => JsonProcessResult::Continue, // Skip whitespace, separators, and other characters
         }
     }
 

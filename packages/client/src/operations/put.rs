@@ -5,8 +5,9 @@ use serde_json::Value;
 
 use crate::operations::HttpOperation;
 use crate::{
-    client::HttpClient, http::request::HttpRequest, prelude::AsyncStream,
+    client::HttpClient, http::request::HttpRequest,
 };
+use ystream::AsyncStream;
 
 /// PUT operation implementation for idempotent resource replacement
 #[derive(Clone)]
@@ -166,7 +167,6 @@ impl HttpOperation for PutOperation {
             Some(std::time::Duration::from_secs(30)),
         );
 
-        use ystream::AsyncStream;
         let client = self.client.clone();
         AsyncStream::with_channel(move |sender| {
             let http_response = client.execute(request);

@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Global retry statistics for monitoring across all operations
 pub struct GlobalRetryStats {
-    total_operations: AtomicU64,
-    total_retries: AtomicU64,
-    total_failures: AtomicU64,
-    total_successes: AtomicU64,
+    operations: AtomicU64,
+    retries: AtomicU64,
+    failures: AtomicU64,
+    successes: AtomicU64,
 }
 
 impl Default for GlobalRetryStats {
@@ -28,10 +28,10 @@ impl GlobalRetryStats {
     #[must_use] 
     pub const fn new() -> Self {
         Self {
-            total_operations: AtomicU64::new(0),
-            total_retries: AtomicU64::new(0),
-            total_failures: AtomicU64::new(0),
-            total_successes: AtomicU64::new(0),
+            operations: AtomicU64::new(0),
+            retries: AtomicU64::new(0),
+            failures: AtomicU64::new(0),
+            successes: AtomicU64::new(0),
         }
     }
 
@@ -41,7 +41,7 @@ impl GlobalRetryStats {
     /// ordering for maximum performance in high-throughput scenarios.
     #[inline]
     pub fn record_operation(&self) {
-        self.total_operations.fetch_add(1, Ordering::Relaxed);
+        self.operations.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Record a retry attempt
@@ -50,7 +50,7 @@ impl GlobalRetryStats {
     /// is triggered across the application.
     #[inline]
     pub fn record_retry(&self) {
-        self.total_retries.fetch_add(1, Ordering::Relaxed);
+        self.retries.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Record final success
@@ -59,7 +59,7 @@ impl GlobalRetryStats {
     /// successfully, either on first attempt or after retries.
     #[inline]
     pub fn record_success(&self) {
-        self.total_successes.fetch_add(1, Ordering::Relaxed);
+        self.successes.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Record final failure
@@ -68,20 +68,20 @@ impl GlobalRetryStats {
     /// permanently after exhausting all retry attempts.
     #[inline]
     pub fn record_failure(&self) {
-        self.total_failures.fetch_add(1, Ordering::Relaxed);
+        self.failures.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Get current statistics snapshot
     ///
     /// Returns a consistent snapshot of all counters read atomically.
-    /// Values represent: (`total_operations`, `total_retries`, `total_successes`, `total_failures`)
+    /// Values represent: (`operations`, `retries`, `successes`, `failures`)
     #[inline]
     pub fn snapshot(&self) -> (u64, u64, u64, u64) {
         (
-            self.total_operations.load(Ordering::Relaxed),
-            self.total_retries.load(Ordering::Relaxed),
-            self.total_successes.load(Ordering::Relaxed),
-            self.total_failures.load(Ordering::Relaxed),
+            self.operations.load(Ordering::Relaxed),
+            self.retries.load(Ordering::Relaxed),
+            self.successes.load(Ordering::Relaxed),
+            self.failures.load(Ordering::Relaxed),
         )
     }
 
@@ -139,10 +139,10 @@ impl GlobalRetryStats {
     /// Use with caution as this loses historical data.
     #[inline]
     pub fn reset(&self) {
-        self.total_operations.store(0, Ordering::Relaxed);
-        self.total_retries.store(0, Ordering::Relaxed);
-        self.total_successes.store(0, Ordering::Relaxed);
-        self.total_failures.store(0, Ordering::Relaxed);
+        self.operations.store(0, Ordering::Relaxed);
+        self.retries.store(0, Ordering::Relaxed);
+        self.successes.store(0, Ordering::Relaxed);
+        self.failures.store(0, Ordering::Relaxed);
     }
 }
 

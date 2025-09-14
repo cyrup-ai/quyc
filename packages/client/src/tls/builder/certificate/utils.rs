@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 /// Format a distinguished name `HashMap` into a string representation
 #[must_use] 
-pub fn format_dn_hashmap(dn: &HashMap<String, String>) -> String {
+pub fn format_dn_hashmap<S: ::std::hash::BuildHasher>(dn: &HashMap<String, String, S>) -> String {
     let mut parts = Vec::new();
     
     // Order DN components in standard order: CN, O, OU, L, ST, C

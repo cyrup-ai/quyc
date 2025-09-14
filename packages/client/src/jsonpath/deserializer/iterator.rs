@@ -71,10 +71,7 @@ where
                 return Ok(None); // Exit gracefully rather than hanging
             }
 
-            let byte = match self.deserializer.read_next_byte()? {
-                Some(b) => b,
-                None => return Ok(None), // No more data available
-            };
+            let Some(byte) = self.deserializer.read_next_byte()? else { return Ok(None) };
 
             match self.deserializer.process_json_byte(byte)? {
                 JsonProcessResult::ObjectFound => {

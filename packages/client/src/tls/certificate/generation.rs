@@ -158,8 +158,8 @@ async fn load_ca(
         parsed_cert
             .san_dns_names
             .iter()
-            .map(|s| s.as_str().try_into())
-            .collect::<Result<Vec<_>, _>>()?,
+            .map(|s| String::from(s.as_str()))
+            .collect::<Vec<_>>(),
     )?;
 
     // Set CA constraints based on parsed data
@@ -207,6 +207,7 @@ async fn generate_server_cert(
 
     // Add SAN entries
     params.subject_alt_names = vec![
+        #[allow(clippy::unnecessary_fallible_conversions)]
         SanType::DnsName("localhost".try_into()?),
         SanType::IpAddress(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
         SanType::IpAddress(std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)),
@@ -215,9 +216,9 @@ async fn generate_server_cert(
     // Add hostname if available
     if let Ok(hostname) = hostname::get()
         && let Some(hostname_str) = hostname.to_str() {
-            params
-                .subject_alt_names
-                .push(SanType::DnsName(hostname_str.try_into()?));
+            #[allow(clippy::unnecessary_fallible_conversions)]
+            let dns_name = SanType::DnsName(hostname_str.try_into()?);
+            params.subject_alt_names.push(dns_name);
         }
 
     let mut dn = DistinguishedName::new();

@@ -133,7 +133,7 @@ impl Http3Connection {
             };
 
             // Send HTTP/3 request (headers + body)
-            if let Err(e) = Self::send_http3_request(&conn, stream_id, &method, &path, &headers, &body) {
+            if let Err(e) = Self::send_http3_request(&conn, stream_id, &method, &path, &headers, body.as_ref()) {
                 emit!(sender, Http3Chunk::bad_chunk(e));
                 return;
             }
@@ -158,7 +158,7 @@ impl Http3Connection {
         method: &Method,
         path: &str,
         headers: &HeaderMap,
-        body: &Option<Vec<u8>>,
+        body: Option<&Vec<u8>>,
     ) -> Result<(), String> {
         // Build and send headers
         Self::send_headers(conn, stream_id, method, path, headers, body.is_none())?;
@@ -181,11 +181,12 @@ impl Http3Connection {
         is_headers_only: bool,
     ) -> Result<(), String> {
         // Build HTTP/3 headers
-        let mut http3_headers = Vec::new();
-        http3_headers.push((b":method".to_vec(), method.as_str().as_bytes().to_vec()));
-        http3_headers.push((b":path".to_vec(), path.as_bytes().to_vec()));
-        http3_headers.push((b":scheme".to_vec(), b"https".to_vec()));
-        http3_headers.push((b":authority".to_vec(), b"localhost".to_vec()));
+        let mut http3_headers = vec![
+            (b":method".to_vec(), method.as_str().as_bytes().to_vec()),
+            (b":path".to_vec(), path.as_bytes().to_vec()),
+            (b":scheme".to_vec(), b"https".to_vec()),
+            (b":authority".to_vec(), b"localhost".to_vec()),
+        ];
 
         // Add custom headers
         for (name, value) in headers {
@@ -225,8 +226,8 @@ impl Http3Connection {
         peer_addr: std::net::SocketAddr,
         sender: &ystream::AsyncStreamSender<Http3Chunk>,
     ) {
-        let mut buf = [0; 65535];
-        let mut response_buf = [0; 65535];
+        let mut buf = vec![0; 65535].into_boxed_slice();
+        let mut response_buf = vec![0; 65535].into_boxed_slice();
 
         loop {
             // Send pending QUIC packets
@@ -287,9 +288,7 @@ impl Http3Connection {
     ) {
         loop {
             let (write, send_info) = {
-                let mut conn_guard = if let Ok(guard) = conn.lock() { 
-                    guard 
-                } else {
+                let Ok(mut conn_guard) = conn.lock() else {
                     emit!(
                         sender,
                         Http3Chunk::bad_chunk("Failed to lock connection".to_string())

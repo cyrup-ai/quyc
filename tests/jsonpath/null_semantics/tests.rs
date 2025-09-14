@@ -97,25 +97,21 @@ fn test_comparison_semantics() {
     // Null vs null
     assert!(
         NullSemantics::compare_with_null_semantics(&null_result, &null_result)
-            .expect("Failed to compare null vs null")
     );
 
     // Missing vs missing
     assert!(
         NullSemantics::compare_with_null_semantics(&missing_result, &missing_result)
-            .expect("Failed to compare missing vs missing")
     );
 
     // Null vs missing (different)
     assert!(
         !NullSemantics::compare_with_null_semantics(&null_result, &missing_result)
-            .expect("Failed to compare null vs missing")
     );
 
     // Value vs missing (different)
     assert!(
         !NullSemantics::compare_with_null_semantics(&value_result, &missing_result)
-            .expect("Failed to compare value vs missing")
     );
 }
 

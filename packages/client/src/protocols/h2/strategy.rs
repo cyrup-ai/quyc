@@ -28,9 +28,17 @@ struct RequestExecutionContext<'a> {
     body_bytes: Option<Bytes>,
 }
 
+/// Connection information extracted from request
+#[derive(Debug, Clone)]
+struct ConnectionInfo {
+    url: url::Url,
+    host: String,
+    port: u16,
+}
+
 /// Connection type for H2 strategy
 enum H2Stream {
-    Tls(tokio_rustls::client::TlsStream<TcpStream>),
+    Tls(Box<tokio_rustls::client::TlsStream<TcpStream>>),
     Plain(TcpStream),
 }
 
@@ -62,7 +70,7 @@ impl H2Strategy {
                 .create_connection(host, port)
                 .await
                 .map_err(|e| format!("TLS connection error: {e:?}"))?;
-            Ok(H2Stream::Tls(tls_stream))
+            Ok(H2Stream::Tls(Box::new(tls_stream)))
         } else {
             let tcp_stream = TcpStream::connect((host, port))
                 .await
@@ -141,7 +149,7 @@ impl H2Strategy {
         match stream {
             H2Stream::Tls(tls_stream) => {
                 let (h2_client, connection) = h2_builder
-                    .handshake(tls_stream)
+                    .handshake(*tls_stream)
                     .await
                     .map_err(|e| format!("H2 handshake error: {e}"))?;
                 
@@ -165,6 +173,196 @@ impl H2Strategy {
                 
                 Self::send_h2_request(h2_client, http_request, body_bytes).await
             }
+        }
+    }
+
+    /// Extract connection information from request
+    fn extract_connection_info(request: &HttpRequest) -> ConnectionInfo {
+        let url = request.url().clone();
+        let host = url.host_str().unwrap_or("localhost").to_string();
+        let port = url.port().unwrap_or_else(|| {
+            match url.scheme() {
+                "https" => 443,
+                _ => 80,
+            }
+        });
+        ConnectionInfo { url, host, port }
+    }
+
+    /// Convert `HttpRequest` components to appropriate format
+    fn convert_request_components(request: &HttpRequest) -> Result<(http::Method, String, http::HeaderMap, Option<Bytes>), crate::http::response::types::BoxedHttpResponse> {
+        let method = request.method().clone();
+        let uri = request.url().to_string();
+        let headers = request.headers().clone();
+        let body_bytes = Self::convert_request_body(request.body())?;
+        Ok((method, uri, headers, body_bytes))
+    }
+
+    /// Convert request body to bytes
+    fn convert_request_body(body: Option<&RequestBody>) -> Result<Option<Bytes>, crate::http::response::types::BoxedHttpResponse> {
+        match body {
+            Some(RequestBody::Bytes(bytes)) => Ok(Some(bytes.clone())),
+            Some(RequestBody::Text(text)) => Ok(Some(Bytes::from(text.clone()))),
+            Some(RequestBody::Json(json)) => {
+                match serde_json::to_vec(json) {
+                    Ok(vec) => Ok(Some(Bytes::from(vec))),
+                    Err(e) => {
+                        let error_stream = AsyncStream::<HttpChunk, 1024>::with_channel(move |sender| {
+                            use ystream::emit;
+                            emit!(sender, HttpChunk::Error(format!("JSON serialization error: {e}")));
+                        });
+                        Err(Box::new(convert_http_chunks_to_response(error_stream, 1)))
+                    }
+                }
+            }
+            Some(RequestBody::Form(form)) => {
+                match serde_urlencoded::to_string(form) {
+                    Ok(s) => Ok(Some(Bytes::from(s))),
+                    Err(e) => {
+                        let error_stream = AsyncStream::with_channel(move |sender| {
+                            use ystream::emit;
+                            emit!(sender, HttpChunk::Error(format!("Form serialization error: {e}")));
+                        });
+                        Err(Box::new(convert_http_chunks_to_response(error_stream, 1)))
+                    }
+                }
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Execute request in dedicated thread
+    fn execute_request_in_thread_static(
+        sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
+        connection_info: ConnectionInfo,
+        method: http::Method,
+        uri: String,
+        headers: http::HeaderMap,
+        body_bytes: Option<Bytes>,
+        h2_config: H2Config,
+    ) {
+        use ystream::spawn_task;
+        
+        let connection_and_request_task = spawn_task(move || {
+            let context = RequestExecutionContext {
+                url: &connection_info.url,
+                host: &connection_info.host,
+                port: connection_info.port,
+                method: &method,
+                uri: &uri,
+                headers,
+                body_bytes,
+            };
+            Self::execute_with_runtime(context, &h2_config)
+        });
+        
+        match connection_and_request_task.collect() {
+            Ok(Ok((status, headers, body))) => {
+                Self::handle_successful_response_static(sender, status, headers, body);
+            }
+            Ok(Err(e)) => {
+                use ystream::emit;
+                emit!(sender, HttpChunk::Error(e));
+            }
+            Err(e) => {
+                use ystream::emit;
+                emit!(sender, HttpChunk::Error(format!("Connection task error: {e:?}")));
+            }
+        }
+    }
+
+    /// Handle successful HTTP response with streaming
+    fn handle_successful_response_static(
+        sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
+        status: http::StatusCode,
+        headers: http::HeaderMap,
+        body: h2::RecvStream,
+    ) {
+        use ystream::emit;
+        
+        // Emit headers
+        emit!(sender, HttpChunk::Headers(status, headers));
+        
+        // Handle runtime detection and streaming
+        let runtime_handle = tokio::runtime::Handle::try_current();
+        match runtime_handle {
+            Ok(handle) => {
+                Self::stream_with_existing_runtime_static(sender, &handle, body);
+            }
+            Err(_) => {
+                Self::stream_with_new_runtime_static(sender, body);
+            }
+        }
+    }
+
+    /// Stream response using existing runtime handle
+    fn stream_with_existing_runtime_static(
+        sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
+        handle: &tokio::runtime::Handle,
+        mut body: h2::RecvStream,
+    ) {
+        use ystream::emit;
+        
+        handle.block_on(async move {
+            Self::process_body_stream_static(&sender, &mut body).await;
+            Self::process_trailers_static(&sender, &mut body).await;
+            emit!(sender, HttpChunk::End);
+        });
+    }
+
+    /// Stream response by creating new runtime
+    fn stream_with_new_runtime_static(
+        sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
+        mut body: h2::RecvStream,
+    ) {
+        use ystream::emit;
+        
+        match tokio::runtime::Runtime::new() {
+            Ok(rt) => {
+                rt.block_on(async move {
+                    Self::process_body_stream_static(&sender, &mut body).await;
+                    Self::process_trailers_static(&sender, &mut body).await;
+                    emit!(sender, HttpChunk::End);
+                });
+            }
+            Err(e) => {
+                emit!(sender, HttpChunk::Error(format!("Runtime creation failed: {e}")));
+            }
+        }
+    }
+
+    /// Process body stream data chunks
+    async fn process_body_stream_static(
+        sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
+        body: &mut h2::RecvStream,
+    ) {
+        use ystream::emit;
+        
+        loop {
+            match body.data().await {
+                Some(Ok(chunk)) => {
+                    emit!(sender, HttpChunk::Data(chunk));
+                }
+                Some(Err(e)) => {
+                    emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
+                    break;
+                }
+                None => break,
+            }
+        }
+    }
+
+    /// Process response trailers
+    async fn process_trailers_static(
+        sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
+        body: &mut h2::RecvStream,
+    ) {
+        use ystream::emit;
+        
+        match body.trailers().await {
+            Ok(Some(trailers)) => emit!(sender, HttpChunk::Trailers(trailers)),
+            Ok(None) => {} // No trailers
+            Err(e) => emit!(sender, HttpChunk::Error(format!("Trailers error: {e}"))),
         }
     }
 
@@ -196,161 +394,20 @@ impl H2Strategy {
 
 impl ProtocolStrategy for H2Strategy {
     fn execute(&self, request: HttpRequest) -> HttpResponse {
-        // Clone config for move into thread
         let h2_config = self.config.clone();
         
-        // Extract URL components for connection
-        let url = request.url().clone();
-        let host = url.host_str().unwrap_or("localhost").to_string();
-        let port = url.port().unwrap_or_else(|| {
-            match url.scheme() {
-                "https" => 443,
-                "http" | _ => 80,
-            }
-        });
-        
-        // Convert HttpRequest to appropriate format
-        let method = request.method().clone();
-        let uri = url.to_string();
-        let headers = request.headers().clone();
-        let body_bytes = match request.body() {
-            Some(RequestBody::Bytes(bytes)) => Some(bytes.clone()),
-            Some(RequestBody::Text(text)) => Some(Bytes::from(text.clone())),
-            Some(RequestBody::Json(json)) => {
-                match serde_json::to_vec(json) {
-                    Ok(vec) => Some(Bytes::from(vec)),
-                    Err(e) => {
-                        let error_stream = AsyncStream::<HttpChunk, 1024>::with_channel(move |sender| {
-                            use ystream::emit;
-                            emit!(sender, HttpChunk::Error(format!("JSON serialization error: {e}")));
-                        });
-                        return convert_http_chunks_to_response(error_stream, 1);
-                    }
-                }
-            }
-            Some(RequestBody::Form(form)) => {
-                match serde_urlencoded::to_string(form) {
-                    Ok(s) => Some(Bytes::from(s)),
-                    Err(e) => {
-                        return convert_http_chunks_to_response(
-                            AsyncStream::with_channel(move |sender| {
-                                use ystream::emit;
-                                emit!(sender, HttpChunk::Error(format!("Form serialization error: {e}")));
-                            }),
-                            1
-                        );
-                    }
-                }
-            }
-            _ => None,
+        // Extract connection details and convert request
+        let connection_info = Self::extract_connection_info(&request);
+        let (method, uri, headers, body_bytes) = match Self::convert_request_components(&request) {
+            Ok(components) => components,
+            Err(error_response) => return *error_response,
         };
 
-        // Create stream using with_channel pattern (thread-spawned, no async/await)  
+        // Create streaming response using dedicated thread
         let chunk_stream = AsyncStream::<HttpChunk, 1024>::with_channel(move |sender| {
-            // This closure runs in dedicated thread spawned by with_channel
-            use ystream::spawn_task;
-            
-            let connection_and_request_task = spawn_task(move || {
-                // Execute request with proper runtime handling (no duplication)
-                let context = RequestExecutionContext {
-                    url: &url,
-                    host: &host,
-                    port,
-                    method: &method,
-                    uri: &uri,
-                    headers,
-                    body_bytes,
-                };
-                Self::execute_with_runtime(context, &h2_config)
-            });
-            
-            match connection_and_request_task.collect() {
-                Ok(Ok((status, headers, mut body))) => {
-                    // Emit headers
-                    emit!(sender, HttpChunk::Headers(status, headers));
-                    
-                    // PRODUCTION-GRADE: Zero-allocation streaming with hoisted runtime detection
-                    
-                    // Hoist runtime detection (do once, not per chunk) - blazing-fast optimization
-                    let runtime_handle = tokio::runtime::Handle::try_current();
-                    
-                    // PRODUCTION-GRADE: Single runtime execution with zero-allocation streaming
-                    match runtime_handle {
-                        Ok(handle) => {
-                            // Fast path: existing runtime handle
-                            handle.block_on(async move {
-                                // Direct emit streaming - eliminates Vec<HttpChunk> allocation
-                                loop {
-                                    match body.data().await {
-                                        Some(Ok(chunk)) => {
-                                            emit!(sender, HttpChunk::Data(chunk)); // DIRECT EMIT - zero allocation
-                                        }
-                                        Some(Err(e)) => {
-                                            emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
-                                            break;
-                                        }
-                                        None => break, // End of data stream
-                                    }
-                                }
-                                
-                                // Handle trailers with direct emit - zero allocation
-                                match body.trailers().await {
-                                    Ok(Some(trailers)) => emit!(sender, HttpChunk::Trailers(trailers)),
-                                    Ok(None) => {} // No trailers
-                                    Err(e) => emit!(sender, HttpChunk::Error(format!("Trailers error: {e}"))),
-                                }
-                                
-                                // Final chunk
-                                emit!(sender, HttpChunk::End);
-                            });
-                        }
-                        Err(_) => {
-                            // Fallback: create runtime only when needed with error handling
-                            match tokio::runtime::Runtime::new() {
-                                Ok(rt) => {
-                                    rt.block_on(async move {
-                                        // Direct emit streaming - eliminates Vec<HttpChunk> allocation
-                                        loop {
-                                            match body.data().await {
-                                                Some(Ok(chunk)) => {
-                                                    emit!(sender, HttpChunk::Data(chunk)); // DIRECT EMIT - zero allocation
-                                                }
-                                                Some(Err(e)) => {
-                                                    emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
-                                                    break;
-                                                }
-                                                None => break, // End of data stream
-                                            }
-                                        }
-                                        
-                                        // Handle trailers with direct emit - zero allocation
-                                        match body.trailers().await {
-                                            Ok(Some(trailers)) => emit!(sender, HttpChunk::Trailers(trailers)),
-                                            Ok(None) => {} // No trailers
-                                            Err(e) => emit!(sender, HttpChunk::Error(format!("Trailers error: {e}"))),
-                                        }
-                                        
-                                        // Final chunk
-                                        emit!(sender, HttpChunk::End);
-                                    });
-                                }
-                                Err(e) => {
-                                    emit!(sender, HttpChunk::Error(format!("Runtime creation failed: {e}")));
-                                }
-                            }
-                        }
-                    }
-                }
-                Ok(Err(e)) => {
-                    emit!(sender, HttpChunk::Error(e));
-                }
-                Err(e) => {
-                    emit!(sender, HttpChunk::Error(format!("Connection task error: {e:?}")));
-                }
-            }
+            Self::execute_request_in_thread_static(sender, connection_info, method, uri, headers, body_bytes, h2_config);
         });
         
-        // Use existing response converter infrastructure
         convert_http_chunks_to_response(chunk_stream, 1)
     }
     

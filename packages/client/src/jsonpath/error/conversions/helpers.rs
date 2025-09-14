@@ -47,7 +47,7 @@ impl JsonPathError {
     /// Creates a `JsonPathError` from a `serde_json::Error` with additional context
     #[must_use] 
     pub fn from_serde_with_context(
-        error: serde_json::Error,
+        error: &serde_json::Error,
         json_fragment: &str,
         target_type: &'static str,
     ) -> Self {
@@ -61,7 +61,7 @@ impl JsonPathError {
 
     /// Creates a `JsonPathError` from an IO error with stream context
     #[must_use] 
-    pub fn from_io_with_context(error: std::io::Error, state: &str) -> Self {
+    pub fn from_io_with_context(error: &std::io::Error, state: &str) -> Self {
         JsonPathError::new(
             super::super::types::ErrorKind::IoError,
             format!("IO error in state '{state}': {error}"),

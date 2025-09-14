@@ -4,8 +4,9 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method};
 
 use crate::operations::HttpOperation;
 use crate::{
-    client::HttpClient, http::request::HttpRequest, prelude::AsyncStream,
+    client::HttpClient, http::request::HttpRequest,
 };
+use ystream::AsyncStream;
 
 /// DELETE operation implementation with conditional deletion support
 #[derive(Clone)]
@@ -78,7 +79,6 @@ impl HttpOperation for DeleteOperation {
             Some(crate::http::request::RequestBody::Bytes(bytes::Bytes::new())),
             Some(std::time::Duration::from_secs(30)),
         );
-        use ystream::AsyncStream;
         let client = self.client.clone();
         AsyncStream::with_channel(move |sender| {
             let http_response = client.execute(request);

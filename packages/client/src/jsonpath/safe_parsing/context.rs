@@ -159,7 +159,7 @@ impl SafeParsingContext {
     ///
     /// Returns `JsonPathError` if:
     /// - Parsing time has exceeded the maximum allowed duration
-    /// - Timeout protection is triggered to prevent DoS attacks
+    /// - Timeout protection is triggered to prevent `DoS` attacks
     #[inline]
     pub fn check_timeout(&self) -> JsonPathResult<()> {
         if self.start_time.elapsed() > MAX_PARSE_TIME {
@@ -224,7 +224,7 @@ impl SafeParsingContext {
         
         // Use standard library UTF-8 validation
         std::str::from_utf8(chunk)
-            .map_err(|e| self.utf8_error("Basic UTF-8 validation failed", e.valid_up_to(), None))?;
+            .map_err(|e| Self::utf8_error("Basic UTF-8 validation failed", e.valid_up_to(), None))?;
             
         Ok(())
     }
@@ -291,7 +291,7 @@ impl SafeParsingContext {
     }
     
     /// Create UTF-8 validation error with context
-    fn utf8_error(&self, message: &str, position: usize, error_len: Option<usize>) -> crate::jsonpath::error::JsonPathError {
+    fn utf8_error(message: &str, position: usize, error_len: Option<usize>) -> crate::jsonpath::error::JsonPathError {
         let error_detail = if let Some(len) = error_len {
             format!("{message} at byte position {position} (error length: {len} bytes)")
         } else {

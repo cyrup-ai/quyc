@@ -79,7 +79,7 @@ impl Proxy {
     /// # fn main() {}
     /// ```
     pub fn no_proxy<S: Into<String>>(mut self, no_proxy: S) -> Proxy {
-        self.no_proxy = Some(NoProxy::new(no_proxy.into()));
+        self.exclusions = Some(NoProxy::new(no_proxy.into()));
         self
     }
 }

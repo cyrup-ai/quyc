@@ -103,7 +103,7 @@ impl RetryPolicy {
     /// calculations for maximum performance.
     #[inline]
     #[must_use] 
-    #[allow(clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn calculate_delay(&self, attempt: u32) -> Duration {
         if attempt == 0 {
             return Duration::from_millis(0);
@@ -133,7 +133,14 @@ impl RetryPolicy {
         let jitter = rng.f64() * jitter_range - (jitter_range / 2.0);
 
         let final_delay = (capped_delay + jitter).max(0.0);
-        Duration::from_millis(final_delay as u64)
+        let delay_millis = if final_delay.is_finite() && final_delay >= 0.0 && final_delay <= u64::MAX as f64 {
+            final_delay as u64
+        } else if final_delay > u64::MAX as f64 {
+            u64::MAX
+        } else {
+            0
+        };
+        Duration::from_millis(delay_millis)
     }
 
     /// Check if error is retryable based on error type and status codes
@@ -159,7 +166,8 @@ impl RetryPolicy {
             | crate::error::types::Kind::Body 
             | crate::error::types::Kind::Decode 
             | crate::error::types::Kind::Upgrade 
-            | crate::error::types::Kind::PayloadTooLarge => false,
+            | crate::error::types::Kind::PayloadTooLarge 
+            | crate::error::types::Kind::Compression => false,
         }
     }
 
@@ -167,6 +175,13 @@ impl RetryPolicy {
     ///
     /// Ensures policy parameters are within reasonable bounds and
     /// consistent with each other to prevent configuration errors.
+    ///
+    /// # Errors
+    /// Returns `String` error if:
+    /// - `max_attempts` is 0 (must be at least 1)
+    /// - `backoff_multiplier` is not positive (must be > 0.0)
+    /// - `jitter_factor` is outside valid range (must be 0.0-1.0)
+    /// - `initial_delay_ms` exceeds `max_delay_ms` (inconsistent timing bounds)
     #[inline]
     pub fn validate(&self) -> Result<(), String> {
         if self.max_attempts == 0 {

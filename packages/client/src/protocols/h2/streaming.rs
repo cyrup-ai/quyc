@@ -10,6 +10,8 @@ use std::future::Future;
 
 use ystream::prelude::MessageChunk;
 use ystream::{AsyncStream, emit};
+use futures::task::noop_waker_ref;
+use std::task::Context;
 // futures block_on import removed - not used
 // h2 client/server imports removed - not used
 
@@ -183,8 +185,6 @@ impl H2ConnectionManager {
         AsyncStream::<H2SendResult, 1024>::with_channel(move |sender| {
             let mut stream = send_stream;
             // Thread-safe context creation INSIDE closure
-            use futures::task::noop_waker_ref;
-            use std::task::Context;
             
             let waker = noop_waker_ref();
             let _context = Context::from_waker(waker);

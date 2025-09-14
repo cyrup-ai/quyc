@@ -6,8 +6,9 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method};
 
 use crate::operations::HttpOperation;
 use crate::{
-    client::HttpClient, http::request::HttpRequest, prelude::AsyncStream,
+    client::HttpClient, http::request::HttpRequest,
 };
+use ystream::AsyncStream;
 
 /// GET operation implementation with streaming and conditional request support
 #[derive(Clone)]
@@ -131,7 +132,6 @@ impl HttpOperation for GetOperation {
         )
         .with_query_params(&query_params_vec);
 
-        use ystream::AsyncStream;
         let client = self.client.clone();
         AsyncStream::with_channel(move |sender| {
             let http_response = client.execute(request);

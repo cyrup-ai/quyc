@@ -128,7 +128,7 @@ impl JsonPathExpression {
             JsonSelector::Union { selectors } => {
                 // Union matches if any selector matches at this depth
                 for union_selector in selectors {
-                    if self.evaluate_single_selector_at_depth(union_selector, current_depth) {
+                    if Self::evaluate_single_selector_at_depth(union_selector, current_depth) {
                         return self.evaluate_selectors_at_depth(current_depth, selector_index + 1);
                     }
                 }
@@ -140,7 +140,6 @@ impl JsonPathExpression {
     /// Evaluate a single selector at specific depth
     #[inline]
     pub(super) fn evaluate_single_selector_at_depth(
-        &self,
         selector: &JsonSelector,
         depth: usize,
     ) -> bool {
@@ -154,7 +153,7 @@ impl JsonPathExpression {
             | JsonSelector::Filter { .. } => depth > 0,
             JsonSelector::Union { selectors } => selectors
                 .iter()
-                .any(|s| self.evaluate_single_selector_at_depth(s, depth)),
+                .any(|s| Self::evaluate_single_selector_at_depth(s, depth)),
         }
     }
 }

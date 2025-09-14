@@ -90,7 +90,7 @@ mod tests {
     fn test_string_decoding() {
         // Test basic string without Huffman encoding
         let test_string = b"example.com";
-        let mut encoded = vec![test_string.len() as u8];
+        let mut encoded = vec![u8::try_from(test_string.len()).expect("Test string too long")];
         encoded.extend_from_slice(test_string);
         
         let result = WireProtocol::decode_string(&encoded, 0);

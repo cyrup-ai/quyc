@@ -108,14 +108,13 @@ impl TransportManager {
             TransportType::H3 => self.connection_manager.create_h3_connection(true),
             TransportType::Auto => {
                 // Try H3 first, fallback to H2
-                self.negotiate_connection(remote_addr, config)
+                Self::negotiate_connection(remote_addr, config)
             }
         }
     }
 
     /// Negotiate connection type (H3 first, H2 fallback)
     fn negotiate_connection(
-        &mut self,
         remote_addr: SocketAddr,
         _config: TransportConfig,
     ) -> AsyncStream<Connection, 1024> {
@@ -400,14 +399,10 @@ impl TransportFactory {
                     (Ok(local_addr), Ok(remote_addr)) => Connection::new_h2_with_addr(local_addr, remote_addr),
                     _ => Connection::Error("Failed to parse localhost address".to_string()),
                 },
-                TransportType::H3 => match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
+                TransportType::H3 | TransportType::Auto => match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
                     (Ok(local_addr), Ok(remote_addr)) => Connection::new_h3_with_addr(local_addr, remote_addr),
                     _ => Connection::Error("Failed to parse localhost address".to_string()),
-                },
-                TransportType::Auto => match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-                    (Ok(local_addr), Ok(remote_addr)) => Connection::new_h3_with_addr(local_addr, remote_addr),
-                    _ => Connection::Error("Failed to parse localhost address".to_string()),
-                }, // Default to H3
+                }, // H3 or default to H3
             };
 
             let transport_conn = TransportConnection::new(

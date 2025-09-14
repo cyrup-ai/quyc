@@ -32,6 +32,14 @@ impl ExpressionParser {
     }
 
     /// Parse complete `JSONPath` expression into selector chain
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - Tokenization fails due to invalid `JSONPath` syntax
+    /// - Invalid token sequences (e.g., direct identifier after root)
+    /// - Parser encounters unexpected tokens during parsing
+    /// - `JSONPath` expression violates RFC 9535 specification
     pub fn parse(&mut self) -> JsonPathResult<Vec<JsonSelector>> {
         self.tokenize()?;
 

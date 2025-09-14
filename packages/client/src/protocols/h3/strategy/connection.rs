@@ -24,7 +24,7 @@ pub(crate) struct H3Connection {
 
 impl H3Connection {
     /// Send error chunk and return error - helper method
-    fn send_error_and_return<T>(&self, body_tx: &AsyncStreamSender<HttpBodyChunk>, message: String) -> Result<T, ()> {
+    fn send_error_and_return<T>(body_tx: &AsyncStreamSender<HttpBodyChunk>, message: String) -> Result<T, ()> {
         let error_chunk = HttpBodyChunk::bad_chunk(message);
         if body_tx.send(error_chunk).is_err() {
             // Sender closed, continue with error
@@ -59,10 +59,10 @@ impl H3Connection {
         ()
     > {
         // Create UDP socket with security considerations
-        let socket = self.create_secure_socket(host, body_tx)?;
+        let socket = Self::create_secure_socket(host, body_tx)?;
         
         // Resolve server address
-        let server_addr = self.resolve_server_address(host, port, body_tx)?;
+        let server_addr = Self::resolve_server_address(host, port, body_tx)?;
         
         // Get local address
         let local_addr = match socket.local_addr() {
@@ -80,14 +80,13 @@ impl H3Connection {
         let mut quic_conn = self.establish_quic_connection(host, server_addr, local_addr, &socket, body_tx)?;
         
         // Create HTTP/3 connection
-        let h3_conn = self.create_h3_connection(&mut quic_conn, body_tx)?;
+        let h3_conn = Self::create_h3_connection(&mut quic_conn, body_tx)?;
         
         Ok((quic_conn, h3_conn, socket, server_addr, local_addr))
     }
 
     /// Create UDP socket with security considerations
     fn create_secure_socket(
-        &self,
         host: &str,
         body_tx: &AsyncStreamSender<HttpBodyChunk>,
     ) -> Result<UdpSocket, ()> {
@@ -130,7 +129,6 @@ impl H3Connection {
 
     /// Resolve server address with security validation
     fn resolve_server_address(
-        &self,
         host: &str,
         port: u16,
         body_tx: &AsyncStreamSender<HttpBodyChunk>,
@@ -223,7 +221,7 @@ impl H3Connection {
                     server_addr = %server_addr,
                     "Failed to create QUIC connection"
                 );
-                return self.send_error_and_return(body_tx, format!("Failed to create QUIC connection: {e}"));
+                return Self::send_error_and_return(body_tx, format!("Failed to create QUIC connection: {e}"));
             }
         };
         
@@ -240,7 +238,20 @@ impl H3Connection {
         socket: &UdpSocket,
         body_tx: &AsyncStreamSender<HttpBodyChunk>,
     ) -> Result<(), ()> {
-        // Initial handshake send
+        // Send initial handshake packet
+        if let Err(()) = Self::send_initial_handshake_packet(quic_conn, socket, body_tx) {
+            return Err(());
+        }
+        
+        // Complete handshake with timeout and backoff
+        self.complete_handshake_with_timeout(quic_conn, socket, body_tx)
+    }
+
+    fn send_initial_handshake_packet(
+        quic_conn: &mut quiche::Connection,
+        socket: &UdpSocket,
+        body_tx: &AsyncStreamSender<HttpBodyChunk>,
+    ) -> Result<(), ()> {
         let mut out = [0; 1350];
         let (write_len, send_info) = match quic_conn.send(&mut out) {
             Ok(v) => v,
@@ -250,7 +261,7 @@ impl H3Connection {
                     error = %e,
                     "Failed initial QUIC handshake send"
                 );
-                return self.send_error_and_return(body_tx, format!("Failed initial QUIC send: {e}"));
+                return Self::send_error_and_return(body_tx, format!("Failed initial QUIC send: {e}"));
             }
         };
         
@@ -262,11 +273,19 @@ impl H3Connection {
                 destination = %send_info.to,
                 "Failed to send initial QUIC packet"
             );
-            return self.send_error_and_return(body_tx, format!("Failed to send initial packet: {e}"));
+            return Self::send_error_and_return(body_tx, format!("Failed to send initial packet: {e}"));
         }
         
-        // Wait for handshake to complete with elite backoff
-        let mut buf = [0; 65535];
+        Ok(())
+    }
+
+    fn complete_handshake_with_timeout(
+        &self,
+        quic_conn: &mut quiche::Connection,
+        socket: &UdpSocket,
+        body_tx: &AsyncStreamSender<HttpBodyChunk>,
+    ) -> Result<(), ()> {
+        let mut buf = vec![0; 65535].into_boxed_slice();
         let start = std::time::Instant::now();
         let timeout = self.config.timeout_config().connect_timeout;
         let backoff = Backoff::new();
@@ -279,98 +298,136 @@ impl H3Connection {
                     elapsed_ms = start.elapsed().as_millis(),
                     "QUIC handshake timeout exceeded"
                 );
-                return self.send_error_and_return(body_tx, "QUIC handshake timeout".to_string());
+                return Self::send_error_and_return(body_tx, "QUIC handshake timeout".to_string());
             }
             
-            let mut data_processed = false;
-            
-            // Try to receive
-            match socket.recv_from(&mut buf) {
-                Ok((len, from)) => {
-                    let recv_info = quiche::RecvInfo {
-                        from,
-                        to: match socket.local_addr() {
-                            Ok(addr) => addr,
-                            Err(e) => {
-                                let error_chunk = HttpBodyChunk::bad_chunk(format!("Failed to get local address during handshake: {e}"));
-                                if body_tx.send(error_chunk).is_err() {
-                                    // Sender closed
-                                }
-                                return Err(());
-                            }
-                        },
-                    };
-                    
-                    if let Err(e) = quic_conn.recv(&mut buf[..len], recv_info) {
-                        tracing::warn!(
-                            target: "quyc::protocols::h3",
-                            error = %e,
-                            packet_len = len,
-                            "QUIC packet receive error during handshake"
-                        );
-                    } else {
-                        data_processed = true;
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    // No data available, continue
-                }
-                Err(e) => {
-                    tracing::warn!(
-                        target: "quyc::protocols::h3",
-                        error = %e,
-                        "UDP socket receive error during handshake"
-                    );
-                }
-            }
-            
-            // Send any pending data
-            loop {
-                let mut out = [0; 1350];
-                match quic_conn.send(&mut out) {
-                    Ok((len, send_info)) => {
-                        if len == 0 {
-                            break;
-                        }
-                        if let Err(e) = socket.send_to(&out[..len], send_info.to) {
-                            tracing::warn!(
-                                target: "quyc::protocols::h3",
-                                error = %e,
-                                packet_len = len,
-                                destination = %send_info.to,
-                                "Failed to send QUIC packet during handshake"
-                            );
-                        } else {
-                            data_processed = true;
-                        }
-                    }
-                    Err(quiche::Error::Done) => break,
-                    Err(e) => {
-                        tracing::warn!(
-                            target: "quyc::protocols::h3",
-                            error = %e,
-                            "QUIC send error during handshake"
-                        );
-                        break;
-                    }
-                }
-            }
-            
-            // Elite backoff pattern - reset on successful data processing
-            if data_processed {
-                backoff.reset();
-            } else {
-                // Use only backoff.snooze() - no thread operations
-                backoff.snooze();
-            }
+            let data_processed = Self::process_handshake_iteration(quic_conn, socket, &mut buf, body_tx)?;
+            Self::handle_backoff_for_handshake(&backoff, data_processed);
         }
         
         Ok(())
     }
 
+    fn process_handshake_iteration(
+        quic_conn: &mut quiche::Connection,
+        socket: &UdpSocket,
+        buf: &mut [u8],
+        body_tx: &AsyncStreamSender<HttpBodyChunk>,
+    ) -> Result<bool, ()> {
+        let mut data_processed = false;
+        
+        // Try to receive packets
+        if let Some(recv_processed) = Self::receive_handshake_packet(quic_conn, socket, buf, body_tx)? {
+            data_processed = recv_processed;
+        }
+        
+        // Send any pending packets
+        if Self::send_pending_handshake_packets(quic_conn, socket) {
+            data_processed = true;
+        }
+        
+        Ok(data_processed)
+    }
+
+    fn receive_handshake_packet(
+        quic_conn: &mut quiche::Connection,
+        socket: &UdpSocket,
+        buf: &mut [u8],
+        body_tx: &AsyncStreamSender<HttpBodyChunk>,
+    ) -> Result<Option<bool>, ()> {
+        match socket.recv_from(buf) {
+            Ok((len, from)) => {
+                let recv_info = quiche::RecvInfo {
+                    from,
+                    to: match socket.local_addr() {
+                        Ok(addr) => addr,
+                        Err(e) => {
+                            let error_chunk = HttpBodyChunk::bad_chunk(format!("Failed to get local address during handshake: {e}"));
+                            if body_tx.send(error_chunk).is_err() {
+                                // Sender closed
+                            }
+                            return Err(());
+                        }
+                    },
+                };
+                
+                if let Err(e) = quic_conn.recv(&mut buf[..len], recv_info) {
+                    tracing::warn!(
+                        target: "quyc::protocols::h3",
+                        error = %e,
+                        packet_len = len,
+                        "QUIC packet receive error during handshake"
+                    );
+                    Ok(Some(false))
+                } else {
+                    Ok(Some(true))
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                // No data available
+                Ok(None)
+            }
+            Err(e) => {
+                tracing::warn!(
+                    target: "quyc::protocols::h3",
+                    error = %e,
+                    "UDP socket receive error during handshake"
+                );
+                Ok(Some(false))
+            }
+        }
+    }
+
+    fn send_pending_handshake_packets(
+        quic_conn: &mut quiche::Connection,
+        socket: &UdpSocket,
+    ) -> bool {
+        let mut any_sent = false;
+        
+        loop {
+            let mut out = [0; 1350];
+            match quic_conn.send(&mut out) {
+                Ok((len, send_info)) => {
+                    if len == 0 {
+                        break;
+                    }
+                    if let Err(e) = socket.send_to(&out[..len], send_info.to) {
+                        tracing::warn!(
+                            target: "quyc::protocols::h3",
+                            error = %e,
+                            packet_len = len,
+                            destination = %send_info.to,
+                            "Failed to send QUIC packet during handshake"
+                        );
+                    } else {
+                        any_sent = true;
+                    }
+                }
+                Err(quiche::Error::Done) => break,
+                Err(e) => {
+                    tracing::warn!(
+                        target: "quyc::protocols::h3",
+                        error = %e,
+                        "QUIC send error during handshake"
+                    );
+                    break;
+                }
+            }
+        }
+        
+        any_sent
+    }
+
+    fn handle_backoff_for_handshake(backoff: &Backoff, data_processed: bool) {
+        if data_processed {
+            backoff.reset();
+        } else {
+            backoff.snooze();
+        }
+    }
+
     /// Create HTTP/3 connection
     fn create_h3_connection(
-        &self,
         quic_conn: &mut quiche::Connection,
         body_tx: &AsyncStreamSender<HttpBodyChunk>,
     ) -> Result<quiche::h3::Connection, ()> {
@@ -383,7 +440,7 @@ impl H3Connection {
                     error = %e,
                     "Failed to create H3 config"
                 );
-                return self.send_error_and_return(body_tx, format!("Failed to create H3 config: {e}"));
+                return Self::send_error_and_return(body_tx, format!("Failed to create H3 config: {e}"));
             }
         };
         
@@ -396,7 +453,7 @@ impl H3Connection {
                     error = %e,
                     "Failed to create HTTP/3 connection over QUIC transport"
                 );
-                return self.send_error_and_return(body_tx, format!("Failed to create H3 connection: {e}"));
+                return Self::send_error_and_return(body_tx, format!("Failed to create H3 connection: {e}"));
             }
         };
         

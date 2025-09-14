@@ -58,10 +58,17 @@ impl<'a> FilterParser<'a> {
     }
 
     /// Expect a specific token and consume it
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - Expected token is not found
+    /// - End of input is reached before expected token
+    /// - Token type mismatch occurs
     #[inline]
-    pub fn expect_token(&mut self, expected: Token) -> JsonPathResult<()> {
+    pub fn expect_token(&mut self, expected: &Token) -> JsonPathResult<()> {
         match self.tokens.pop_front() {
-            Some(token) if std::mem::discriminant(&token) == std::mem::discriminant(&expected) => {
+            Some(token) if std::mem::discriminant(&token) == std::mem::discriminant(expected) => {
                 Ok(())
             }
             Some(token) => Err(crate::jsonpath::error::JsonPathError::new(
@@ -76,6 +83,13 @@ impl<'a> FilterParser<'a> {
     }
 
     /// Parse complete filter expression
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if:
+    /// - Filter expression has invalid syntax
+    /// - Logical operators are malformed
+    /// - Expression parsing fails at any level
     #[inline]
     pub fn parse_filter_expression(&mut self) -> JsonPathResult<FilterExpression> {
         self.parse_logical_or()

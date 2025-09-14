@@ -4,17 +4,14 @@
 //! Provides conditional request validation and response caching with lock-free operations.
 
 use std::sync::Arc;
-// time imports removed - not used
-
 use ystream::AsyncStream;
 use bytes::Bytes;
-// http header imports removed - not used
-
 use super::Middleware;
 use crate::cache::{CacheKey, CacheEntry, GLOBAL_CACHE, httpdate};
 use crate::http::response::{HttpBodyChunk, HttpHeader};
 use crate::{HttpRequest, HttpResponse};
-// error imports removed - not used
+
+
 
 /// Request context for cache key generation
 #[derive(Debug, Clone)]
@@ -138,43 +135,21 @@ impl Middleware for CacheMiddleware {
             return Ok(response);
         }
 
-        // Only cache responses that meet HTTP caching criteria
         if !GLOBAL_CACHE.should_cache(&response) {
             return Ok(response);
         }
 
-        // Get stored request context
-        let context = {
-            if let Ok(ctx_guard) = self.request_context.read() {
-                ctx_guard.clone()
-            } else {
-                return Ok(response); // Unable to read context, skip caching
-            }
-        };
-        
-        let context = if let Some(ctx) = context { ctx } else {
+        let Some(context) = self.get_request_context() else {
             tracing::warn!(
                 target: "quyc::middleware::cache",
                 "No request context available for response caching, skipping cache"
             );
             return Ok(response);
         };
-
-        // Generate cache key using stored request context
-        let headers_slice: Vec<(&str, &str)> = context.headers
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
-        let cache_key = Self::generate_cache_key(&context.method, &context.url, &headers_slice);
-
-        // Implement streaming response caching with background task
-        // Extract stream_id and version before moving the response
-        let stream_id = response.stream_id;
-        let version = response.version;
-        
-        // Clone response streams for concurrent processing - one for forwarding, one for caching
+        let cache_key = Self::generate_cache_key_from_context(&context);
+        let (stream_id, version) = (response.stream_id, response.version);
         let (headers_stream, body_stream, trailers_stream) = response.into_streams();
-        
+
         // Create response streams for forwarding to client
         let (forward_headers_tx, forward_headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
         let (forward_body_tx, forward_body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
@@ -184,14 +159,13 @@ impl Middleware for CacheMiddleware {
         let (cache_headers_tx, _cache_headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
         let (cache_body_tx, _cache_body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
         let (cache_trailers_tx, _cache_trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
-        
+
         // Spawn background task for concurrent stream processing
         ystream::spawn_task(move || {
+            const MAX_CACHEABLE_SIZE: usize = 10 * 1024 * 1024;
             let mut cached_headers = Vec::new();
             let mut cached_body_chunks = Vec::new();
-            let mut cached_trailers = Vec::new();
             let mut total_body_size = 0usize;
-            const MAX_CACHEABLE_SIZE: usize = 10 * 1024 * 1024; // 10MB limit for cacheable responses
             
             // Process headers stream
             for header in headers_stream {
@@ -205,15 +179,12 @@ impl Middleware for CacheMiddleware {
                 let chunk_size = body_chunk.data.len();
                 total_body_size += chunk_size;
                 
-                // Forward chunk to client immediately for streaming
                 ystream::emit!(forward_body_tx, body_chunk.clone());
                 
-                // Only cache if response is within size limit
                 if total_body_size <= MAX_CACHEABLE_SIZE {
                     cached_body_chunks.push(body_chunk.data.clone());
                     ystream::emit!(cache_body_tx, body_chunk);
                 } else {
-                    // Response too large for caching, log and stop caching
                     tracing::info!(
                         target: "quyc::middleware::cache",
                         cache_key = %cache_key.url,
@@ -221,85 +192,98 @@ impl Middleware for CacheMiddleware {
                         limit = MAX_CACHEABLE_SIZE,
                         "Response exceeds cacheable size limit - forwarding without caching"
                     );
-                    return; // Exit caching task but continue forwarding
+                    return;
                 }
             }
             
             // Process trailers stream
             for trailer in trailers_stream {
-                cached_trailers.push(trailer.clone());
                 ystream::emit!(forward_trailers_tx, trailer.clone());
                 ystream::emit!(cache_trailers_tx, trailer);
             }
             
-            // Create cache entry from collected data
+            // Create cache entry if we have data
             if !cached_body_chunks.is_empty() || !cached_headers.is_empty() {
-                // Combine body chunks into single buffer
-                let cached_body: Vec<u8> = cached_body_chunks.into_iter().flatten().collect();
-                
-                // Create HttpResponse streams for cache entry creation
-                let (cache_entry_headers_tx, cache_entry_headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
-                let (cache_entry_body_tx, cache_entry_body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
-                let (_, cache_entry_trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
-                
-                // Emit cached headers to the stream
-                for header in cached_headers {
-                    ystream::emit!(cache_entry_headers_tx, header);
-                }
-                
-                // Emit cached body to the stream
-                if !cached_body.is_empty() {
-                    let body_chunk = HttpBodyChunk::new(Bytes::from(cached_body), 0, true);
-                    ystream::emit!(cache_entry_body_tx, body_chunk);
-                }
-                
-                // Create HttpResponse for cache entry
-                let cache_response = HttpResponse::new(
-                    cache_entry_headers_stream,
-                    cache_entry_body_stream, 
-                    cache_entry_trailers_stream,
-                    http::Version::HTTP_11, // Default version for cached response
-                    0, // Default stream_id
-                );
-                
-                // Create cache entry asynchronously with proper await
-                ystream::spawn_task(move || {
-                    // Use tokio runtime to properly execute async cache operations
-                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                        handle.block_on(async move {
-                            let cache_entry = CacheEntry::new(cache_response).await;
-                            {
-                                // Store in global cache using existing put method
-                                GLOBAL_CACHE.put(cache_key.clone(), HttpResponse::from_cache_entry(cache_entry)).await;
-                                
-                                tracing::debug!(
-                                    target: "quyc::middleware::cache",
-                                    cache_key = %cache_key.url,
-                                    body_size = total_body_size,
-                                    "Streaming response successfully cached in background"
-                                );
-                            }
-                        });
-                    } else {
-                        tracing::warn!(
-                            target: "quyc::middleware::cache",
-                            cache_key = %cache_key.url,
-                            "No tokio runtime available for cache storage - caching skipped"
-                        );
-                    }
-                });
+                Self::create_cache_entry_background(cache_key, cached_headers, cached_body_chunks, total_body_size);
             }
         });
-        
-        // Create new response from forwarding streams
-        let cached_response = HttpResponse::new(
+
+        Ok(HttpResponse::new(
             forward_headers_stream,
             forward_body_stream,
             forward_trailers_stream,
             version,
             stream_id,
+        ))
+    }
+}
+
+impl CacheMiddleware {
+    fn get_request_context(&self) -> Option<RequestContext> {
+        if let Ok(ctx_guard) = self.request_context.read() {
+            ctx_guard.clone()
+        } else {
+            None
+        }
+    }
+
+    fn generate_cache_key_from_context(context: &RequestContext) -> CacheKey {
+        let headers_slice: Vec<(&str, &str)> = context.headers
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        Self::generate_cache_key(&context.method, &context.url, &headers_slice)
+    }
+
+    fn create_cache_entry_background(
+        cache_key: CacheKey,
+        cached_headers: Vec<HttpHeader>,
+        cached_body_chunks: Vec<Bytes>,
+        total_body_size: usize,
+    ) {
+        let cached_body: Vec<u8> = cached_body_chunks.into_iter().flatten().collect();
+        
+        let (cache_entry_headers_tx, cache_entry_headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
+        let (cache_entry_body_tx, cache_entry_body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
+        let (_, cache_entry_trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
+        
+        for header in cached_headers {
+            ystream::emit!(cache_entry_headers_tx, header);
+        }
+        
+        if !cached_body.is_empty() {
+            let body_chunk = HttpBodyChunk::new(Bytes::from(cached_body), 0, true);
+            ystream::emit!(cache_entry_body_tx, body_chunk);
+        }
+        
+        let cache_response = HttpResponse::new(
+            cache_entry_headers_stream,
+            cache_entry_body_stream, 
+            cache_entry_trailers_stream,
+            http::Version::HTTP_11,
+            0,
         );
         
-        Ok(cached_response)
+        ystream::spawn_task(move || {
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.block_on(async move {
+                    let cache_entry = CacheEntry::new(cache_response).await;
+                    GLOBAL_CACHE.put(cache_key.clone(), HttpResponse::from_cache_entry(cache_entry)).await;
+                    
+                    tracing::debug!(
+                        target: "quyc::middleware::cache",
+                        cache_key = %cache_key.url,
+                        body_size = total_body_size,
+                        "Streaming response successfully cached in background"
+                    );
+                });
+            } else {
+                tracing::warn!(
+                    target: "quyc::middleware::cache",
+                    cache_key = %cache_key.url,
+                    "No tokio runtime available for cache storage - caching skipped"
+                );
+            }
+        });
     }
 }
