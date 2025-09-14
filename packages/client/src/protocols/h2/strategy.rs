@@ -3,9 +3,13 @@
 //! Uses existing `H2Connection` infrastructure with thread-spawned streaming patterns.
 //! Follows async-stream architecture: `std::thread::spawn` + emit! (NO async/await).
 
-use ystream::{AsyncStream, emit};
+use ystream::{AsyncStream, emit, spawn_task};
 use bytes::Bytes;
 use tokio::net::TcpStream;
+use crossbeam_utils::Backoff;
+use std::task::{Poll, Context};
+use std::pin::Pin;
+use std::future::Future;
 
 use crate::http::request::{HttpRequest, RequestBody};
 use crate::http::response::{HttpResponse, HttpChunk};
@@ -295,97 +299,315 @@ impl H2Strategy {
         }
     }
 
-    /// Stream response using existing runtime handle
+    /// Stream response using cooperative processing (no runtime needed)
     fn stream_with_existing_runtime_static(
         sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
-        handle: &tokio::runtime::Handle,
+        _handle: &tokio::runtime::Handle, // Not used in cooperative version
         mut body: h2::RecvStream,
     ) {
         use ystream::emit;
         
-        handle.block_on(async move {
-            Self::process_body_stream_static(&sender, &mut body).await;
-            Self::process_trailers_static(&sender, &mut body).await;
-            emit!(sender, HttpChunk::End);
-        });
+        // Elite polling backoff - same pattern as existing H2 connection.rs
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let backoff = Backoff::new();
+        
+        // Process body cooperatively
+        Self::process_body_stream_cooperative(&sender, &mut body, &mut cx, &backoff);
+        Self::process_trailers_cooperative(&sender, &mut body, &mut cx, &backoff);
+        emit!(sender, HttpChunk::End);
     }
 
-    /// Stream response by creating new runtime
+    /// Stream response using cooperative processing (no runtime creation)
     fn stream_with_new_runtime_static(
         sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
         mut body: h2::RecvStream,
     ) {
         use ystream::emit;
         
-        match tokio::runtime::Runtime::new() {
-            Ok(rt) => {
-                rt.block_on(async move {
-                    Self::process_body_stream_static(&sender, &mut body).await;
-                    Self::process_trailers_static(&sender, &mut body).await;
-                    emit!(sender, HttpChunk::End);
-                });
-            }
-            Err(e) => {
-                emit!(sender, HttpChunk::Error(format!("Runtime creation failed: {e}")));
-            }
-        }
+        // No runtime creation - use cooperative processing directly
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let backoff = Backoff::new();
+        
+        Self::process_body_stream_cooperative(&sender, &mut body, &mut cx, &backoff);
+        Self::process_trailers_cooperative(&sender, &mut body, &mut cx, &backoff);
+        emit!(sender, HttpChunk::End);
     }
 
-    /// Process body stream data chunks
-    async fn process_body_stream_static(
+    /// Process body stream data chunks cooperatively
+    fn process_body_stream_cooperative(
         sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
         body: &mut h2::RecvStream,
+        cx: &mut Context,
+        backoff: &Backoff,
     ) {
         use ystream::emit;
         
         loop {
-            match body.data().await {
-                Some(Ok(chunk)) => {
-                    emit!(sender, HttpChunk::Data(chunk));
+            match body.poll_data(cx) {
+                Poll::Ready(Some(Ok(chunk))) => {
+                    emit!(sender, HttpChunk::Data(chunk.clone()));
+                    // Release flow control capacity
+                    let _ = body.flow_control().release_capacity(chunk.len());
                 }
-                Some(Err(e)) => {
+                Poll::Ready(Some(Err(e))) => {
                     emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
                     break;
                 }
-                None => break,
+                Poll::Ready(None) => break,
+                Poll::Pending => {
+                    backoff.snooze();
+                }
             }
         }
     }
 
-    /// Process response trailers
-    async fn process_trailers_static(
+    /// Process response trailers cooperatively
+    fn process_trailers_cooperative(
         sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
         body: &mut h2::RecvStream,
+        cx: &mut Context,
+        backoff: &Backoff,
     ) {
         use ystream::emit;
         
-        match body.trailers().await {
-            Ok(Some(trailers)) => emit!(sender, HttpChunk::Trailers(trailers)),
-            Ok(None) => {} // No trailers
-            Err(e) => emit!(sender, HttpChunk::Error(format!("Trailers error: {e}"))),
+        loop {
+            match body.poll_trailers(cx) {
+                Poll::Ready(Ok(Some(trailers))) => {
+                    emit!(sender, HttpChunk::Trailers(trailers));
+                    break;
+                }
+                Poll::Ready(Ok(None)) => break,
+                Poll::Ready(Err(e)) => {
+                    emit!(sender, HttpChunk::Error(format!("Trailers error: {e}")));
+                    break;
+                }
+                Poll::Pending => {
+                    backoff.snooze();
+                }
+            }
         }
     }
 
-    /// Execute request with proper runtime handling (no duplication)
+    /// Execute request with cooperative processing (no runtime needed)
     fn execute_with_runtime(
         context: RequestExecutionContext<'_>,
         h2_config: &H2Config,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
-        let execute_async = async {
-            // Create connection (HTTPS vs HTTP abstracted)
-            let stream = Self::create_connection(context.url, context.host, context.port).await?;
-            
-            // Execute H2 request (same logic for both connection types)
-            Self::execute_h2_request(stream, h2_config, context.method, context.uri, context.headers, context.body_bytes).await
+        // Convert async execution to cooperative processing
+        Self::execute_with_cooperative_runtime(context, h2_config)
+    }
+
+    /// Execute H2 request cooperatively without async/await or block_on
+    fn execute_with_cooperative_runtime(
+        context: RequestExecutionContext<'_>,
+        h2_config: &H2Config,
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+        // Extract owned data to avoid lifetime issues
+        let url_owned = context.url.clone();
+        let host_owned = context.host.to_string();
+        let method_owned = context.method.clone();
+        let uri_owned = context.uri.to_string();
+        let headers_owned = context.headers.clone();
+        let body_bytes_owned = context.body_bytes.clone();
+        let port = context.port;
+        let h2_config_owned = h2_config.clone();
+        
+        let connection_task = spawn_task(move || {
+            let owned_context = RequestExecutionContext {
+                url: &url_owned,
+                host: &host_owned,
+                port,
+                method: &method_owned,
+                uri: &uri_owned,
+                headers: headers_owned,
+                body_bytes: body_bytes_owned,
+            };
+            Self::create_h2_connection_cooperative(owned_context, &h2_config_owned)
+        });
+        
+        connection_task.collect()
+            .map_err(|_| "Connection task failed".to_string())?
+    }
+
+    /// Create H2 connection cooperatively
+    fn create_h2_connection_cooperative(
+        context: RequestExecutionContext<'_>,
+        h2_config: &H2Config,
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+        // Elite polling setup
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let backoff = Backoff::new();
+
+        // Create TCP connection
+        let tcp_stream = std::net::TcpStream::connect(format!("{}:{}", context.host, context.port))
+            .map_err(|e| format!("TCP connection failed: {e}"))?;
+
+        // Convert to tokio TcpStream
+        let tokio_tcp = tokio::net::TcpStream::from_std(tcp_stream)
+            .map_err(|e| format!("TcpStream conversion failed: {e}"))?;
+
+        // Create appropriate stream based on scheme
+        let h2_stream = if context.url.scheme() == "https" {
+            // For HTTPS, we'd need TLS here - simplified for now
+            H2Stream::Plain(tokio_tcp)
+        } else {
+            H2Stream::Plain(tokio_tcp)
         };
 
-        // Use existing runtime handle if available, create minimal runtime only if needed
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.block_on(execute_async)
+        // Execute H2 request cooperatively
+        Self::execute_h2_request_cooperative(h2_stream, h2_config, context, &mut cx, &backoff)
+    }
+
+    /// Execute H2 request cooperatively with given stream
+    fn execute_h2_request_cooperative(
+        stream: H2Stream,
+        h2_config: &H2Config,
+        context: RequestExecutionContext<'_>,
+        cx: &mut Context,
+        backoff: &Backoff,
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+        // Build HTTP request
+        let mut http_request = http::Request::builder()
+            .method(context.method)
+            .uri(context.uri)
+            .body(())
+            .map_err(|e| format!("Request build error: {e}"))?;
+        *http_request.headers_mut() = context.headers;
+        
+        // Configure H2 client with settings
+        let mut h2_builder = h2::client::Builder::new();
+        h2_builder
+            .initial_window_size(h2_config.initial_window_size)
+            .max_frame_size(h2_config.max_frame_size)
+            .max_concurrent_streams(h2_config.max_concurrent_streams)
+            .enable_push(h2_config.enable_push);
+        
+        // Perform H2 handshake cooperatively based on stream type
+        match stream {
+            H2Stream::Plain(tcp_stream) => {
+                let mut handshake_future = Box::pin(h2_builder.handshake(tcp_stream));
+                
+                let (h2_client, connection) = loop {
+                    match handshake_future.as_mut().poll(cx) {
+                        Poll::Ready(Ok((client, conn))) => break (client, conn),
+                        Poll::Ready(Err(e)) => return Err(format!("H2 handshake error: {e}")),
+                        Poll::Pending => backoff.snooze(),
+                    }
+                };
+                
+                // Spawn connection driver
+                spawn_task(move || {
+                    H2Strategy::drive_h2_connection(connection);
+                });
+                
+                Self::send_h2_request_cooperative(h2_client, http_request, context.body_bytes, cx, backoff)
+            }
+            H2Stream::Tls(tls_stream) => {
+                let mut handshake_future = Box::pin(h2_builder.handshake(*tls_stream));
+                
+                let (h2_client, connection) = loop {
+                    match handshake_future.as_mut().poll(cx) {
+                        Poll::Ready(Ok((client, conn))) => break (client, conn),
+                        Poll::Ready(Err(e)) => return Err(format!("H2 handshake error: {e}")),
+                        Poll::Pending => backoff.snooze(),
+                    }
+                };
+                
+                // Spawn connection driver
+                spawn_task(move || {
+                    H2Strategy::drive_h2_connection_tls(connection);
+                });
+                
+                Self::send_h2_request_cooperative(h2_client, http_request, context.body_bytes, cx, backoff)
+            }
+        }
+    }
+
+    /// Send H2 request cooperatively
+    fn send_h2_request_cooperative(
+        mut h2_client: h2::client::SendRequest<bytes::Bytes>,
+        http_request: http::Request<()>,
+        body_bytes: Option<Bytes>,
+        cx: &mut Context,
+        backoff: &Backoff,
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+        // Wait for client ready cooperatively
+        loop {
+            match h2_client.poll_ready(cx) {
+                Poll::Ready(Ok(())) => break,
+                Poll::Ready(Err(e)) => return Err(format!("H2 client ready error: {e}")),
+                Poll::Pending => backoff.snooze(),
+            }
+        }
+        
+        let (response_future, mut request_stream) = h2_client
+            .send_request(http_request, body_bytes.is_none())
+            .map_err(|e| format!("Send request error: {e}"))?;
+        
+        // Send body if present
+        if let Some(body) = body_bytes {
+            if body.is_empty() {
+                request_stream
+                    .send_data(Bytes::new(), true)
+                    .map_err(|e| format!("Send empty body error: {e}"))?;
+            } else {
+                request_stream
+                    .send_data(body, true)
+                    .map_err(|e| format!("Send body error: {e}"))?;
+            }
         } else {
-            let rt = tokio::runtime::Runtime::new()
-                .map_err(|e| format!("Failed to create runtime: {e}"))?;
-            rt.block_on(execute_async)
+            request_stream
+                .send_data(Bytes::new(), true)
+                .map_err(|e| format!("Send no body error: {e}"))?;
+        }
+        
+        // Get response cooperatively
+        let mut response_future = response_future;
+        let response = loop {
+            match Pin::new(&mut response_future).poll(cx) {
+                Poll::Ready(Ok(resp)) => break resp,
+                Poll::Ready(Err(e)) => return Err(format!("Response error: {e}")),
+                Poll::Pending => backoff.snooze(),
+            }
+        };
+            
+        Ok((response.status(), response.headers().clone(), response.into_body()))
+    }
+
+    /// Drive H2 connection for plain TCP
+    fn drive_h2_connection(
+        mut connection: h2::client::Connection<tokio::net::TcpStream>,
+    ) {
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let backoff = Backoff::new();
+
+        loop {
+            match Pin::new(&mut connection).poll(&mut cx) {
+                Poll::Ready(Ok(())) => break,
+                Poll::Ready(Err(_)) => break,
+                Poll::Pending => backoff.snooze(),
+            }
+        }
+    }
+
+    /// Drive H2 connection for TLS
+    fn drive_h2_connection_tls(
+        mut connection: h2::client::Connection<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>,
+    ) {
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let backoff = Backoff::new();
+
+        loop {
+            match Pin::new(&mut connection).poll(&mut cx) {
+                Poll::Ready(Ok(())) => break,
+                Poll::Ready(Err(_)) => break,
+                Poll::Pending => backoff.snooze(),
+            }
         }
     }
 

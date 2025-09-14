@@ -10,6 +10,14 @@ use std::time::Instant;
 use bytes::Bytes;
 use ystream::AsyncStream;
 
+/// Response source enumeration for header collection
+#[derive(Debug)]
+pub enum ResponseSource {
+    Stream(Box<dyn Iterator<Item = HttpChunk> + Send>),
+    Cached { headers: Vec<(String, String)>, body: Vec<u8> },
+    Error(String),
+}
+
 // Type alias for boxed HttpResponse for use in Result types
 /// Boxed `HttpResponse` for use in Result types to reduce memory usage
 pub type BoxedHttpResponse = Box<HttpResponse>;
@@ -50,6 +58,9 @@ pub struct HttpResponse {
     
     /// Cached body bytes collected from the stream
     pub(super) cached_body: RwLock<Option<Vec<u8>>>,
+
+    /// Response source for header collection
+    pub(super) response_source: ResponseSource,
 }
 
 /// HTTP status line
@@ -282,5 +293,19 @@ impl HttpHeader {
             value,
             timestamp: Instant::now(),
         }
+    }
+}
+
+/// Response stream interface for header processing
+pub struct ResponseStream {
+    pub chunks: Vec<HttpChunk>,
+}
+
+impl ResponseStream {
+    /// Peek at header chunks without consuming stream
+    pub fn peek_headers(&self) -> impl Iterator<Item = HttpChunk> + '_ {
+        self.chunks.iter().take_while(|chunk| {
+            matches!(chunk, HttpChunk::Headers(_, _) | HttpChunk::End)
+        }).cloned()
     }
 }

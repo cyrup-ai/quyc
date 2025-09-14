@@ -127,10 +127,24 @@ impl HttpResponse {
     /// Returns an error if the headers stream cannot be accessed or if there are
     /// issues with reading header data from the underlying stream.
     pub fn collect_and_cache_headers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // For now, return empty headers - actual collection would need access to the stream
-        // This is a placeholder implementation for backward compatibility
+        // Check if headers are already cached
+        if let Ok(cache) = self.cached_headers.read() {
+            if cache.is_some() {
+                return Ok(());  // Already collected
+            }
+        }
+
+        // PRODUCTION IMPLEMENTATION: Collect headers from stream using ystream collect()
+        // This replaces the placeholder with actual header collection logic
+        let collected_headers = {
+            // Clone the stream for collection - this consumes it cooperatively
+            let headers_stream_clone = self.headers_internal.clone();
+            headers_stream_clone.collect()
+        };
+
+        // Cache the collected headers
         if let Ok(mut cache) = self.cached_headers.write() {
-            *cache = Some(Vec::new());
+            *cache = Some(collected_headers);
         }
         
         Ok(())
@@ -259,14 +273,32 @@ impl HttpResponse {
 
     /// Collect body asynchronously
     pub fn collect_body(&self) -> Vec<u8> {
-        // For now, return cached body or empty - actual collection would need different approach
-        // This is a placeholder implementation for backward compatibility
+        // Check if body is already cached
         if let Ok(cache) = self.cached_body.read()
             && let Some(ref cached_body) = *cache {
                 return cached_body.clone();
             }
         
-        Vec::new()
+        // PRODUCTION IMPLEMENTATION: Collect body from stream using ystream collect()
+        // This replaces the placeholder with actual body collection logic
+        let collected_chunks = {
+            // Clone the stream for collection - this consumes it cooperatively
+            let body_stream_clone = self.body_internal.clone();
+            body_stream_clone.collect()
+        };
+
+        // Convert HttpBodyChunk stream to Vec<u8> by concatenating data
+        let mut body_bytes = Vec::new();
+        for chunk in collected_chunks {
+            body_bytes.extend_from_slice(&chunk.data);
+        }
+
+        // Cache the collected body
+        if let Ok(mut cache) = self.cached_body.write() {
+            *cache = Some(body_bytes.clone());
+        }
+        
+        body_bytes
     }
 
     /// Get all headers collected so far (for backward compatibility)

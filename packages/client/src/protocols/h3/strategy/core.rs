@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::net::{SocketAddr, IpAddr, Ipv4Addr, Ipv6Addr};
 use std::convert::TryFrom;
 
-use ystream::{AsyncStream, emit};
+use ystream::{AsyncStream, emit, spawn_task};
 use crate::protocols::strategy_trait::ProtocolStrategy;
 use crate::protocols::strategy::H3Config;
 use crate::http::{HttpRequest, HttpResponse};
@@ -137,6 +137,20 @@ impl H3Strategy {
     pub(crate) fn next_connection_id() -> u64 {
         NEXT_CONNECTION_ID.fetch_add(1, Ordering::SeqCst)
     }
+    
+    /// Helper for cooperative yielding during high-throughput processing
+    fn should_yield() -> bool {
+        // Use thread-local counter for efficient cooperative yielding
+        thread_local! {
+            static OPERATION_COUNT: std::cell::Cell<usize> = std::cell::Cell::new(0);
+        }
+        
+        OPERATION_COUNT.with(|count| {
+            let current = count.get();
+            count.set(current + 1);
+            current % 100 == 0 // Yield every 100 operations
+        })
+    }
 
     /// Resolve local address for UDP socket binding
     /// 
@@ -220,51 +234,25 @@ impl ProtocolStrategy for H3Strategy {
                     // Emit headers
                     emit!(sender, HttpChunk::Headers(status, response_headers));
                     
-                    // PRODUCTION-GRADE: Zero-allocation streaming with hoisted runtime detection
-                    
-                    // Hoist runtime detection (do once, not per chunk) - blazing-fast optimization
-                    let runtime_handle = tokio::runtime::Handle::try_current();
-                    
-                    // PRODUCTION-GRADE: Single runtime execution with zero-allocation streaming
-                    match runtime_handle {
-                        Ok(handle) => {
-                            // Fast path: existing runtime handle
-                            handle.block_on(async move {
-                                // Direct emit streaming - eliminates Vec<HttpChunk> allocation
-                                for chunk in body_stream.collect() {
-                                    emit!(sender, chunk); // DIRECT EMIT - zero allocation
-                                }
-                                
-                                // Final chunk
-                                emit!(sender, HttpChunk::End);
-                            });
-                        }
-                        Err(_) => {
-                            // Fallback: create runtime only when needed with error handling
-                            match tokio::runtime::Runtime::new() {
-                                Ok(rt) => {
-                                    rt.block_on(async move {
-                                        // Direct emit streaming - eliminates Vec<HttpChunk> allocation
-                                        for chunk in body_stream.collect() {
-                                            emit!(sender, chunk); // DIRECT EMIT - zero allocation
-                                        }
-                                        
-                                        // Final chunk
-                                        emit!(sender, HttpChunk::End);
-                                    });
-                                }
-                                Err(e) => {
-                                    emit!(sender, HttpChunk::Error(format!("Runtime creation failed: {e}")));
-                                }
-                            }
+                    // TRUE STREAMING: Process chunks as they arrive, no collection
+                    // Process stream without collecting - true zero allocation streaming
+                    for chunk in body_stream.into_iter() {
+                        emit!(sender, chunk);
+                        
+                        // Cooperative yielding for high-throughput scenarios
+                        if Self::should_yield() {
+                            std::thread::yield_now();
                         }
                     }
+                    
+                    // Emit final chunk
+                    emit!(sender, HttpChunk::End);
                 }
                 Ok(Err(e)) => {
                     emit!(sender, HttpChunk::Error(e));
                 }
                 Err(e) => {
-                    emit!(sender, HttpChunk::Error(format!("Connection task error: {e:?}")));
+                    emit!(sender, HttpChunk::Error(format!("HTTP/3 connection establishment error: {e:?}")));
                 }
             }
         });
@@ -296,58 +284,88 @@ impl H3Strategy {
         context: RequestExecutionContext<'_>,
         h3_config: &H3Config,
     ) -> Result<(http::StatusCode, http::HeaderMap, AsyncStream<crate::http::HttpChunk, 1024>), String> {
-        let execute_async = async {
-            // Create QUIC config
-            let temp_strategy = H3Strategy::new(h3_config.clone());
-            let mut quic_config = temp_strategy.create_quiche_config()
-                .map_err(|e| format!("QUIC config creation failed: {e}"))?;
-            
-            // Create QUIC connection
-            let scid = generate_connection_id();
-            let peer_addr = format!("{}:{}", context.host, context.port).parse()
-                .map_err(|e| format!("Peer address parse error: {e}"))?;
-            let local_addr = Self::resolve_local_address(h3_config, &peer_addr);
+        // Convert to cooperative task execution - extract owned data
+        let url_owned = context._url.clone();
+        let host_owned = context.host.to_string();
+        let method_owned = context.method.clone();
+        let uri_owned = context.uri.to_string();
+        let headers_owned = context.headers.clone();
+        let body_data_owned = context.body_data.clone();
+        let port = context.port;
+        let h3_config_owned = h3_config.clone();
+        
+        let execution_task = spawn_task(move || {
+            // Execute the async operation cooperatively with owned data
+            Self::execute_with_cooperative_runtime_owned(
+                &url_owned,
+                &host_owned,
+                port,
+                &method_owned,
+                &uri_owned,
+                headers_owned,
+                body_data_owned,
+                &h3_config_owned
+            )
+        });
 
-            let quic_conn = quiche::connect(None, &scid, local_addr, peer_addr, &mut quic_config)
-                .map_err(|e| format!("QUIC connection failed: {e}"))?;
+        // Collect result cooperatively (doesn't block tokio runtime)
+        execution_task.collect()
+            .map_err(|_| "HTTP/3 connection establishment failed".to_string())?
+    }
+    
+    /// Execute H3 request cooperatively without async/await or block_on
+    fn execute_with_cooperative_runtime_owned(
+        _url: &url::Url,
+        host: &str,
+        port: u16,
+        method: &http::Method,
+        uri: &str,
+        headers: http::HeaderMap,
+        body_data: Option<crate::http::request::RequestBody>,
+        h3_config: &H3Config,
+    ) -> Result<(http::StatusCode, http::HeaderMap, AsyncStream<crate::http::HttpChunk, 1024>), String> {
+        // Create QUIC config - this is synchronous
+        let temp_strategy = H3Strategy::new(h3_config.clone());
+        let mut quic_config = temp_strategy.create_quiche_config()
+            .map_err(|e| format!("QUIC config creation failed: {e}"))?;
+        
+        // Create QUIC connection - this is synchronous
+        let scid = generate_connection_id();
+        let peer_addr = format!("{}:{}", host, port).parse()
+            .map_err(|e| format!("Peer address parse error: {e}"))?;
+        let local_addr = Self::resolve_local_address(h3_config, &peer_addr);
 
-            // Create H3 connection manager
-            let connection = H3Connection::new(quic_conn, crate::protocols::core::TimeoutConfig {
-                request_timeout: h3_config.max_idle_timeout,
-                connect_timeout: std::time::Duration::from_secs(5),
-                idle_timeout: h3_config.max_idle_timeout,
-                keepalive_timeout: Some(h3_config.max_idle_timeout / 2),
-            });
+        let quic_conn = quiche::connect(None, &scid, local_addr, peer_addr, &mut quic_config)
+            .map_err(|e| format!("QUIC connection failed: {e}"))?;
 
-            // Serialize request body only (headers are passed separately for HTTP/3)
-            let body_bytes = serialize_http_request_for_h3(context.method, context.uri, &mut context.headers.clone(), context.body_data)
-                .map_err(|e| format!("Request body serialization failed: {e}"))?;
+        // Create H3 connection manager
+        let connection = H3Connection::new(quic_conn, crate::protocols::core::TimeoutConfig {
+            request_timeout: h3_config.max_idle_timeout,
+            connect_timeout: std::time::Duration::from_secs(5),
+            idle_timeout: h3_config.max_idle_timeout,
+            keepalive_timeout: Some(h3_config.max_idle_timeout / 2),
+        });
 
-            // Parse URI for HTTP/3 headers
-            let parsed_uri = url::Url::parse(context.uri)
-                .map_err(|e| format!("URI parsing failed: {e}"))?;
+        // Serialize request body only (headers are passed separately for HTTP/3)
+        let mut headers_mut = headers;
+        let body_bytes = serialize_http_request_for_h3(method, uri, &mut headers_mut, body_data)
+            .map_err(|e| format!("Request body serialization failed: {e}"))?;
 
-            // Send request with structured components (RFC 9114 compliant)
-            let stream_id = NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst);
-            let (status, response_headers, body_stream) = connection.send_request_separated(
-                context.method, 
-                &parsed_uri, 
-                &context.headers, 
-                &body_bytes, 
-                stream_id
-            )?;
+        // Parse URI for HTTP/3 headers
+        let parsed_uri = url::Url::parse(uri)
+            .map_err(|e| format!("URI parsing failed: {e}"))?;
 
-            Ok((status, response_headers, body_stream))
-        };
+        // Send request with structured components (RFC 9114 compliant)
+        let stream_id = NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst);
+        let (status, response_headers, body_stream) = connection.send_request_separated(
+            method, 
+            &parsed_uri, 
+            &headers_mut, 
+            &body_bytes, 
+            stream_id
+        )?;
 
-        // Use existing runtime handle if available, create minimal runtime only if needed
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.block_on(execute_async)
-        } else {
-            let rt = tokio::runtime::Runtime::new()
-                .map_err(|e| format!("Failed to create runtime: {e}"))?;
-            rt.block_on(execute_async)
-        }
+        Ok((status, response_headers, body_stream))
     }
 }
 

@@ -12,7 +12,7 @@ use std::future::Future;
 use bytes::Bytes;
 use crossbeam_utils::Backoff;
 use ystream::{AsyncStream, emit};
-// h2 imports removed - not used
+use h2;
 use http::Request;
 
 use super::streaming::H2ConnectionManager;
@@ -175,23 +175,66 @@ impl H2RequestProcessor {
     ) where
         T: std::io::Read + std::io::Write + tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
     {
-        // Use the EXISTING establish_connection_stream pattern
-        let connection_manager = super::streaming::H2ConnectionManager::new();
-        let connection_stream = connection_manager.establish_connection_stream(io);
+        // Elite polling backoff setup - same as ystream pattern
+        let waker = create_thread_safe_noop_waker();
+        let mut cx = std::task::Context::from_waker(&waker);
+        let backoff = Backoff::new();
         
-        // Process connection establishment using existing async patterns
-        for connection_event in connection_stream {
-            match connection_event {
-                super::chunks::H2ConnectionChunk::Ready => {
-                    // Connection established - proceed with request
-                    // Note: The actual send_request implementation would need access to the connection
-                    // This is a structural change that maintains the non-blocking pattern
-                    let _ = self.sender.try_send(HttpChunk::Connected);
-                    return;
+        // Non-blocking handshake with elite polling
+        let mut handshake = Box::pin(h2::client::Builder::new().handshake(io));
+        
+        loop {
+            match handshake.as_mut().poll(&mut cx) {
+                Poll::Ready(Ok((mut send_request, mut connection))) => {
+                    // Elite polling for send readiness
+                    if let Err(e) = self.wait_for_send_readiness(&mut send_request, &mut cx, &backoff) {
+                        let _ = self.sender.try_send(HttpChunk::Error(e));
+                        return;
+                    }
+                    
+                    // Send HTTP request
+                    match send_request.send_request(request, body.is_none()) {
+                        Ok((response_future, mut request_stream)) => {
+                            // Send body with elite polling
+                            if let Err(e) = self.send_request_body(body, &mut request_stream) {
+                                let _ = self.sender.try_send(HttpChunk::Error(e));
+                                return;
+                            }
+                            
+                            // Process response with elite polling  
+                            self.process_response(response_future, &mut cx, &backoff);
+                            
+                            // Monitor connection with elite polling backoff
+                            let connection_backoff = Backoff::new();
+                            loop {
+                                let pinned_conn = Pin::new(&mut connection);
+                                match Future::poll(pinned_conn, &mut cx) {
+                                    Poll::Ready(Ok(())) => break, // Connection done
+                                    Poll::Ready(Err(e)) => {
+                                        let _ = self.sender.try_send(HttpChunk::Error(format!("Connection error: {e}")));
+                                        break;
+                                    }
+                                    Poll::Pending => {
+                                        // ELITE BACKOFF: Same pattern as ystream
+                                        connection_backoff.snooze();
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                        Err(e) => {
+                            let _ = self.sender.try_send(HttpChunk::Error(format!("Send request error: {e}")));
+                            break;
+                        }
+                    }
                 }
-                super::chunks::H2ConnectionChunk::Error(e) => {
-                    let _ = self.sender.try_send(HttpChunk::Error(e));
-                    return;
+                Poll::Ready(Err(e)) => {
+                    let _ = self.sender.try_send(HttpChunk::Error(format!("Handshake failed: {e}")));
+                    break;
+                }
+                Poll::Pending => {
+                    // ELITE BACKOFF: Progressive waiting like ystream
+                    backoff.snooze();
                 }
             }
         }

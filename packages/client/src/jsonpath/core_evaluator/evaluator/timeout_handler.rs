@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::convert::TryFrom;
 
+use crossbeam_utils::Backoff;
+use ystream::spawn_task;
 use serde_json::Value;
 
 use super::core_types::{CoreJsonPathEvaluator, JsonPathResult};
@@ -33,7 +35,7 @@ impl Default for TimeoutConfig {
 pub struct TimeoutHandler;
 
 impl TimeoutHandler {
-    /// Evaluate `JSONPath` expression with timeout protection using cooperative cancellation
+    /// Evaluate `JSONPath` expression with timeout protection using cooperative execution
     ///
     /// # Errors
     /// Returns `JsonPathError` if:
@@ -56,42 +58,23 @@ impl TimeoutHandler {
         let cancel_flag = Arc::new(AtomicBool::new(false));
         let cancel_clone = cancel_flag.clone();
 
-        // Clone expression before moving into async context
+        // Clone expression before moving into spawn_task
         let expression_clone = expression.clone();
 
-        // Use existing tokio runtime or create one
-        
-
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.block_on(Self::evaluate_with_timeout_async(
-                expression_clone,
-                json_clone,
-                config,
-                start_time,
-                cancel_flag,
-                cancel_clone,
-            ))
-        } else {
-            // Create minimal runtime only if needed
-            let rt = tokio::runtime::Runtime::new()
-                .map_err(|e| crate::jsonpath::error::invalid_expression_error(
-                    evaluator.expression(),
-                    format!("Failed to create async runtime for timeout handling: {e}"),
-                    None,
-                ))?;
-            rt.block_on(Self::evaluate_with_timeout_async(
-                expression.clone(),
-                json_clone,
-                config,
-                start_time,
-                cancel_flag,
-                cancel_clone,
-            ))
-        }
+        // COOPERATIVE EXECUTION: Replace tokio spawn_blocking + block_on with ystream spawn_task
+        // This eliminates all blocking operations and uses cooperative execution patterns
+        Self::evaluate_with_cooperative_timeout(
+            expression_clone,
+            json_clone,
+            config,
+            start_time,
+            cancel_flag,
+            cancel_clone,
+        )
     }
 
-    /// Async implementation of timeout evaluation with proper cancellation
-    async fn evaluate_with_timeout_async(
+    /// Cooperative implementation of timeout evaluation with elite polling backoff
+    fn evaluate_with_cooperative_timeout(
         expression: String,
         json_clone: Value,
         config: TimeoutConfig,
@@ -103,40 +86,62 @@ impl TimeoutHandler {
             log::debug!("Starting JSONPath evaluation with cooperative cancellation");
         }
 
-        // Clone expression before moving into spawn_blocking
+        // Clone expression before moving into spawn_task
         let expression_for_task = expression.clone();
 
-        // Spawn blocking task for CPU-intensive JSONPath evaluation
-        let evaluation_task = tokio::task::spawn_blocking(move || {
+        // ELITE COOPERATIVE EXECUTION: Replace spawn_blocking with ystream spawn_task
+        // This provides cooperative execution without blocking the runtime
+        let evaluation_task = spawn_task(move || {
             Self::evaluate_internal_with_cancellation(&expression_for_task, &json_clone, cancel_clone)
         });
 
-        // Race between timeout and evaluation completion
-        match tokio::time::timeout(config.timeout_duration, evaluation_task).await {
-            Ok(Ok(result)) => {
-                let elapsed = start_time.elapsed();
-                if config.log_timeouts {
-                    log::debug!(
-                        "JSONPath evaluation completed successfully in {elapsed:?}"
-                    );
+        // ELITE POLLING BACKOFF: Replace tokio timeout with cooperative timeout checking
+        let backoff = Backoff::new();
+        loop {
+            // Check if evaluation task is complete
+            if evaluation_task.is_ready() {
+                match evaluation_task.collect() {
+                    Ok(Ok(result)) => {
+                        let elapsed = start_time.elapsed();
+                        if config.log_timeouts {
+                            log::debug!(
+                                "JSONPath evaluation completed successfully in {elapsed:?}"
+                            );
+                        }
+                        return Ok(result);
+                    }
+                    Ok(Err(e)) => {
+                        let elapsed = start_time.elapsed();
+                        if config.log_timeouts {
+                            log::error!(
+                                "JSONPath evaluation task failed after {elapsed:?}: {e:?}"
+                            );
+                        }
+                        return Err(crate::jsonpath::error::invalid_expression_error(
+                            &expression,
+                            format!("evaluation task failed: {e:?}"),
+                            None,
+                        ));
+                    }
+                    Err(e) => {
+                        let elapsed = start_time.elapsed();
+                        if config.log_timeouts {
+                            log::error!(
+                                "JSONPath evaluation task panicked after {elapsed:?}: {e:?}"
+                            );
+                        }
+                        return Err(crate::jsonpath::error::invalid_expression_error(
+                            &expression,
+                            format!("evaluation task panicked: {e:?}"),
+                            None,
+                        ));
+                    }
                 }
-                result
             }
-            Ok(Err(join_error)) => {
-                let elapsed = start_time.elapsed();
-                if config.log_timeouts {
-                    log::error!(
-                        "JSONPath evaluation task panicked after {elapsed:?}: {join_error}"
-                    );
-                }
-                Err(crate::jsonpath::error::invalid_expression_error(
-                    &expression,
-                    format!("evaluation task panicked: {join_error}"),
-                    None,
-                ))
-            }
-            Err(_timeout_error) => {
-                let elapsed = start_time.elapsed();
+
+            // Check for timeout
+            let elapsed = start_time.elapsed();
+            if elapsed >= config.timeout_duration {
                 if config.log_timeouts {
                     log::warn!(
                         "JSONPath evaluation timed out after {elapsed:?} - cancelling cooperatively"
@@ -147,8 +152,11 @@ impl TimeoutHandler {
                 cancel_flag.store(true, Ordering::SeqCst);
 
                 // Return empty results for timeout - prevents hanging
-                Ok(Vec::new())
+                return Ok(Vec::new());
             }
+
+            // ELITE BACKOFF: Cooperative yielding - same pattern as H2/H3 strategies
+            backoff.snooze();
         }
     }
 
