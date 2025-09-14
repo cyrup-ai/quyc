@@ -9,9 +9,11 @@ pub mod connection;
 pub mod implementation;
 pub mod streaming;
 pub mod strategy;
+pub mod sync_stream;
 
 pub use adapter::execute_h2_request;
 pub use chunks::*;
 pub use connection::{H2Connection, H2Stream};
 pub use implementation::H2Chunk;
 pub use streaming::H2ConnectionManager;
+pub use sync_stream::{SyncTcpStreamWrapper, SyncTlsStreamWrapper};

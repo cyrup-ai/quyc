@@ -37,9 +37,6 @@ impl HttpResponse {
     }
 
     /// Create `HttpResponse` from cached entry
-    /// 
-
-
     /// Create `HttpResponse` from HTTP/2 response
     #[must_use] 
     pub fn from_http2_response(

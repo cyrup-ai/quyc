@@ -67,8 +67,9 @@ pub fn execute_h2_request(
                     // Convert to tokio::net::TcpStream for H2 compatibility
                     match tokio::net::TcpStream::from_std(tcp_stream) {
                         Ok(tokio_tcp) => {
+                            let request_params = H2RequestParams { method, uri, headers, body };
                             H2Chunk::process_h2_connection_cooperative(
-                                sender, tokio_tcp, method, uri, headers, body, &mut cx, &backoff
+                                &sender, tokio_tcp, request_params, &mut cx, &backoff
                             );
                         }
                         Err(e) => {
@@ -84,15 +85,20 @@ pub fn execute_h2_request(
     })
 }
 
+/// HTTP request parameters for H2 connection processing
+struct H2RequestParams {
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
 impl H2Chunk {
     /// Process H2 connection using cooperative polling patterns
     fn process_h2_connection_cooperative(
-        sender: ystream::AsyncStreamSender<H2Chunk, 1024>,
+        sender: &ystream::AsyncStreamSender<H2Chunk, 1024>,
         tcp_stream: tokio::net::TcpStream,
-        method: Method,
-        uri: Uri,
-        headers: HeaderMap,
-        body: Vec<u8>,
+        request_params: H2RequestParams,
         cx: &mut Context,
         backoff: &Backoff,
     ) {
@@ -134,12 +140,12 @@ impl H2Chunk {
 
         // Build HTTP request
         let http_request = match http::Request::builder()
-            .method(method)
-            .uri(uri)
+            .method(request_params.method)
+            .uri(request_params.uri)
             .body(())
         {
             Ok(mut req) => {
-                *req.headers_mut() = headers;
+                *req.headers_mut() = request_params.headers;
                 req
             }
             Err(e) => {
@@ -149,7 +155,7 @@ impl H2Chunk {
         };
 
         // Send request
-        let (response_future, mut request_stream) = match ready_client.send_request(http_request, body.is_empty()) {
+        let (response_future, mut request_stream) = match ready_client.send_request(http_request, request_params.body.is_empty()) {
             Ok((resp_future, stream)) => (resp_future, stream),
             Err(e) => {
                 emit!(sender, H2Chunk::bad_chunk(format!("H2 send request error: {e}")));
@@ -158,16 +164,14 @@ impl H2Chunk {
         };
 
         // Send request body if present
-        if !body.is_empty() {
-            if let Err(e) = request_stream.send_data(body.into(), true) {
-                emit!(sender, H2Chunk::bad_chunk(format!("Send body error: {e}")));
-                return;
-            }
-        } else {
+        if request_params.body.is_empty() {
             if let Err(e) = request_stream.send_data(bytes::Bytes::new(), true) {
                 emit!(sender, H2Chunk::bad_chunk(format!("Send empty body error: {e}")));
                 return;
             }
+        } else if let Err(e) = request_stream.send_data(request_params.body.into(), true) {
+            emit!(sender, H2Chunk::bad_chunk(format!("Send body error: {e}")));
+            return;
         }
 
         // Process response with elite polling
@@ -195,7 +199,7 @@ impl H2Chunk {
 
     /// Process H2 response using cooperative polling
     fn process_h2_response_cooperative(
-        sender: ystream::AsyncStreamSender<H2Chunk, 1024>,
+        sender: &ystream::AsyncStreamSender<H2Chunk, 1024>,
         mut response_future: h2::client::ResponseFuture,
         cx: &mut Context,
         backoff: &Backoff,
@@ -235,7 +239,7 @@ impl H2Chunk {
                 }
                 Poll::Ready(None) => {
                     // Stream ended, process trailers
-                    Self::process_h2_trailers_cooperative(&sender, &mut body_stream, cx, backoff);
+                    Self::process_h2_trailers_cooperative(sender, &mut body_stream, cx, backoff);
                     break;
                 }
                 Poll::Pending => {

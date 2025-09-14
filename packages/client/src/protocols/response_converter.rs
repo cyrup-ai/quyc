@@ -176,6 +176,7 @@ fn find_header_body_separator(data: &[u8]) -> Option<usize> {
 ///
 /// # Returns
 /// * `(StatusCode, HeaderMap)` - Parsed status and headers, with safe defaults
+#[must_use]
 pub fn parse_http_response_headers(header_data: &[u8]) -> (StatusCode, HeaderMap) {
     let mut headers = HeaderMap::new();
     let mut status = StatusCode::OK; // Safe default

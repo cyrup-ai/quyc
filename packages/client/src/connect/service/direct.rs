@@ -28,23 +28,14 @@ pub(super) fn emit_stream_connection(
         .map_err(|e| format!("Failed to set stream to non-blocking: {e}"))?;
     
     // Convert std::net::TcpStream to tokio::net::TcpStream and wrap in ConnectionTrait
-    // We need to do this within a Tokio runtime context
-    let tokio_stream = tokio::task::block_in_place(|| {
-        // Try to use current runtime handle if available
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.block_on(async {
-                tokio::net::TcpStream::from_std(stream)
-                    .map_err(|e| format!("Failed to convert TcpStream: {e}"))
-            })
-        } else {
-            // If no runtime exists, create a temporary one just for this operation
-            let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Failed to create runtime: {e}"))?;
-            rt.block_on(async {
-                tokio::net::TcpStream::from_std(stream)
-                    .map_err(|e| format!("Failed to convert TcpStream: {e}"))
-            })
-        }
-    })?;
+    // Use existing tokio runtime context - no new runtime creation
+    let tokio_stream = if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        let _guard = handle.enter();
+        tokio::net::TcpStream::from_std(stream)
+            .map_err(|e| format!("Failed to convert TcpStream: {e}"))?
+    } else {
+        return Err("No tokio runtime context available for TcpStream conversion".to_string());
+    };
     let conn_trait: Box<dyn crate::connect::types::ConnectionTrait + Send> = 
         Box::new(crate::connect::types::TcpConnection::new(tokio_stream));
     

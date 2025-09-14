@@ -45,7 +45,7 @@ impl CacheEntry {
     /// Create new cache entry from individual chunks (streaming-first compatible)
     /// 
     /// This method preserves chunk boundaries for `JSONPath` compatibility
-    pub async fn new(
+    pub fn new(
         status: StatusCode,
         headers: Vec<HttpHeader>,
         body_chunks: Vec<Bytes>,

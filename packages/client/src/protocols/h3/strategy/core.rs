@@ -22,7 +22,7 @@ use crate::protocols::strategy::CongestionControl;
 /// for internal `execute_with_runtime` function.
 #[derive(Debug)]
 struct RequestExecutionContext<'a> {
-    _url: &'a url::Url, // Currently unused but kept for API consistency
+    url: &'a url::Url, // Used for cooperative execution
     host: &'a str,
     port: u16,
     method: &'a http::Method,
@@ -142,7 +142,7 @@ impl H3Strategy {
     fn should_yield() -> bool {
         // Use thread-local counter for efficient cooperative yielding
         thread_local! {
-            static OPERATION_COUNT: std::cell::Cell<usize> = std::cell::Cell::new(0);
+            static OPERATION_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         }
         
         OPERATION_COUNT.with(|count| {
@@ -218,7 +218,7 @@ impl ProtocolStrategy for H3Strategy {
             let connection_and_request_task = spawn_task(move || {
                 // Execute request with proper runtime handling (no duplication)
                 let context = RequestExecutionContext {
-                    _url: &url,
+                    url: &url,
                     host: &host,
                     port,
                     method: &method,
@@ -236,7 +236,7 @@ impl ProtocolStrategy for H3Strategy {
                     
                     // TRUE STREAMING: Process chunks as they arrive, no collection
                     // Process stream without collecting - true zero allocation streaming
-                    for chunk in body_stream.into_iter() {
+                    for chunk in body_stream {
                         emit!(sender, chunk);
                         
                         // Cooperative yielding for high-throughput scenarios
@@ -285,7 +285,6 @@ impl H3Strategy {
         h3_config: &H3Config,
     ) -> Result<(http::StatusCode, http::HeaderMap, AsyncStream<crate::http::HttpChunk, 1024>), String> {
         // Convert to cooperative task execution - extract owned data
-        let url_owned = context._url.clone();
         let host_owned = context.host.to_string();
         let method_owned = context.method.clone();
         let request_uri_owned = context.uri.to_string();
@@ -297,7 +296,6 @@ impl H3Strategy {
         let execution_task = spawn_task(move || {
             // Execute the async operation cooperatively with owned data
             Self::execute_with_cooperative_runtime_owned(
-                &url_owned,
                 &host_owned,
                 port,
                 &method_owned,
@@ -315,7 +313,6 @@ impl H3Strategy {
     
     /// Execute H3 request cooperatively without async/await or `block_on`
     fn execute_with_cooperative_runtime_owned(
-        _url: &url::Url,
         host: &str,
         port: u16,
         method: &http::Method,

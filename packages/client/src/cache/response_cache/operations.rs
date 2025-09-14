@@ -53,7 +53,7 @@ impl ResponseCache {
         let status = entry.status;
         let _ = entry.version; // Explicit acknowledgment that version is not used in response construction
         let headers = entry.headers.clone();
-        let body_bytes: Vec<u8> = entry.body_chunks.iter().flatten().cloned().collect();
+        let body_bytes: Vec<u8> = entry.body_chunks.iter().flatten().copied().collect();
 
         let headers_stream = AsyncStream::with_channel(move |sender| {
             for header in &headers {
@@ -88,7 +88,7 @@ impl ResponseCache {
     }
 
     /// Store response in cache
-    pub async fn put(&self, key: CacheKey, response: HttpResponse) {
+    pub fn put(&self, key: &CacheKey, response: &HttpResponse) {
         if self.config.max_entries == 0 {
             return; // Caching disabled
         }
@@ -98,7 +98,7 @@ impl ResponseCache {
         let headers = response.headers(); // Get cached headers
         let body_chunks = vec![]; // TODO: Extract from body_stream if needed for this use case
         let version = response.version;
-        let entry = crate::cache::CacheEntry::new(status, headers, body_chunks, version).await;
+        let entry = crate::cache::CacheEntry::new(status, headers, body_chunks, version);
         let hash_key = key.hash_key();
 
         // Check memory limits

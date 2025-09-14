@@ -256,11 +256,11 @@ impl CacheMiddleware {
                         cached_headers,
                         cached_body_chunks,
                         version,
-                    ).await;
+                    );
                     
                     // Store the cached response with streaming boundaries preserved
                     let cached_response = HttpResponse::from_cache_entry(&cache_entry);
-                    GLOBAL_CACHE.put(cache_key.clone(), cached_response).await;
+                    GLOBAL_CACHE.put(&cache_key, &cached_response);
                     
                     tracing::debug!(
                         target: "quyc::middleware::cache",
