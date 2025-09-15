@@ -307,13 +307,99 @@ impl ConnectionManager {
         let connections: Vec<Connection> = self.connections.drain().map(|(_, conn)| conn).collect();
 
         AsyncStream::with_channel(move |sender| {
-            for connection in connections {
-                // Close each connection and emit results
-                let _close_stream = connection.close();
-                // Note: In a real implementation, we'd need to properly handle the async stream
-                // For now, we'll emit a completion marker
-                emit!(sender, FrameChunk::ConnectionClosed);
-            }
+            ystream::spawn_task(move || {
+                let mut close_streams = Vec::new();
+                
+                // Collect all close streams first
+                for connection in connections {
+                    let close_stream = connection.close();
+                    close_streams.push(close_stream);
+                }
+                
+                // Process each close stream properly
+                for (index, close_stream) in close_streams.into_iter().enumerate() {
+                    for frame_chunk in close_stream {
+                        match frame_chunk {
+                            FrameChunk::ConnectionClosed => {
+                                tracing::debug!(
+                                    target: "quyc::protocols::connection",
+                                    connection_index = index,
+                                    "Connection closed successfully"
+                                );
+                                ystream::emit!(sender, frame_chunk);
+                            }
+                            FrameChunk::Error(error) => {
+                                tracing::warn!(
+                                    target: "quyc::protocols::connection", 
+                                    connection_index = index,
+                                    error = error,
+                                    "Connection close error"
+                                );
+                                ystream::emit!(sender, frame_chunk);
+                            }
+                            other_chunk => {
+                                // Forward any other connection cleanup events
+                                ystream::emit!(sender, other_chunk);
+                            }
+                        }
+                    }
+                }
+                
+                // Emit final completion marker after all connections processed
+                ystream::emit!(sender, FrameChunk::ConnectionClosed);
+            });
+        })
+    }
+
+    /// Advanced connection closing with timeout and graceful degradation
+    pub fn close_all_connections_with_timeout(&mut self, timeout: std::time::Duration) -> AsyncStream<FrameChunk, 1024> {
+        let connections: Vec<Connection> = self.connections.drain().map(|(_, conn)| conn).collect();
+
+        AsyncStream::with_channel(move |sender| {
+            ystream::spawn_task(move || {
+                let start_time = std::time::Instant::now();
+                let mut close_streams = Vec::new();
+                
+                // Phase 1: Initiate all closures
+                for connection in connections {
+                    if start_time.elapsed() > timeout {
+                        tracing::warn!(
+                            target: "quyc::protocols::connection",
+                            "Timeout exceeded during connection closure initiation"
+                        );
+                        ystream::emit!(sender, FrameChunk::Error("Connection closure timeout".to_string()));
+                        return;
+                    }
+                    
+                    let close_stream = connection.close();
+                    close_streams.push(close_stream);
+                }
+                
+                // Phase 2: Process close streams with individual timeouts
+                for (index, close_stream) in close_streams.into_iter().enumerate() {
+                    let per_connection_start = std::time::Instant::now();
+                    let per_connection_timeout = timeout / 4; // Distribute timeout across connections
+                    
+                    for frame_chunk in close_stream {
+                        if per_connection_start.elapsed() > per_connection_timeout {
+                            tracing::warn!(
+                                target: "quyc::protocols::connection",
+                                connection_index = index,
+                                timeout_ms = per_connection_timeout.as_millis(),
+                                "Individual connection close timeout"
+                            );
+                            ystream::emit!(sender, FrameChunk::Error(
+                                format!("Connection {} close timeout", index)
+                            ));
+                            break; // Move to next connection
+                        }
+                        
+                        ystream::emit!(sender, frame_chunk);
+                    }
+                }
+                
+                ystream::emit!(sender, FrameChunk::ConnectionClosed);
+            });
         })
     }
 }
