@@ -328,11 +328,11 @@ impl ConnectionManager {
                                 );
                                 ystream::emit!(sender, frame_chunk);
                             }
-                            FrameChunk::Error(error) => {
+                            FrameChunk::Error { ref message } => {
                                 tracing::warn!(
                                     target: "quyc::protocols::connection", 
                                     connection_index = index,
-                                    error = error,
+                                    error = message,
                                     "Connection close error"
                                 );
                                 ystream::emit!(sender, frame_chunk);
@@ -367,7 +367,7 @@ impl ConnectionManager {
                             target: "quyc::protocols::connection",
                             "Timeout exceeded during connection closure initiation"
                         );
-                        ystream::emit!(sender, FrameChunk::Error("Connection closure timeout".to_string()));
+                        ystream::emit!(sender, FrameChunk::Error { message: "Connection closure timeout".to_string() });
                         return;
                     }
                     
@@ -388,9 +388,9 @@ impl ConnectionManager {
                                 timeout_ms = per_connection_timeout.as_millis(),
                                 "Individual connection close timeout"
                             );
-                            ystream::emit!(sender, FrameChunk::Error(
-                                format!("Connection {} close timeout", index)
-                            ));
+                            ystream::emit!(sender, FrameChunk::Error {
+                                message: format!("Connection {} close timeout", index)
+                            });
                             break; // Move to next connection
                         }
                         
