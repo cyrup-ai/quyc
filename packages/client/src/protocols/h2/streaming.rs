@@ -12,7 +12,6 @@ use ystream::prelude::MessageChunk;
 use ystream::{AsyncStream, emit};
 use futures::task::noop_waker_ref;
 use std::task::Context;
-// futures block_on import removed - not used
 // h2 client/server imports removed - not used
 
 use super::chunks::{H2ConnectionChunk, H2DataChunk, H2SendResult};

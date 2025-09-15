@@ -44,7 +44,6 @@ fn process_and_cache_streams(
 ) {
     ystream::spawn_task(move || {
         let mut cached_headers = Vec::new();
-        let mut cached_body_data = Vec::new();
         let mut cached_trailers = Vec::new();
         let mut total_size = 0usize;
         
@@ -54,14 +53,39 @@ fn process_and_cache_streams(
             ystream::emit!(headers_tx, header);
         }
         
-        // Process body - forward and cache with size limits
+        // Process body - forward and cache with size limits and timeout
+        let start_time = std::time::Instant::now();
+        let timeout = std::time::Duration::from_secs(30); // Configurable timeout
+        let mut cached_body_chunks = Vec::new();
+
         for body_chunk in body_stream {
+            // PROVEN PATTERN: Timeout check from h3/strategy/processing/body_preparation.rs:126
+            if start_time.elapsed() > timeout {
+                tracing::warn!(
+                    target: "quyc::cache::integration",
+                    elapsed_ms = start_time.elapsed().as_millis(),
+                    timeout_ms = timeout.as_millis(),
+                    "Cache body processing timeout exceeded"
+                );
+                break;
+            }
+            
             let chunk_size = body_chunk.data.len();
             total_size += chunk_size;
             ystream::emit!(body_tx, body_chunk.clone());
             
+            // Store chunks with size limits (pattern from tls/crl_cache.rs)
             if total_size <= MAX_CACHE_SIZE {
-                cached_body_data.extend_from_slice(&body_chunk.data);
+                // Preserve individual chunks for JSONPath compatibility
+                cached_body_chunks.push(body_chunk.data.clone());
+            } else {
+                tracing::debug!(
+                    target: "quyc::cache::integration",
+                    total_size = total_size,
+                    limit = MAX_CACHE_SIZE,
+                    "Response exceeds cache size limit, content truncated"
+                );
+                break;
             }
         }
         
@@ -71,43 +95,34 @@ fn process_and_cache_streams(
             ystream::emit!(trailers_tx, trailer);
         }
         
-        // Cache the response if within size limits
+        // Cache the response if within size limits - preserve individual chunks
         if total_size > 0 && total_size <= MAX_CACHE_SIZE {
-            cache_response_data(cache_key, cached_headers, cached_body_data, cached_trailers, total_size);
+            cache_response_data_with_chunks(cache_key, cached_headers, cached_body_chunks, cached_trailers, total_size);
         }
     });
 }
 
-/// Caches response data asynchronously
-fn cache_response_data(
+/// Caches response data with individual chunks preserved
+fn cache_response_data_with_chunks(
     cache_key: CacheKey,
     headers: Vec<crate::http::response::HttpHeader>,
-    _body_data: Vec<u8>,
+    body_chunks: Vec<bytes::Bytes>, // Individual chunks preserved for JSONPath compatibility
     _trailers: Vec<crate::http::response::HttpHeader>,
-    total_size: usize,
+    _total_size: usize,
 ) {
     ystream::spawn_task(move || {
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.block_on(async move {
-                let status = http::StatusCode::OK; // Default, should be extracted properly
-                let cache_entry = super::CacheEntry::new(status, headers, vec![], http::Version::HTTP_11);
-                let stored_response = crate::HttpResponse::from_cache_entry(&cache_entry);
-                GLOBAL_CACHE.put(&cache_key, &stored_response);
-                
-                tracing::debug!(
-                    target: "quyc::cache::integration",
-                    cache_key = %cache_key.url,
-                    total_size = total_size,
-                    "Streaming response successfully cached"
-                );
-            });
-        } else {
-            tracing::warn!(
-                target: "quyc::cache::integration",
-                cache_key = %cache_key.url,
-                "No tokio runtime available for caching"
-            );
-        }
+        // Create cache entry directly (no async needed) - preserve individual chunks
+        let status = http::StatusCode::OK; // Default, should be extracted properly
+        let cache_entry = super::CacheEntry::new(status, headers, body_chunks, http::Version::HTTP_11);
+        let stored_response = crate::HttpResponse::from_cache_entry(&cache_entry);
+        GLOBAL_CACHE.put(&cache_key, &stored_response);
+
+        tracing::debug!(
+            target: "quyc::cache::integration",
+            cache_key = %cache_key.url,
+            chunk_count = cache_entry.body_chunks.len(),
+            "Response cached with individual chunks preserved for JSONPath compatibility"
+        );
     });
 }
 

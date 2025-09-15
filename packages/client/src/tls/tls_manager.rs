@@ -577,12 +577,8 @@ impl rustls::client::danger::ServerCertVerifier for EnterpriseServerCertVerifier
                     .map_err(|e| rustls::Error::General(format!("Failed to parse issuer certificate: {e}")))?)
             };
             
-            // Perform real OCSP validation using blocking calls to our async infrastructure
-            match tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(
-                    self.ocsp_cache.check_certificate(&parsed_cert, issuer_cert.as_ref())
-                )
-            }) {
+            // Perform real OCSP validation using cooperative polling
+            match self.validate_ocsp_cooperatively(&parsed_cert, issuer_cert.as_ref()) {
                 Ok(crate::tls::ocsp::OcspStatus::Good) => {
                     tracing::debug!("OCSP validation passed for {:?}", server_name);
                 },
@@ -660,5 +656,34 @@ impl rustls::client::danger::ServerCertVerifier for EnterpriseServerCertVerifier
         rustls::crypto::ring::default_provider()
             .signature_verification_algorithms
             .supported_schemes()
+    }
+}
+
+impl EnterpriseServerCertVerifier {
+    /// OCSP validation using cooperative polling patterns
+    /// 
+    /// **Citation**: Based on TODO.md specification for cooperative polling replacement
+    fn validate_ocsp_cooperatively(
+        &self, 
+        cert: &crate::tls::types::ParsedCertificate, 
+        issuer: Option<&crate::tls::types::ParsedCertificate>
+    ) -> Result<crate::tls::ocsp::OcspStatus, crate::tls::TlsError> {
+        use crossbeam_utils::Backoff;
+        use std::task::{Poll, Context};
+        
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let backoff = Backoff::new();
+        
+        let mut validation_future = Box::pin(
+            self.ocsp_cache.check_certificate(cert, issuer)
+        );
+        
+        loop {
+            match validation_future.as_mut().poll(&mut cx) {
+                Poll::Ready(result) => return result,
+                Poll::Pending => backoff.snooze(),
+            }
+        }
     }
 }

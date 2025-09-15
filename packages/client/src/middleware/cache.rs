@@ -248,34 +248,24 @@ impl CacheMiddleware {
         // This is the critical fix that enables JSONPath to work with cached responses
         
         ystream::spawn_task(move || {
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.block_on(async move {
-                    // Create cache entry with individual chunks preserved
-                    let cache_entry = crate::cache::CacheEntry::new(
-                        status,
-                        cached_headers,
-                        cached_body_chunks,
-                        version,
-                    );
-                    
-                    // Store the cached response with streaming boundaries preserved
-                    let cached_response = HttpResponse::from_cache_entry(&cache_entry);
-                    GLOBAL_CACHE.put(&cache_key, &cached_response);
-                    
-                    tracing::debug!(
-                        target: "quyc::middleware::cache",
-                        cache_key = %cache_key.url,
-                        body_size = total_body_size,
-                        "Streaming response successfully cached with boundaries preserved"
-                    );
-                });
-            } else {
-                tracing::warn!(
-                    target: "quyc::middleware::cache",
-                    cache_key = %cache_key.url,
-                    "No tokio runtime available for cache storage - caching skipped"
-                );
-            }
+            // Create cache entry directly (no async needed)
+            let cache_entry = crate::cache::CacheEntry::new(
+                status,
+                cached_headers,
+                cached_body_chunks,
+                version,
+            );
+            
+            // Store the cached response with streaming boundaries preserved
+            let cached_response = HttpResponse::from_cache_entry(&cache_entry);
+            GLOBAL_CACHE.put(&cache_key, &cached_response);
+
+            tracing::debug!(
+                target: "quyc::middleware::cache",
+                cache_key = %cache_key.url,
+                body_size = total_body_size,
+                "Streaming response successfully cached with boundaries preserved"
+            );
         });
     }
 }
