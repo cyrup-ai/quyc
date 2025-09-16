@@ -1,7 +1,7 @@
 use http::{Response, StatusCode};
 use quyc_client::cache::cache_config::CacheConfig;
 use quyc_client::cache::cache_key::CacheKey;
-use quyc_client::cache::response_cache::ResponseCache;
+use quyc_client::cache::HttpChunkCache;
 use quyc_client::prelude::*;
 
 fn create_test_response() -> HttpResponse {
@@ -15,7 +15,7 @@ fn create_test_response() -> HttpResponse {
 #[test]
 fn test_module_integration() {
     // Test that all modules are properly integrated
-    let cache = ResponseCache::default();
+    let cache = HttpChunkCache::default();
     let (entries, memory, _) = cache.size_info();
     assert_eq!(entries, 0);
     assert_eq!(memory, 0);
@@ -23,7 +23,7 @@ fn test_module_integration() {
 
 #[test]
 fn test_cache_operations_integration() {
-    let cache = ResponseCache::default();
+    let cache = HttpChunkCache::default();
     let response = create_test_response();
     let key = CacheKey::new("GET", "http://example.com", &[]);
 
@@ -43,7 +43,7 @@ fn test_eviction_integration() {
         max_memory_bytes: 1024,
         default_ttl_seconds: 3600,
     };
-    let cache = ResponseCache::new(config);
+    let cache = HttpChunkCache::new(config);
 
     // Test cleanup operations
     cache.cleanup_expired();

@@ -1,6 +1,6 @@
-//! Zero allocation HTTP response caching with lock-free skiplist storage
+//! Zero allocation HTTP chunk caching with lock-free skiplist storage
 //!
-//! This module provides a high-performance, concurrent HTTP response cache using:
+//! This module provides a high-performance, concurrent HTTP chunk cache using:
 //! - Lock-free `SkipMap` for O(log n) concurrent operations
 //! - Atomic counters for statistics and cache management
 //! - Blake3 hashing for fast cache key generation
@@ -10,19 +10,18 @@
 
 pub mod cache_config;
 pub mod cache_entry;
-pub mod cache_integration;
 pub mod cache_key;
 pub mod cache_stats;
 pub mod http_date;
-pub mod response_cache;
+pub mod chunk_cache;
 
 // Re-export all public types and functions
 pub use cache_config::CacheConfig;
 pub use cache_entry::CacheEntry;
-pub use cache_integration::{GLOBAL_CACHE, cached_stream, conditional_headers_for_key};
 pub use cache_key::CacheKey;
 pub use http_date::{HttpDateParseError, httpdate};
-pub use response_cache::ResponseCache;
+pub use chunk_cache::HttpChunkCache;
+pub use chunk_cache::core::GLOBAL_CACHE;
 
 /// Cache-specific errors following existing TLS error patterns
 /// 

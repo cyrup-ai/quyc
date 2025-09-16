@@ -1,61 +1,53 @@
-//! HTTP middleware for request/response processing
-//! Simplified, streaming-first processing aligned with `quyc`'s zero-allocation design
+//! Middleware system for cross-cutting HTTP request/response processing
+//!
+//! This module provides a flexible middleware system that operates at two key
+//! inflection points in HTTP processing:
+//!
+//! 1. **Request Processing** - Modify requests before execution
+//!    - Add authentication headers
+//!    - Add cache validation headers  
+//!    - Modify request parameters
+//!    - Add tracking/correlation IDs
+//!
+//! 2. **Chunk Processing** - Process response chunks as they're emitted
+//!    - Cache response data
+//!    - Log response metrics
+//!    - Transform response data
+//!    - Collect analytics
+//!
+//! The middleware system is designed to work with owned data at emission points
+//! in the protocol adapters, avoiding the stream consumption issues that plague
+//! traditional middleware approaches.
+//!
+//! # Architecture
+//!
+//! ```text
+//! Request → [Middleware Stack] → Protocol Adapter → Network
+//!                                      ↓
+//! User ← [Middleware Stack] ← Response Chunks ← Network
+//! ```
+//!
+//! # Example Usage
+//!
+//! ```rust
+//! use crate::middleware::{MiddlewareStack, CacheMiddleware};
+//!
+//! let middleware_stack = MiddlewareStack::new()
+//!     .add(CacheMiddleware::new(true))
+//!     .add(LoggingMiddleware::new());
+//!
+//! // In protocol adapter:
+//! let processed_request = middleware_stack.process_request(request)?;
+//! // ... execute request ...
+//! middleware_stack.process_chunk(&chunk, &context)?;
+//! ```
 
-#![allow(dead_code)]
-
-use std::sync::Arc;
-
-use crate::prelude::*;
-
-/// HTTP middleware trait for quyc
-pub trait Middleware: Send + Sync {
-    /// Process request before sending - returns Result directly
-    ///
-    /// # Errors
-    ///
-    /// Returns `HttpError` if request processing fails
-    fn process_request(&self, request: HttpRequest) -> crate::error::Result<HttpRequest> {
-        Ok(request)
-    }
-
-    /// Process response after receiving - returns Result directly  
-    ///
-    /// # Errors
-    ///
-    /// Returns `HttpError` if response processing fails
-    fn process_response(&self, response: HttpResponse) -> crate::error::Result<HttpResponse> {
-        Ok(response)
-    }
-
-    /// Handle errors - returns Result directly
-    ///
-    /// # Errors
-    ///
-    /// Returns `HttpError` if error handling fails
-    fn handle_error(&self, error: HttpError) -> crate::error::Result<HttpError> {
-        Ok(error)
-    }
-}
-
-/// Middleware chain for sequential processing
-#[derive(Default)]
-pub struct MiddlewareChain {
-    middlewares: Vec<Arc<dyn Middleware>>,
-}
-
-impl MiddlewareChain {
-    #[must_use] 
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    #[must_use]
-    pub fn with_middleware<M: Middleware + 'static>(mut self, middleware: M) -> Self {
-        self.middlewares.push(Arc::new(middleware));
-        self
-    }
-}
-
-/// Cache middleware module
+pub mod core;
+pub mod stack;
 pub mod cache;
+
+// Re-export main types for convenience
+pub use core::{Middleware, RequestContext, Protocol, ChunkProcessResult};
+pub use crate::http::response::types::HttpChunk;
+pub use stack::MiddlewareStack;
 pub use cache::CacheMiddleware;

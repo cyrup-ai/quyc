@@ -134,6 +134,7 @@ vte = "0.15"
 # Logging
 log = "0.4"
 tracing = "0.1"
+uuid = { version = "1.18.1", features = ["v4"] }
 
 [features]
 default = ["h2", "h3", "__rustls"]

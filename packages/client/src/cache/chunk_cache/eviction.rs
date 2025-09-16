@@ -5,9 +5,9 @@
 
 use std::{sync::atomic::Ordering, time::Instant};
 
-use super::core::ResponseCache;
+use super::core::HttpChunkCache;
 
-impl ResponseCache {
+impl HttpChunkCache {
     /// Evict least recently used entries to free space
     /// Returns the number of entries actually evicted
     pub(super) fn evict_lru_entries(&self) -> u32 {

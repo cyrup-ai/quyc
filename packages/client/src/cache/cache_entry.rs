@@ -93,13 +93,28 @@ impl CacheEntry {
     }
 
     /// Parse expiration time from response headers
+    /// Returns Some(instant) for cacheable responses, None for non-cacheable
     fn parse_expires(headers: &http::HeaderMap) -> Option<Instant> {
-        // Check Cache-Control max-age first
-        if let Some(cache_control) = headers.get("cache-control")
-            && let Some(cache_control_str) = cache_control.to_str().ok()
-            && let Some(max_age) = Self::parse_max_age(cache_control_str)
-        {
-            return Some(Instant::now() + Duration::from_secs(max_age));
+        // Check for explicit no-cache directives first
+        if let Some(cache_control) = headers.get("cache-control") {
+            if let Some(cache_control_str) = cache_control.to_str().ok() {
+                let cache_control_lower = cache_control_str.to_lowercase();
+                
+                // RFC 9111: no-cache, no-store, private = don't cache
+                if cache_control_lower.contains("no-cache") 
+                    || cache_control_lower.contains("no-store") 
+                    || cache_control_lower.contains("private") {
+                    return None;
+                }
+                
+                // Check for max-age directive
+                if let Some(max_age) = Self::parse_max_age(cache_control_str) {
+                    if max_age == 0 {
+                        return None; // max-age=0 means don't cache
+                    }
+                    return Some(Instant::now() + Duration::from_secs(max_age));
+                }
+            }
         }
 
         // Fall back to Expires header
@@ -113,9 +128,12 @@ impl CacheEntry {
             if duration_since_unix > now_since_unix {
                 let ttl = duration_since_unix - now_since_unix;
                 return Some(Instant::now() + ttl);
+            } else {
+                return None; // Expired in the past = don't cache
             }
         }
 
+        // RFC 9111: No explicit caching headers = don't cache
         None
     }
 
@@ -156,6 +174,15 @@ impl CacheEntry {
     /// Calculate age of this cache entry
     pub fn age(&self) -> Duration {
         self.created_at.elapsed()
+    }
+
+    /// Convert headers to HeaderMap for HttpChunk compatibility
+    pub fn headers_as_map(&self) -> http::HeaderMap {
+        let mut header_map = http::HeaderMap::new();
+        for header in &self.headers {
+            header_map.insert(header.name.clone(), header.value.clone());
+        }
+        header_map
     }
 }
 

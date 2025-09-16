@@ -2127,6 +2127,7 @@ dependencies = [
  "tokio-test",
  "tracing",
  "url",
+ "uuid",
  "ystream",
 ]
 
@@ -2194,6 +2195,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "urlencoding",
+ "uuid",
  "vte",
  "webpki-roots",
  "x509-cert",

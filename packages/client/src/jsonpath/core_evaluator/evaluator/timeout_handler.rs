@@ -59,7 +59,7 @@ impl TimeoutHandler {
         let cancel_clone = cancel_flag.clone();
 
         // COOPERATIVE EXECUTION: Replace tokio spawn_blocking + block_on with ystream spawn_task
-        // This eliminates all blocking operations and uses cooperative execution patterns
+        // Uses cooperative execution patterns
         Self::evaluate_with_cooperative_timeout(
             &expression,
             json_clone,

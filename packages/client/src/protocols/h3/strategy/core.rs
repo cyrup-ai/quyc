@@ -311,7 +311,7 @@ impl H3Strategy {
             .map_err(|_| "HTTP/3 connection establishment failed".to_string())?
     }
     
-    /// Execute H3 request cooperatively without async/await or `block_on`
+    /// Execute H3 request cooperatively using ystream patterns
     fn execute_with_cooperative_runtime_owned(
         host: &str,
         port: u16,

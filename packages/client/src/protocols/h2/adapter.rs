@@ -11,6 +11,10 @@ use crate::protocols::response_converter::convert_http_chunks_to_response;
 use crate::protocols::strategy::H2Config;
 use crate::http::response::HttpResponse;
 use crate::tls::TlsManager;
+use crate::middleware::{MiddlewareStack, RequestContext, Protocol, ChunkProcessResult};
+use crate::http::response::types::HttpChunk;
+use crate::cache::{CacheKey, chunk_cache::core::GLOBAL_CACHE};
+use std::sync::Arc;
 
 /// Trait alias for `AsyncRead` + `AsyncWrite` to avoid trait object errors
 trait AsyncReadWrite: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
@@ -36,11 +40,51 @@ pub enum H2AdapterError {
 pub fn execute_h2_request(
     request: HttpRequest,
     config: H2Config,
+    middleware_stack: Option<MiddlewareStack>,
 ) -> AsyncStream<HttpResponse, 1> {
     AsyncStream::with_channel(move |sender| {
         spawn_task(move || {
+            // Create request context for middleware
+            let context = RequestContext::new(&request, Protocol::Http2);
+            
+            // Process request through middleware stack
+            let processed_request = if let Some(ref middleware) = middleware_stack {
+                match middleware.process_request(request) {
+                    Ok(req) => {
+                        let _ = middleware.on_request_start(&context);
+                        req
+                    }
+                    Err(e) => {
+                        let _ = middleware.on_request_complete(&context, false);
+                        emit!(sender, convert_http_chunks_to_response(
+                            AsyncStream::with_channel(move |error_sender| {
+                                emit!(error_sender, HttpChunk::Error(format!("Middleware error: {e}")));
+                            }), 1
+                        ));
+                        return;
+                    }
+                }
+            } else {
+                request
+            };
+            
+            // ✅ NEW: Check cache before network request
+            let cache_key = CacheKey::from_request(&processed_request);
+            
+            if let Some(cached_chunks) = GLOBAL_CACHE.serve_cached_chunks(
+                &cache_key,
+                context.clone(),
+                middleware_stack.clone().map(Arc::new),
+            ) {
+                // 🎯 CACHE HIT: Convert chunk stream to HttpResponse
+                let response = convert_http_chunks_to_response(cached_chunks, 1);
+                emit!(sender, response);
+                return;
+            }
+            
+            // 🌐 CACHE MISS: Proceed with existing network logic
             // Use existing H2Connection for streams-first request handling
-            let http_chunk_stream = create_h2_connection_stream(request, config);
+            let http_chunk_stream = create_h2_connection_stream(processed_request, config, middleware_stack, context.clone());
             // Convert HttpChunk stream to HttpResponse using existing converter
             let stream_id = 1; // HTTP/2 stream ID
             let response = convert_http_chunks_to_response(http_chunk_stream, stream_id);
@@ -56,6 +100,8 @@ pub fn execute_h2_request(
 fn create_h2_connection_stream(
     request: HttpRequest,
     config: H2Config,
+    middleware_stack: Option<MiddlewareStack>,
+    context: RequestContext,
 ) -> AsyncStream<HttpChunk, 1024> {
     AsyncStream::with_channel(move |sender| {
         spawn_task(move || {
@@ -103,7 +149,7 @@ fn create_h2_connection_stream(
                 Ok(connection) => {
                     // Use connection directly with H2 protocol
                     let response_stream = H2ConnectionHelper::execute_h2_request_direct(
-                        connection, http_request, body_bytes
+                        connection, http_request, body_bytes, middleware_stack, context
                     );
                     for chunk in response_stream {
                         emit!(sender, chunk);
@@ -200,12 +246,22 @@ impl H2ConnectionHelper {
         io_stream: Box<dyn AsyncReadWrite>,
         http_request: http::Request<()>,
         body_bytes: Option<bytes::Bytes>,
+        middleware_stack: Option<MiddlewareStack>,
+        context: RequestContext,
     ) -> ystream::AsyncStream<HttpChunk, 1024> {
+        // Clone context for moving into closure
+        let context = context.clone();
+        // Wrap middleware stack in Arc for sharing
+        let middleware_stack = middleware_stack.map(std::sync::Arc::new);
+        
         AsyncStream::with_channel(move |sender| {
             use crossbeam_utils::Backoff;
             use std::task::{Poll, Context};
             use std::pin::Pin;
             use std::future::Future;
+            
+            // Set emission context for cache middleware 304 handling
+            crate::middleware::cache::set_emission_context(sender.clone());
             
             // Elite polling backoff setup
             let waker = futures::task::noop_waker();
@@ -298,18 +354,73 @@ impl H2ConnectionHelper {
             };
             
             // Emit headers immediately when received
-            emit!(sender, HttpChunk::Headers(response.status(), response.headers().clone()));
+            let headers_chunk = HttpChunk::Headers(response.status(), response.headers().clone());
+            if let Some(ref middleware) = middleware_stack {
+                match middleware.process_chunk(&headers_chunk, &context) {
+                    Ok(ChunkProcessResult::Continue) => {
+                        emit!(sender, headers_chunk);
+                    }
+                    Ok(ChunkProcessResult::Suppress) => {
+                        // Middleware handled this chunk (304 case) - don't emit
+                        tracing::debug!("Headers chunk suppressed by middleware");
+                        // Note: for 304, cache middleware will emit cached content directly
+                        // Clear emission context since we're done
+                        crate::middleware::cache::clear_emission_context();
+                        return;
+                    }
+                    Err(e) => {
+                        tracing::error!("Middleware error: {e}");
+                        emit!(sender, headers_chunk);
+                    }
+                }
+            } else {
+                emit!(sender, headers_chunk);
+            }
         
             // Stream body data as it arrives
             let mut body_stream = response.into_body();
             loop {
                 match body_stream.poll_data(&mut cx) {
                     Poll::Ready(Some(Ok(chunk))) => {
-                        emit!(sender, HttpChunk::Data(chunk.clone()));
+                        let data_chunk = HttpChunk::Data(chunk.clone());
+                        if let Some(ref middleware) = middleware_stack {
+                            match middleware.process_chunk(&data_chunk, &context) {
+                                Ok(ChunkProcessResult::Continue) => {
+                                    emit!(sender, data_chunk);
+                                }
+                                Ok(ChunkProcessResult::Suppress) => {
+                                    // Data chunk suppressed by middleware - skip emission
+                                }
+                                Err(e) => {
+                                    tracing::error!("Middleware error on data chunk: {e}");
+                                    emit!(sender, data_chunk);
+                                }
+                            }
+                        } else {
+                            emit!(sender, data_chunk);
+                        }
                         let _ = body_stream.flow_control().release_capacity(chunk.len());
                     }
                     Poll::Ready(Some(Err(e))) => {
-                        emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
+                        let error_chunk = HttpChunk::Error(format!("Body stream error: {e}"));
+                        if let Some(ref middleware) = middleware_stack {
+                            match middleware.process_chunk(&error_chunk, &context) {
+                                Ok(ChunkProcessResult::Continue) => {
+                                    emit!(sender, error_chunk);
+                                }
+                                Ok(ChunkProcessResult::Suppress) => {
+                                    // Error chunk suppressed by middleware
+                                }
+                                Err(e) => {
+                                    tracing::error!("Middleware error on error chunk: {e}");
+                                    emit!(sender, error_chunk);
+                                }
+                            }
+                            let _ = middleware.on_request_complete(&context, false);
+                        } else {
+                            emit!(sender, error_chunk);
+                        }
+                        crate::middleware::cache::clear_emission_context();
                         return;
                     }
                     Poll::Ready(None) => {
@@ -317,12 +428,46 @@ impl H2ConnectionHelper {
                         loop {
                             match body_stream.poll_trailers(&mut cx) {
                                 Poll::Ready(Ok(Some(trailers))) => {
-                                    emit!(sender, HttpChunk::Trailers(trailers));
+                                    let trailers_chunk = HttpChunk::Trailers(trailers);
+                                    if let Some(ref middleware) = middleware_stack {
+                                        match middleware.process_chunk(&trailers_chunk, &context) {
+                                            Ok(ChunkProcessResult::Continue) => {
+                                                emit!(sender, trailers_chunk);
+                                            }
+                                            Ok(ChunkProcessResult::Suppress) => {
+                                                // Trailers chunk suppressed by middleware
+                                            }
+                                            Err(e) => {
+                                                tracing::error!("Middleware error on trailers chunk: {e}");
+                                                emit!(sender, trailers_chunk);
+                                            }
+                                        }
+                                    } else {
+                                        emit!(sender, trailers_chunk);
+                                    }
                                     break;
                                 }
                                 Poll::Ready(Ok(None)) => break,
                                 Poll::Ready(Err(e)) => {
-                                    emit!(sender, HttpChunk::Error(format!("Trailers error: {e}")));
+                                    let error_chunk = HttpChunk::Error(format!("Trailers error: {e}"));
+                                    if let Some(ref middleware) = middleware_stack {
+                                        match middleware.process_chunk(&error_chunk, &context) {
+                                            Ok(ChunkProcessResult::Continue) => {
+                                                emit!(sender, error_chunk);
+                                            }
+                                            Ok(ChunkProcessResult::Suppress) => {
+                                                // Error chunk suppressed by middleware
+                                            }
+                                            Err(e) => {
+                                                tracing::error!("Middleware error on trailers error chunk: {e}");
+                                                emit!(sender, error_chunk);
+                                            }
+                                        }
+                                        let _ = middleware.on_request_complete(&context, false);
+                                    } else {
+                                        emit!(sender, error_chunk);
+                                    }
+                                    crate::middleware::cache::clear_emission_context();
                                     return;
                                 }
                                 Poll::Pending => backoff.snooze(),
@@ -335,7 +480,27 @@ impl H2ConnectionHelper {
             }
             
             // Emit end chunk
-            emit!(sender, HttpChunk::End);
+            let end_chunk = HttpChunk::End;
+            if let Some(ref middleware) = middleware_stack {
+                match middleware.process_chunk(&end_chunk, &context) {
+                    Ok(ChunkProcessResult::Continue) => {
+                        emit!(sender, end_chunk);
+                    }
+                    Ok(ChunkProcessResult::Suppress) => {
+                        // End chunk suppressed by middleware
+                    }
+                    Err(e) => {
+                        tracing::error!("Middleware error on end chunk: {e}");
+                        emit!(sender, end_chunk);
+                    }
+                }
+                let _ = middleware.on_request_complete(&context, true);
+            } else {
+                emit!(sender, end_chunk);
+            }
+            
+            // Clear emission context
+            crate::middleware::cache::clear_emission_context();
         })
     }
 
