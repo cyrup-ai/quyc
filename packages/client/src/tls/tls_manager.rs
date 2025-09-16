@@ -302,7 +302,12 @@ impl TlsManager {
     }
     
     /// Create enterprise client configuration with full certificate validation
-    fn create_client_config_sync(&self) -> Result<ClientConfig, TlsError> {
+    pub fn create_client_config_sync(&self) -> Result<ClientConfig, TlsError> {
+        // Initialize crypto provider for rustls (required for tests)
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .map_err(|_| TlsError::Internal("Failed to install default crypto provider".to_string()))?;
+        
         // Create root certificate store
         let mut root_store = RootCertStore::empty();
         

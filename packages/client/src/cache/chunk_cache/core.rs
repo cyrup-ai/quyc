@@ -25,6 +25,7 @@ pub static GLOBAL_CACHE: std::sync::LazyLock<Arc<HttpChunkCache>> =
     });
 
 /// Lock-free HTTP chunk cache using crossbeam skiplist
+#[derive(Debug)]
 pub struct HttpChunkCache {
     /// Main cache storage (key -> entry)
     pub(super) entries: SkipMap<String, CacheEntry>,

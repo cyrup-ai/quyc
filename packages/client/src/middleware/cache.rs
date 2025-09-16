@@ -120,7 +120,7 @@ impl CacheMiddleware {
     
     /// Get the cache instance to use (either injected or global)
     fn cache(&self) -> &std::sync::Arc<crate::cache::HttpChunkCache> {
-        self.cache_instance.as_ref().unwrap_or(&crate::cache::GLOBAL_CACHE)
+        self.cache_instance.as_ref().unwrap_or(&GLOBAL_CACHE)
     }
     
     /// Generate cache key from request context
@@ -373,10 +373,10 @@ impl CacheMiddleware {
     ) -> crate::error::Result<ChunkProcessResult> {
         let cache_key = self.generate_cache_key(context);
         
-        if let Some(mut cached_entry) = GLOBAL_CACHE.get_cached_chunks(&cache_key) {
+        if let Some(mut cached_entry) = self.cache().get_cached_chunks(&cache_key) {
             // 📋 UPDATE CACHE METADATA FROM 304 HEADERS (RFC 7234 requirement)
             self.update_cache_from_304_headers(&mut cached_entry, headers);
-            GLOBAL_CACHE.store_entry(&cache_key, cached_entry.clone());
+            self.cache().store_entry(&cache_key, cached_entry.clone());
             
             // 🚀 EMIT CACHED CHUNKS DIRECTLY TO USER STREAM
             self.emit_cached_response_to_user(cached_entry, context);

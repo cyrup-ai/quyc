@@ -2,22 +2,23 @@
 
 use quyc_client::middleware::{CacheMiddleware, MiddlewareStack, RequestContext, Protocol};
 use quyc_client::http::response::types::HttpChunk;
-use quyc_client::cache::{GLOBAL_CACHE, CacheKey};
+use quyc_client::cache::{CacheKey, HttpChunkCache, CacheConfig};
 use quyc_client::protocols::h2::adapter::execute_h2_request;
 use quyc_client::protocols::strategy::H2Config;
 use quyc_client::prelude::*;
 use uuid::Uuid;
 use std::time::Instant;
 use std::collections::HashMap;
+use std::sync::Arc;
 use url::Url;
 
 #[tokio::test]
 async fn test_cache_middleware_basic_functionality() {
-    // Clear cache before test
-    GLOBAL_CACHE.clear();
+    // Create isolated cache instance for this test
+    let test_cache = Arc::new(HttpChunkCache::new(CacheConfig::default()));
     
-    // Create cache middleware
-    let cache_middleware = CacheMiddleware::enabled();
+    // Create cache middleware with isolated cache
+    let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
     
     // Create middleware stack
     let stack = MiddlewareStack::new().add(cache_middleware);
@@ -64,7 +65,7 @@ async fn test_cache_middleware_basic_functionality() {
     stack.process_chunk(&end_chunk, &context).expect("End chunk processing failed");
     
     // Check cache statistics
-    let (entries, _memory, _memory_pct) = GLOBAL_CACHE.size_info();
+    let (entries, _memory, _memory_pct) = test_cache.size_info();
     
     assert_eq!(entries, 1, "Cache should contain exactly one entry after processing response");
     
@@ -73,11 +74,11 @@ async fn test_cache_middleware_basic_functionality() {
 
 #[tokio::test]
 async fn test_cache_middleware_disabled() {
-    // Clear cache before test
-    GLOBAL_CACHE.clear();
+    // Create isolated cache instance for this test
+    let test_cache = Arc::new(HttpChunkCache::new(CacheConfig::default()));
     
-    // Create disabled cache middleware
-    let cache_middleware = CacheMiddleware::disabled();
+    // Create disabled cache middleware with isolated cache
+    let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), false);
     
     // Create middleware stack
     let stack = MiddlewareStack::new().add(cache_middleware);
@@ -107,7 +108,7 @@ async fn test_cache_middleware_disabled() {
     stack.process_chunk(&end_chunk, &context).expect("End chunk processing failed");
     
     // Check cache statistics - should still be empty
-    let (entries, _memory, _memory_pct) = GLOBAL_CACHE.size_info();
+    let (entries, _memory, _memory_pct) = test_cache.size_info();
     
     assert_eq!(entries, 0, "Cache should remain empty when middleware is disabled");
     
@@ -116,8 +117,8 @@ async fn test_cache_middleware_disabled() {
 
 #[tokio::test]
 async fn test_cache_hit_serves_without_network_request() {
-    // Clear cache before test
-    GLOBAL_CACHE.clear();
+    // Create isolated cache instance for this test
+    let test_cache = Arc::new(HttpChunkCache::new(CacheConfig::default()));
     
     // Create test request
     let url = Url::parse("https://example.com/api/test").unwrap();
@@ -144,10 +145,10 @@ async fn test_cache_hit_serves_without_network_request() {
         http::Version::HTTP_2,
     );
     
-    GLOBAL_CACHE.store_entry(&cache_key, cache_entry);
+    test_cache.store_entry(&cache_key, cache_entry);
     
-    // Create middleware stack with cache enabled
-    let cache_middleware = CacheMiddleware::enabled();
+    // Create middleware stack with cache enabled using isolated cache
+    let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
     let middleware_stack = Some(MiddlewareStack::new().add(cache_middleware));
     
     // Execute H2 request - should hit cache
@@ -167,8 +168,8 @@ async fn test_cache_hit_serves_without_network_request() {
 
 #[tokio::test]
 async fn test_cache_miss_triggers_network_request() {
-    // Clear cache before test
-    GLOBAL_CACHE.clear();
+    // Create isolated cache instance for this test
+    let test_cache = Arc::new(HttpChunkCache::new(CacheConfig::default()));
     
     // Create test request to URL that won't be cached
     let url = Url::parse("https://httpbin.org/get").unwrap();
@@ -176,10 +177,10 @@ async fn test_cache_miss_triggers_network_request() {
     
     // Verify cache is empty for this request
     let cache_key = CacheKey::from_request(&request);
-    assert!(GLOBAL_CACHE.get_cached_chunks(&cache_key).is_none(), "Cache should be empty initially");
+    assert!(test_cache.get_cached_chunks(&cache_key).is_none(), "Cache should be empty initially");
     
-    // Create middleware stack with cache enabled
-    let cache_middleware = CacheMiddleware::enabled();
+    // Create middleware stack with cache enabled using isolated cache
+    let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
     let middleware_stack = Some(MiddlewareStack::new().add(cache_middleware));
     
     // Note: This test would normally make a network request, but since we're testing
@@ -214,11 +215,11 @@ async fn test_cache_key_generation_consistency() {
 
 #[tokio::test]
 async fn test_redirect_responses_not_cached() {
-    // Clear cache before test
-    GLOBAL_CACHE.clear();
+    // Create isolated cache instance for this test
+    let test_cache = Arc::new(HttpChunkCache::new(CacheConfig::default()));
     
-    // Create cache middleware
-    let cache_middleware = CacheMiddleware::enabled();
+    // Create cache middleware with isolated cache
+    let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
     let stack = MiddlewareStack::new().add(cache_middleware);
     
     // Create test request context
@@ -243,7 +244,7 @@ async fn test_redirect_responses_not_cached() {
     
     for (i, status_code) in redirect_codes.iter().enumerate() {
         // Clear cache for each test
-        GLOBAL_CACHE.clear();
+        test_cache.clear();
         
         // Create headers for redirect response
         let mut headers = http::HeaderMap::new();
@@ -261,7 +262,7 @@ async fn test_redirect_responses_not_cached() {
         stack.process_chunk(&end_chunk, &context).expect("End chunk processing failed");
         
         // Verify 3XX response was NOT cached
-        let (entries, _memory, _memory_pct) = GLOBAL_CACHE.size_info();
+        let (entries, _memory, _memory_pct) = test_cache.size_info();
         assert_eq!(
             entries, 0,
             "3XX status {} should not be cached (test {})", status_code, i + 1
@@ -269,7 +270,7 @@ async fn test_redirect_responses_not_cached() {
     }
     
     // Verify 2XX still cached (control test) - use fresh context to avoid interference
-    GLOBAL_CACHE.clear();
+    test_cache.clear();
     let success_context = RequestContext {
         request_id: Uuid::new_v4(), // Fresh request ID
         uri: "https://api.test.com/success-test".to_string(),
@@ -293,14 +294,14 @@ async fn test_redirect_responses_not_cached() {
     let end_chunk = HttpChunk::End;
     stack.process_chunk(&end_chunk, &success_context).expect("End chunk processing failed");
     
-    let (entries_after_success, _memory, _memory_pct) = GLOBAL_CACHE.size_info();
+    let (entries_after_success, _memory, _memory_pct) = test_cache.size_info();
     assert_eq!(
         entries_after_success, 1,
         "2XX status should still be cached"
     );
     
     // Test 1XX also blocked (informational responses) - use fresh context
-    GLOBAL_CACHE.clear();
+    test_cache.clear();
     let info_context = RequestContext {
         request_id: Uuid::new_v4(), // Fresh request ID
         uri: "https://api.test.com/info-test".to_string(),
@@ -323,7 +324,7 @@ async fn test_redirect_responses_not_cached() {
     let end_chunk = HttpChunk::End;
     stack.process_chunk(&end_chunk, &info_context).expect("End chunk processing failed");
     
-    let (entries_after_info, _memory, _memory_pct) = GLOBAL_CACHE.size_info();
+    let (entries_after_info, _memory, _memory_pct) = test_cache.size_info();
     assert_eq!(
         entries_after_info, 0,
         "1XX status should not be cached"

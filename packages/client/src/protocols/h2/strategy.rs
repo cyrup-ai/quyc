@@ -176,10 +176,10 @@ impl H2Strategy {
     fn execute_with_cooperative_runtime(
         context: &RequestExecutionContext,
         h2_config: &H2Config,
-        _tls_manager: &TlsManager,
+        tls_manager: &TlsManager,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
-        // Create connection using pure synchronous I/O
-        let h2_stream = Self::create_h2_connection_sync(context, _tls_manager)?;
+        // Create connection using enterprise TLS
+        let h2_stream = Self::create_h2_connection_sync(context, tls_manager)?;
         
         // Execute H2 request cooperatively
         Self::execute_h2_request_cooperative(h2_stream, h2_config, context)
@@ -188,20 +188,11 @@ impl H2Strategy {
     /// Create H2 connection using pure synchronous I/O
     fn create_h2_connection_sync(
         context: &RequestExecutionContext,
-        _tls_manager: &TlsManager,
+        tls_manager: &TlsManager,
     ) -> Result<H2StreamSync, String> {
         if context.is_https {
-            // Create TLS connection using pure synchronous I/O
-            let tcp_addr = format!("{}:{}", context.host, context.port);
-            let parsed_addr: std::net::SocketAddr = tcp_addr.parse()
-                .map_err(|e| format!("Invalid address {tcp_addr}: {e}"))?;
-            
-            // Use std::net blocking connection (no tokio runtime required)
-            let tcp_stream = std::net::TcpStream::connect(parsed_addr)
-                .map_err(|e| format!("TCP connection failed for {}:{}: {e}", context.host, context.port))?;
-            
-            // Create TLS connection using rustls directly
-            let tls_stream = Self::create_rustls_connection(tcp_stream, context.host.clone())?;
+            // Create enterprise TLS connection using cooperative polling
+            let tls_stream = Self::create_enterprise_tls_connection(context, tls_manager)?;
             let wrapper = SyncTlsStreamWrapper::new(tls_stream);
             
             Ok(H2StreamSync::Tls(wrapper))
@@ -221,31 +212,37 @@ impl H2Strategy {
         }
     }
     
-    /// Create rustls connection using pure synchronous I/O
-    fn create_rustls_connection(
-        tcp_stream: std::net::TcpStream,
-        hostname: String,
+    /// Create enterprise TLS connection using TlsManager configuration
+    fn create_enterprise_tls_connection(
+        context: &RequestExecutionContext,
+        tls_manager: &TlsManager,
     ) -> Result<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>, String> {
-        // Create rustls configuration
-        let mut root_store = rustls::RootCertStore::empty();
+        // Create TCP connection
+        let tcp_addr = format!("{}:{}", context.host, context.port);
+        let parsed_addr: std::net::SocketAddr = tcp_addr.parse()
+            .map_err(|e| format!("Invalid address {tcp_addr}: {e}"))?;
         
-        // Load system certificates - use webpki_roots integration
-        root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let tcp_stream = std::net::TcpStream::connect(parsed_addr)
+            .map_err(|e| format!("TCP connection failed for {}:{}: {e}", context.host, context.port))?;
         
-        let mut config = rustls::ClientConfig::builder()
-            .with_root_certificates(root_store)
-            .with_no_client_auth();
+        // Use TlsManager to create enterprise client configuration with OCSP validation
+        let client_config = tls_manager.create_client_config_sync()
+            .map_err(|e| format!("Failed to create enterprise TLS config: {e}"))?;
         
-        // Set ALPN for HTTP/2
-        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        // Create server name for TLS
+        let server_name = rustls::pki_types::ServerName::try_from(context.host.clone())
+            .map_err(|e| format!("Invalid hostname '{}': {e}", context.host))?;
         
-        // Create server name  
-        let server_name = rustls::pki_types::ServerName::try_from(hostname.clone())
-            .map_err(|e| format!("Invalid hostname {hostname}: {e}"))?;
+        // Create enterprise TLS connection with OCSP validation
+        let client_conn = rustls::ClientConnection::new(Arc::new(client_config), server_name)
+            .map_err(|e| format!("Failed to create enterprise TLS connection: {e}"))?;
         
-        // Create client connection
-        let client_conn = rustls::ClientConnection::new(Arc::new(config), server_name)
-            .map_err(|e| format!("Failed to create TLS connection: {e}"))?;
+        tracing::info!(
+            target: "quyc::protocols::h2", 
+            host = %context.host,
+            port = context.port,
+            "Created H2Strategy connection using enterprise TLS with OCSP validation"
+        );
         
         Ok(rustls::StreamOwned::new(client_conn, tcp_stream))
     }
