@@ -149,6 +149,12 @@ impl IntegrityChecker {
     }
     
     /// Check integrity of a single partition
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - File system operations fail (permissions, disk errors)
+    /// - Checksum calculation fails due to I/O errors
+    /// - Memory allocation fails for large files
     pub async fn partition_integrity_check(
         &mut self,
         partition: &PartitionInfo,
@@ -180,7 +186,7 @@ impl IntegrityChecker {
         
         // Check file size if enabled
         if self.config.verify_size
-            && let Some(check_result) = self.check_file_size(actual_size, expected_size, partition) {
+            && let Some(check_result) = Self::check_file_size(actual_size, expected_size, partition) {
                 return Ok(check_result);
             }
         
@@ -198,40 +204,41 @@ impl IntegrityChecker {
     
     /// Check if file size matches expected range
     fn check_file_size(
-        &self,
         actual_size: u64,
         expected_size: u64,
         partition: &PartitionInfo,
     ) -> Option<IntegrityCheckResult> {
-        if actual_size > expected_size {
-            // File is larger than expected - possible corruption
-            Some(IntegrityCheckResult::Corrupted {
-                corruption_type: CorruptionType::SizeMismatch {
-                    expected: expected_size,
-                    actual: actual_size,
-                },
-                recommended_action: CorruptionAction::TruncateAndResume,
-                details: format!("Partition {} is larger than expected", partition.index),
-            })
-        } else if actual_size < expected_size {
-            // File is smaller than expected - incomplete download
-            if actual_size == 0 {
-                Some(IntegrityCheckResult::Missing {
-                    expected_path: partition.file_path.display().to_string(),
-                    recommended_action: CorruptionAction::RetryPartition,
-                })
-            } else {
+        match actual_size.cmp(&expected_size) {
+            std::cmp::Ordering::Greater => {
+                // File is larger than expected - possible corruption
                 Some(IntegrityCheckResult::Corrupted {
-                    corruption_type: CorruptionType::Truncated {
-                        expected_size,
-                        actual_size,
+                    corruption_type: CorruptionType::SizeMismatch {
+                        expected: expected_size,
+                        actual: actual_size,
                     },
                     recommended_action: CorruptionAction::TruncateAndResume,
-                    details: format!("Partition {} is incomplete", partition.index),
+                    details: format!("Partition {} is larger than expected", partition.index),
                 })
             }
-        } else {
-            None // Size is correct
+            std::cmp::Ordering::Less => {
+                // File is smaller than expected - incomplete download
+                if actual_size == 0 {
+                    Some(IntegrityCheckResult::Missing {
+                        expected_path: partition.file_path.display().to_string(),
+                        recommended_action: CorruptionAction::RetryPartition,
+                    })
+                } else {
+                    Some(IntegrityCheckResult::Corrupted {
+                        corruption_type: CorruptionType::Truncated {
+                            expected_size,
+                            actual_size,
+                        },
+                        recommended_action: CorruptionAction::TruncateAndResume,
+                        details: format!("Partition {} is incomplete", partition.index),
+                    })
+                }
+            }
+            std::cmp::Ordering::Equal => None, // Size is correct
         }
     }
     
@@ -430,6 +437,12 @@ impl IntegrityChecker {
     }
     
     /// Check integrity of all partitions in a download
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Any partition integrity check fails due to I/O errors
+    /// - File system operations fail during checksum calculation
+    /// - Memory allocation fails for processing large partitions
     pub async fn check_all_partitions(
         &mut self,
         metadata: &DownloadMetadata,
@@ -500,7 +513,13 @@ impl IntegritySummary {
         if self.total_partitions == 0 {
             100.0
         } else {
-            (self.valid_count as f64 / self.total_partitions as f64) * 100.0
+            // Precision loss is acceptable for percentage calculations
+            #[allow(clippy::cast_precision_loss)]
+            let valid_f64 = self.valid_count as f64;
+            #[allow(clippy::cast_precision_loss)]
+            let total_f64 = self.total_partitions as f64;
+            
+            (valid_f64 / total_f64) * 100.0
         }
     }
 }
@@ -532,6 +551,11 @@ fn crc32c_update(crc: u32, byte: u8) -> u32 {
 }
 
 /// Main function for checking partition integrity
+///
+/// # Errors
+/// Returns `HttpError` if:
+/// - File system operations fail during integrity checking
+/// - Checksum calculation encounters I/O errors
 pub async fn partition_integrity_check(
     partition: &PartitionInfo,
 ) -> Result<IntegrityCheckResult, HttpError> {
@@ -540,12 +564,21 @@ pub async fn partition_integrity_check(
 }
 
 /// Quick check if partition is valid
+///
+/// # Errors
+/// Returns `HttpError` if integrity checking fails due to I/O errors
 pub async fn is_partition_valid(partition: &PartitionInfo) -> Result<bool, HttpError> {
     let result = partition_integrity_check(partition).await?;
     Ok(matches!(result, IntegrityCheckResult::Valid { .. }))
 }
 
 /// Check integrity of all partitions with custom configuration
+///
+/// # Errors
+/// Returns `HttpError` if:
+/// - Partition integrity checks fail due to file system errors
+/// - Checksum calculations encounter I/O problems
+/// - Configuration parameters are invalid
 pub async fn check_all_partitions_with_config(
     metadata: &DownloadMetadata,
     config: IntegrityConfig,

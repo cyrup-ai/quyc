@@ -219,24 +219,4 @@ impl<S> QuycBuilder<S> {
         }
     }
 
-    /// Set Accept header using `ContentType` enum
-    ///
-    /// # Arguments
-    /// * `content_type` - The content type to accept
-    ///
-    /// # Returns
-    /// `Self` for method chaining
-    ///
-    /// # Examples
-    /// ```no_run
-    /// use quyc::{QuycBuilder, ContentType};
-    ///
-    /// let response = QuycBuilder::json()
-    ///     .accept_content_type(ContentType::ApplicationJson)
-    ///     .get("https://api.example.com/data");
-    /// ```
-    #[must_use]
-    pub fn accept_content_type(self, content_type: crate::builder::core::ContentType) -> Self {
-        self.accept(content_type.as_str())
-    }
 }

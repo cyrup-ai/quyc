@@ -77,7 +77,7 @@ impl PartitionedDownloadStream {
                         client,
                         url,
                         partition,
-                        index as u8,
+                        u8::try_from(index).unwrap_or(0), // Fallback to 0 if conversion fails
                         sender_clone,
                         progress_tracker_clone,
                         partition_states_clone,

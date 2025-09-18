@@ -137,6 +137,16 @@ impl DownloadBuilder {
                             total_size = Some(size);
                         }
                         chunk_count += 1;
+                        
+                        // Emit progress update for each chunk
+                        ystream::emit!(sender, DownloadProgress {
+                            chunk_count,
+                            bytes_written: total_written,
+                            total_size,
+                            local_path: local_path.clone(),
+                            is_complete: false,
+                            error_message: None,
+                        });
                     }
                     crate::http::response::HttpDownloadChunk::Complete => {
                         // Download completed successfully
@@ -147,8 +157,22 @@ impl DownloadBuilder {
                         ystream::emit!(sender, DownloadProgress::bad_chunk(error_msg));
                         return;
                     }
-                    crate::http::response::HttpDownloadChunk::Progress { .. } => {
+                    crate::http::response::HttpDownloadChunk::Progress { downloaded, total_size: chunk_total_size } => {
                         // Progress-only updates, no data to write
+                        total_written = downloaded;
+                        if let Some(size) = chunk_total_size {
+                            total_size = Some(size);
+                        }
+                        
+                        // Emit progress update for progress-only chunks
+                        ystream::emit!(sender, DownloadProgress {
+                            chunk_count,
+                            bytes_written: total_written,
+                            total_size,
+                            local_path: local_path.clone(),
+                            is_complete: false,
+                            error_message: None,
+                        });
                     }
                 }
             }
@@ -212,12 +236,12 @@ impl DownloadBuilder {
     ///
     /// # Errors
     /// Returns path resolution error if URL parsing fails or filename is unsafe
-    fn resolve_target_path(&self, config: &crate::operations::download_config::DownloadConfig) -> Result<std::path::PathBuf, crate::utils::PathResolutionError> {
+    fn resolve_target_path(config: &crate::operations::download_config::DownloadConfig) -> Result<std::path::PathBuf, crate::utils::PathResolutionError> {
         let resolver = PathResolver::new()
             .with_base_directory(
                 config.download_directory
                     .clone()
-                    .unwrap_or_else(|| std::env::temp_dir())
+                    .unwrap_or_else(std::env::temp_dir)
             );
         
         // Use custom filename if provided, otherwise extract from URL
@@ -273,7 +297,7 @@ impl DownloadBuilder {
         // Extract configuration
         if let Some(ref config) = self.partition_config {
             // Resolve target path using intelligent path resolution
-            let target_path = match self.resolve_target_path(config) {
+            let target_path = match Self::resolve_target_path(config) {
                 Ok(path) => path,
                 Err(e) => {
                     // Return error stream if path resolution fails

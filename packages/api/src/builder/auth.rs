@@ -1,113 +1,68 @@
 //! Authentication methods for HTTP requests
 //!
-//! Provides convenient methods for setting authentication headers including
-//! API keys, basic authentication, and bearer token authentication.
-
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use http::HeaderValue;
+//! Provides unified authentication method for setting all authentication types
+//! through the `AuthMethod` system.
 
 use crate::builder::core::QuycBuilder;
-use crate::builder::headers::header;
 
 impl<S> QuycBuilder<S> {
-    /// Set API key authentication header
+    /// Set authentication using unified `AuthMethod` system
     ///
-    /// Adds an `X-API-Key` header with the provided API key value.
+    /// Supports Bearer tokens, API keys, and Basic authentication through
+    /// a single, consistent interface with proper error handling.
     ///
     /// # Arguments
-    /// * `key` - The API key value
+    /// * `auth_method` - Authentication method (Bearer, `ApiKey`, or Basic)
     ///
     /// # Returns
     /// `Self` for method chaining
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::QuycBuilder;
+    /// use quyc::{QuycBuilder, AuthMethod};
     ///
+    /// // Bearer token auth
     /// let response = QuycBuilder::json()
-    ///     .api_key("your-api-key-here")
+    ///     .auth(AuthMethod::bearer_token("your-token"))
+    ///     .get("https://api.example.com/protected");
+    ///
+    /// // API key auth (header)
+    /// let response = QuycBuilder::json()
+    ///     .auth(AuthMethod::api_key("your-key"))
+    ///     .get("https://api.example.com/protected");
+    ///
+    /// // Basic auth
+    /// let response = QuycBuilder::json()
+    ///     .auth(AuthMethod::basic_auth("user", Some("pass")))
     ///     .get("https://api.example.com/protected");
     /// ```
     #[must_use]
-    pub fn api_key(self, key: &str) -> Self {
-        use std::str::FromStr;
-        match HeaderValue::from_str(key) {
-            Ok(header_value) => {
-                use http::HeaderName;
-                match HeaderName::from_str(header::X_API_KEY) {
-                    Ok(name) => self.header(name, header_value),
-                    Err(_) => self,
-                }
+    pub fn auth(mut self, auth_method: &impl quyc_client::auth::AuthProvider) -> Self {
+        // Apply authentication using the AuthProvider trait
+        let mut headers = http::HeaderMap::new();
+        if let Err(e) = auth_method.apply_auth(&mut headers) {
+            // Log error but continue - graceful degradation
+            log::warn!("Failed to apply authentication: {e}");
+            return self;
+        }
+        
+        // Add headers to request
+        for (key, value) in headers {
+            if let Some(key) = key {
+                self.request = self.request.header(key, value);
             }
-            Err(_) => self, // Skip invalid header value
         }
-    }
-
-    /// Set basic authentication header
-    ///
-    /// Creates a Basic Authentication header using the provided username and password.
-    /// The credentials are automatically base64 encoded as required by the HTTP specification.
-    ///
-    /// # Arguments
-    /// * `auth_config` - Authentication configuration using [(\"user\", \"password\")] syntax
-    ///
-    /// # Returns
-    /// `Self` for method chaining
-    ///
-    /// # Examples
-    /// ```no_run
-    /// use quyc::QuycBuilder;
-    /// use hashbrown::HashMap;
-    ///
-    /// let auth = HashMap::from([(\"username\", \"password\")]);
-    /// let response = QuycBuilder::json()
-    ///     .basic_auth(auth)
-    ///     .get("https://api.example.com/protected");
-    /// ```
-    #[must_use]
-    pub fn basic_auth(
-        self,
-        auth_config: impl Into<hashbrown::HashMap<&'static str, &'static str>>,
-    ) -> Self {
-        let auth_config = auth_config.into();
-        if let Some((user, pass)) = auth_config.into_iter().next() {
-            let auth_string = format!("{user}:{pass}");
-            let encoded = STANDARD.encode(auth_string);
-            let header_value = format!("Basic {encoded}");
-            return match HeaderValue::from_str(&header_value) {
-                Ok(value) => self.header(header::AUTHORIZATION, value),
-                Err(_) => self, // Skip invalid header value
-            };
+        
+        // Apply URL authentication if needed (for query params)
+        let mut url = self.request.url().clone();
+        if let Err(e) = auth_method.apply_url_auth(&mut url) {
+            log::warn!("Failed to apply URL authentication: {e}");
+        } else {
+            self.request = self.request.with_url(url);
         }
+        
         self
     }
 
-    /// Set bearer token authentication header
-    ///
-    /// Creates a Bearer token authentication header for `OAuth2` and similar token-based
-    /// authentication schemes.
-    ///
-    /// # Arguments
-    /// * `token` - The bearer token to use for authentication
-    ///
-    /// # Returns
-    /// `Self` for method chaining
-    ///
-    /// # Examples
-    /// ```no_run
-    /// use quyc::QuycBuilder;
-    ///
-    /// let response = QuycBuilder::json()
-    ///     .bearer_auth("your-oauth-token-here")
-    ///     .get("https://api.example.com/protected");
-    /// ```
-    #[must_use]
-    pub fn bearer_auth(self, token: &str) -> Self {
-        let header_value = format!("Bearer {token}");
-        match HeaderValue::from_str(&header_value) {
-            Ok(value) => self.header(header::AUTHORIZATION, value),
-            Err(_) => self, // Skip invalid header value
-        }
-    }
+
 }

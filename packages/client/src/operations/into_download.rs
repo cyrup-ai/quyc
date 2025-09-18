@@ -10,6 +10,12 @@ use super::download_config::DownloadConfig;
 #[allow(private_bounds)]
 pub trait IntoDownload: IntoDownloadSealed {
     /// Convert into download configuration
+    /// Convert into a download configuration
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - URL parsing fails for string inputs
+    /// - Configuration validation fails
     fn into_download_config(self) -> Result<DownloadConfig, HttpError>;
 }
 

@@ -15,6 +15,7 @@ pub struct PathResolver {
 
 impl PathResolver {
     /// Create a new path resolver with default fallback to system temp directory
+    #[must_use] 
     pub fn new() -> Self {
         Self {
             base_directory: None,
@@ -23,6 +24,7 @@ impl PathResolver {
     }
     
     /// Set a specific base directory for downloads
+    #[must_use] 
     pub fn with_base_directory(mut self, dir: PathBuf) -> Self {
         self.base_directory = Some(dir);
         self
@@ -37,17 +39,15 @@ impl PathResolver {
             .map_err(|e| PathResolutionError::InvalidUrl(e.to_string()))?;
             
         // Extract filename from URL path
-        let path_segments = parsed_url.path_segments()
-            .ok_or_else(|| PathResolutionError::NoPath)?;
+        let mut path_segments = parsed_url.path_segments()
+            .ok_or(PathResolutionError::NoPath)?;
             
         let filename = path_segments
-            .last()
-            .filter(|segment| !segment.is_empty())
-            .map(|segment| segment.to_string())
-            .unwrap_or_else(|| "download".to_string());
+            .next_back()
+            .filter(|segment| !segment.is_empty()).map_or_else(|| "download".to_string(), std::string::ToString::to_string);
             
         // Sanitize filename
-        self.sanitize_filename(&filename)
+        Self::sanitize_filename(&filename)
     }
     
     /// Parse Content-Disposition header for filename
@@ -55,17 +55,16 @@ impl PathResolver {
     /// Returns filename if found in Content-Disposition header, None otherwise
     pub fn extract_filename_from_headers(&self, headers: &[HttpHeader]) -> Option<String> {
         for header in headers {
-            if header.name.as_str().to_lowercase() == "content-disposition" {
-                if let Ok(value_str) = header.value.to_str() {
-                    return self.parse_content_disposition_filename(value_str);
+            if header.name.as_str().to_lowercase() == "content-disposition"
+                && let Ok(value_str) = header.value.to_str() {
+                    return Self::parse_content_disposition_filename(value_str);
                 }
-            }
         }
         None
     }
     
     /// Parse Content-Disposition header according to RFC 6266
-    fn parse_content_disposition_filename(&self, header_value: &str) -> Option<String> {
+    fn parse_content_disposition_filename(header_value: &str) -> Option<String> {
         // RFC 6266: Content-Disposition: attachment; filename="file.txt"
         // RFC 6266: Content-Disposition: attachment; filename*=UTF-8''%E2%82%AC%20rates
         
@@ -73,18 +72,16 @@ impl PathResolver {
             let part = part.trim();
             
             // Handle filename parameter
-            if part.starts_with("filename=") {
-                let filename = &part[9..]; // Skip "filename="
+            if let Some(filename) = part.strip_prefix("filename=") {
                 let filename = filename.trim_matches('"').trim_matches('\'');
-                return Some(self.sanitize_filename(filename).unwrap_or_else(|_| "download".to_string()));
+                return Some(Self::sanitize_filename(filename).unwrap_or_else(|_| "download".to_string()));
             }
             
             // Handle RFC 5987 filename* parameter (encoded)
-            if part.starts_with("filename*=") {
+            if let Some(encoded_part) = part.strip_prefix("filename*=") {
                 // For now, basic support - full RFC 5987 implementation would be more complex
-                let encoded_part = &part[10..]; // Skip "filename*="
-                if let Some(decoded) = self.decode_rfc5987_filename(encoded_part) {
-                    return Some(self.sanitize_filename(&decoded).unwrap_or_else(|_| "download".to_string()));
+                if let Some(decoded) = Self::decode_rfc5987_filename(encoded_part) {
+                    return Some(Self::sanitize_filename(&decoded).unwrap_or_else(|_| "download".to_string()));
                 }
             }
         }
@@ -93,10 +90,9 @@ impl PathResolver {
     }
     
     /// Basic RFC 5987 filename decoding (UTF-8 only)
-    fn decode_rfc5987_filename(&self, encoded: &str) -> Option<String> {
+    fn decode_rfc5987_filename(encoded: &str) -> Option<String> {
         // Basic implementation for UTF-8''encoded_filename pattern
-        if encoded.starts_with("UTF-8''") {
-            let encoded_part = &encoded[7..];
+        if let Some(encoded_part) = encoded.strip_prefix("UTF-8''") {
             urlencoding::decode(encoded_part).ok().map(|s| s.to_string())
         } else {
             None
@@ -107,7 +103,7 @@ impl PathResolver {
     ///
     /// # Errors  
     /// Returns `PathResolutionError` if filename contains dangerous patterns
-    fn sanitize_filename(&self, filename: &str) -> Result<String, PathResolutionError> {
+    fn sanitize_filename(filename: &str) -> Result<String, PathResolutionError> {
         // Prevent directory traversal
         if filename.contains("..") || filename.contains('/') || filename.contains('\\') {
             return Err(PathResolutionError::UnsafeFilename(filename.to_string()));
@@ -126,6 +122,7 @@ impl PathResolver {
     }
     
     /// Resolve full download path from filename
+    #[must_use]
     pub fn resolve_download_path(&self, filename: &str) -> PathBuf {
         let base_dir = self.base_directory
             .as_ref()

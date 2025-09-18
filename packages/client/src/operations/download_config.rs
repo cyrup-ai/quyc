@@ -121,40 +121,87 @@ impl DownloadConfig {
 
 /// Edge case handling configuration for robust downloads
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct EdgeCaseConfig {
-    /// Enable server capability detection
-    pub detect_server_capabilities: bool,
-    /// Enable partition validation
-    pub validate_partitions: bool,
-    /// Enable automatic cleanup of stale downloads
-    pub auto_cleanup_stale: bool,
+    /// Server interaction settings
+    pub server_settings: ServerSettings,
+    /// Partition management settings
+    pub partition_settings: PartitionSettings,
     /// Cleanup configuration
     pub cleanup_config: CleanupConfig,
+    /// Retry configuration
+    pub retry_config: RetryConfig,
+    /// Validation settings
+    pub validation_settings: ValidationSettings,
+}
+
+/// Server interaction configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerSettings {
+    /// Enable server capability detection
+    pub detect_capabilities: bool,
+}
+
+/// Partition management configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PartitionSettings {
+    /// Enable partition validation
+    pub validate_partitions: bool,
     /// Allow partition count changes during resume
-    pub allow_partition_count_changes: bool,
+    pub allow_count_changes: bool,
+}
+
+/// Retry configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RetryConfig {
     /// Maximum retry attempts for failed operations
-    pub max_retry_attempts: usize,
+    pub max_attempts: usize,
     /// Initial retry delay
-    pub initial_retry_delay: Duration,
+    pub initial_delay: Duration,
     /// Maximum retry delay
-    pub max_retry_delay: Duration,
+    pub max_delay: Duration,
+}
+
+/// Validation settings
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ValidationSettings {
     /// Enable integrity checking
     pub enable_integrity_checking: bool,
     /// Enable resume validation
     pub enable_resume_validation: bool,
 }
 
-impl Default for EdgeCaseConfig {
+
+impl Default for ServerSettings {
     fn default() -> Self {
         Self {
-            detect_server_capabilities: true,
+            detect_capabilities: true,
+        }
+    }
+}
+
+impl Default for PartitionSettings {
+    fn default() -> Self {
+        Self {
             validate_partitions: true,
-            auto_cleanup_stale: false, // Conservative default
-            cleanup_config: CleanupConfig::default(),
-            allow_partition_count_changes: true,
-            max_retry_attempts: 3,
-            initial_retry_delay: Duration::from_millis(500),
-            max_retry_delay: Duration::from_secs(30),
+            allow_count_changes: true,
+        }
+    }
+}
+
+impl Default for RetryConfig {
+    fn default() -> Self {
+        Self {
+            max_attempts: 3,
+            initial_delay: Duration::from_millis(500),
+            max_delay: Duration::from_secs(30),
+        }
+    }
+}
+
+impl Default for ValidationSettings {
+    fn default() -> Self {
+        Self {
             enable_integrity_checking: true,
             enable_resume_validation: true,
         }
@@ -166,12 +213,19 @@ impl Default for EdgeCaseConfig {
 pub struct CleanupConfig {
     /// Age threshold for considering downloads stale
     pub stale_threshold: Duration,
+    /// Cleanup behavior settings
+    pub behavior: CleanupBehavior,
+    /// Maximum number of cleanup operations per session
+    pub max_cleanup_operations: usize,
+}
+
+/// Cleanup behavior configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupBehavior {
     /// Whether to check `ETag` changes for staleness
     pub check_etag_changes: bool,
     /// Whether to remove orphaned .part files
     pub remove_orphaned_parts: bool,
-    /// Maximum number of cleanup operations per session
-    pub max_cleanup_operations: usize,
     /// Whether to perform cleanup on startup
     pub cleanup_on_startup: bool,
 }
@@ -180,9 +234,17 @@ impl Default for CleanupConfig {
     fn default() -> Self {
         Self {
             stale_threshold: Duration::from_secs(7 * 24 * 3600), // 7 days
+            behavior: CleanupBehavior::default(),
+            max_cleanup_operations: 100,
+        }
+    }
+}
+
+impl Default for CleanupBehavior {
+    fn default() -> Self {
+        Self {
             check_etag_changes: true,
             remove_orphaned_parts: true,
-            max_cleanup_operations: 100,
             cleanup_on_startup: false, // Conservative default
         }
     }

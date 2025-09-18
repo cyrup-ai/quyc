@@ -10,7 +10,7 @@ use url::Url;
 use crate::builder::core::{BodySet, QuycBuilder};
 
 // Re-export types from client package - using direct types, no confusing aliases
-pub use quyc_client::http::response::HttpChunk;
+
 
 // Terminal methods for BodySet (body has been set)
 impl QuycBuilder<BodySet> {
@@ -52,6 +52,10 @@ impl QuycBuilder<BodySet> {
     where 
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
+        // Set intelligent Accept header based on return type T
+        let accept_type = crate::builder::intelligent_headers::detect_accept_type::<T>();
+        self = self.accept(accept_type);
+
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
         
@@ -115,6 +119,10 @@ impl QuycBuilder<BodySet> {
     where 
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
+        // Set intelligent Accept header based on return type T
+        let accept_type = crate::builder::intelligent_headers::detect_accept_type::<T>();
+        self = self.accept(accept_type);
+
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
         
@@ -152,16 +160,26 @@ impl QuycBuilder<BodySet> {
     /// * `url` - The URL to send the PATCH request to
     ///
     /// # Returns
-    /// `AsyncStream<HttpChunk, 1024>` for streaming the response
+    /// `AsyncStream<T, 1024>` for streaming deserialized response data
     ///
     /// # Examples
     /// ```no_run
     /// use quyc::QuycBuilder;
-    /// use serde::Serialize;
+    /// use serde::{Serialize, Deserialize};
     ///
     /// #[derive(Serialize)]
     /// struct PatchUser {
     ///     email: String,
+    /// }
+    ///
+    /// #[derive(Deserialize, Default)]
+    /// struct User {
+    ///     id: u64,
+    ///     email: String,
+    /// }
+    /// impl ystream::prelude::MessageChunk for User {
+    ///     fn bad_chunk(error: String) -> Self { Self::default() }
+    ///     fn error(&self) -> Option<&str> { None }
     /// }
     ///
     /// let update = PatchUser {
@@ -170,16 +188,25 @@ impl QuycBuilder<BodySet> {
     ///
     /// let response = QuycBuilder::json()
     ///     .body(&update)
-    ///     .patch("https://api.example.com/users/123");
+    ///     .patch::<User>("https://api.example.com/users/123");
     /// ```
-    pub fn patch(mut self, url: &str) -> AsyncStream<HttpChunk, 1024> {
+    pub fn patch<T>(mut self, url: &str) -> AsyncStream<T, 1024>
+    where T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static
+    {
+        // Set intelligent Accept header based on return type T
+        let accept_type = crate::builder::intelligent_headers::detect_accept_type::<T>();
+        self = self.accept(accept_type);
+
+        // Convert to owned string to avoid lifetime issues
+        let url_string = url.to_string();
+        
         // Parse URL for validation
-        let parsed_url = match url.parse::<Url>() {
+        let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
-                let url_string = url.to_string();
+                // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, HttpChunk::Error(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
                 });
             }
         };
@@ -190,14 +217,14 @@ impl QuycBuilder<BodySet> {
             .with_url(parsed_url);
 
         if self.debug_enabled {
-            log::debug!("HTTP3 Builder: PATCH {url}");
+            log::debug!("HTTP3 Builder: PATCH {url_string}");
             if let Some(body) = self.request.body() {
                 log::debug!("HTTP3 Builder: Request body size: {} bytes", body.len());
             }
         }
 
-        // Execute request and delegate to raw response processor
+        // Execute request and delegate to JSON response processor
         let response = self.client.execute(self.request);
-        quyc_client::jsonpath::process_raw_response(response)
+        quyc_client::jsonpath::process_json_response::<T>(response)
     }
 }

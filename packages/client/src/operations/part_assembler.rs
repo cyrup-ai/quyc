@@ -35,6 +35,14 @@ impl PartAssembler {
     /// 
     /// Streams each .part file sequentially to output without loading
     /// entire files into memory. Performs atomic rename after assembly.
+    /// Assemble downloaded parts into final file
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - File I/O operations fail (create, open, copy, rename)
+    /// - Part files are missing or incomplete
+    /// - File size validation fails
+    /// - Cleanup operations fail
     pub async fn assemble_from_parts(&self, metadata: &DownloadMetadata) -> Result<(), HttpError> {
         // Create temp output file
         let mut output_file = File::create(&self.temp_path).await
@@ -62,7 +70,7 @@ impl PartAssembler {
             
             // Stream part file to output using tokio::io::copy for efficiency
             let mut part_file = File::open(&partition.file_path).await
-                .map_err(|e| crate::error::request(format!("Failed to open part file {:?}: {}", partition.file_path, e)))?;
+                .map_err(|e| crate::error::request(format!("Failed to open part file {}: {}", partition.file_path.display(), e)))?;
             
             let bytes_copied = tokio::io::copy(&mut part_file, &mut output_file).await
                 .map_err(|e| crate::error::request(format!("Failed to copy part file data: {e}")))?;
@@ -98,7 +106,7 @@ impl PartAssembler {
         for partition in partitions {
             if partition.file_path.exists()
                 && let Err(e) = tokio::fs::remove_file(&partition.file_path).await {
-                    eprintln!("Warning: Failed to clean up part file {:?}: {}", partition.file_path, e);
+                    eprintln!("Warning: Failed to clean up part file {}: {}", partition.file_path.display(), e);
                 }
         }
         
@@ -106,13 +114,21 @@ impl PartAssembler {
         let metadata_file = self.target_path.with_extension("download.json");
         if metadata_file.exists()
             && let Err(e) = tokio::fs::remove_file(&metadata_file).await {
-                eprintln!("Warning: Failed to clean up metadata file {metadata_file:?}: {e}");
+                eprintln!("Warning: Failed to clean up metadata file {}: {e}", metadata_file.display());
             }
         
         Ok(())
     }
     
     /// Verify all .part files exist and are complete before assembly
+    /// Verify all .part files exist and are complete before assembly
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Any partition is not marked as completed
+    /// - Part files are missing from filesystem
+    /// - File size validation fails
+    /// - File metadata cannot be read
     pub fn validate_parts(&self, metadata: &DownloadMetadata) -> Result<(), HttpError> {
         for partition in &metadata.partitions {
             if !partition.completed {
@@ -124,8 +140,8 @@ impl PartAssembler {
             
             if !partition.file_path.exists() {
                 return Err(crate::error::request(format!(
-                    "Part file missing: {:?}", 
-                    partition.file_path
+                    "Part file missing: {}", 
+                    partition.file_path.display()
                 )));
             }
             

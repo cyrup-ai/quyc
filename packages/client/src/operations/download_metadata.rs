@@ -48,6 +48,11 @@ impl DownloadMetadata {
     }
     
     /// Save metadata to JSON file (based on `serde_json` pattern from trauma)
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - JSON serialization fails
+    /// - File write operation fails due to permissions or disk space
     pub async fn save_to_file(&self, path: &Path) -> Result<(), HttpError> {
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| crate::error::request(format!("Serialization error: {e}")))?;
@@ -59,6 +64,13 @@ impl DownloadMetadata {
     }
     
     /// Load metadata from JSON file with validation
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Metadata file does not exist
+    /// - File read operation fails due to permissions
+    /// - JSON deserialization fails due to invalid format
+    /// - Metadata is stale (older than 24 hours)
     pub async fn load_from_file(path: &Path) -> Result<Self, HttpError> {
         if !path.exists() {
             return Err(crate::error::request("Metadata file not found".to_string()));
@@ -100,6 +112,14 @@ impl DownloadMetadata {
         let completed_size: u64 = self.partitions.iter()
             .map(|p| p.current_size)
             .sum();
-        completed_size as f64 / self.total_size as f64
+        
+        // Precision loss is acceptable for progress percentage calculations
+        // f64 mantissa (52 bits) provides sufficient precision for download progress
+        #[allow(clippy::cast_precision_loss)]
+        let completed_f64 = completed_size as f64;
+        #[allow(clippy::cast_precision_loss)]
+        let total_f64 = self.total_size as f64;
+        
+        completed_f64 / total_f64
     }
 }

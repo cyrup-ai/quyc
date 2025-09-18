@@ -5,6 +5,7 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ystream::prelude::ChunkHandler;
 
@@ -103,26 +104,24 @@ impl<S> QuycBuilder<S> {
         }
     }
 
-    /// Set request timeout in seconds
+    /// Set request timeout
     ///
     /// # Arguments  
-    /// * `seconds` - Timeout duration in seconds
+    /// * `timeout` - Timeout duration
     ///
     /// # Returns
     /// `Self` for method chaining
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::QuycBuilder;
+    /// use quyc::{QuycBuilder, DurationSugar};
     ///
     /// let response = QuycBuilder::json()
-    ///     .timeout_seconds(30)
+    ///     .timeout(30.seconds())
     ///     .get("https://api.example.com/data");
     /// ```
     #[must_use]
-    pub fn timeout_seconds(mut self, seconds: u64) -> Self {
-        let timeout = std::time::Duration::from_secs(seconds);
-        // Store timeout in the request configuration with zero allocation
+    pub fn timeout(mut self, timeout: Duration) -> Self {
         self.request = self.request.with_timeout(timeout);
         self
     }
@@ -140,11 +139,11 @@ impl<S> QuycBuilder<S> {
     /// use quyc::QuycBuilder;
     ///
     /// let response = QuycBuilder::json()
-    ///     .retry_attempts(3)
+    ///     .retry(3)
     ///     .get("https://api.example.com/data");
     /// ```
     #[must_use]
-    pub fn retry_attempts(mut self, attempts: u32) -> Self {
+    pub fn retry(mut self, attempts: u32) -> Self {
         // Store retry attempts in the request
         self.request = self.request.with_retry_attempts(attempts);
         self

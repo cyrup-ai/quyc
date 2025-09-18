@@ -9,7 +9,7 @@ use crate::{
     operations::partition_manager::ByteRange,
 };
 use http::{HeaderMap, HeaderValue, Method};
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, io::AsyncWriteExt};
 use std::path::Path;
 use url::Url;
 
@@ -21,6 +21,13 @@ use url::Url;
 /// - Resume capability by checking existing .part file size
 /// - Incremental writing to .part files
 /// - Immediate stream processing within spawned task
+///
+/// # Errors
+/// Returns error string if:
+/// - File I/O operations fail (metadata read, file open, write, flush)
+/// - HTTP request fails or URL parsing fails
+/// - Range header creation fails
+/// - Channel communication fails
 pub async fn stream_partition(
     partition_id: u8,
     range: ByteRange,
@@ -113,7 +120,6 @@ pub async fn stream_partition(
         };
 
         // Use streaming processing
-        use tokio::io::AsyncWriteExt;
         
         while let Some(chunk) = stream.next().await {
             let chunk_data = chunk.data.clone();

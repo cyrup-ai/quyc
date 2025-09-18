@@ -2,7 +2,7 @@
 //!
 //! Tests for HTTP3 builder functionality, mirroring src/builder.rs
 
-use quyc::Quyc, HttpStreamExt};
+use quyc::{Quyc, HttpStreamExt, AuthMethod};
 
 #[cfg(test)]
 mod builder_tests {
@@ -55,7 +55,7 @@ mod builder_tests {
         let stream = Quyc::json()
             .url(url)
             .headers([("x-custom-header", "Cascade-Test")])
-            .api_key("test-api-key")
+            .auth(AuthMethod::api_key("test-api-key"))
             .get(url);
 
         // The new API uses collect on the stream

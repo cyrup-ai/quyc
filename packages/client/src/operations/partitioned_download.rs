@@ -32,21 +32,21 @@ pub fn execute_partitioned(
 ) -> AsyncStream<HttpBodyChunk, 1024> {
     AsyncStream::with_channel(move |sender| {
         spawn_task(move || {
-            run_partitioned_download_direct(client, url, partition_manager, config, sender);
+            run_partitioned_download_direct(&client, &url, &partition_manager, &config, &sender);
         });
     })
 }
 
 /// Internal function to run the partitioned download logic using H2/H3 patterns
 fn run_partitioned_download_direct(
-    client: HttpClient,
-    url: String, 
-    partition_manager: PartitionManager,
-    config: DownloadConfig,
-    stream_sender: ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
+    client: &HttpClient,
+    url: &str, 
+    partition_manager: &PartitionManager,
+    config: &DownloadConfig,
+    stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
 ) {
     // Get file size first to calculate partitions
-    let file_size = match get_content_length(&client, &url) {
+    let file_size = match get_content_length(client, url) {
         Ok(size) => size,
         Err(e) => {
             emit!(stream_sender, HttpBodyChunk::new(
@@ -58,7 +58,8 @@ fn run_partitioned_download_direct(
         }
     };
     
-    let num_partitions = config.partition_count.unwrap_or(1) as u8;
+    let num_partitions = u8::try_from(config.partition_count.unwrap_or(1))
+        .unwrap_or(1); // Fallback to 1 if conversion fails
     
     // Calculate partition ranges
     let partitions = PartitionManager::calculate_partitions(file_size, num_partitions);
@@ -69,11 +70,11 @@ fn run_partitioned_download_direct(
     // Spawn task for each partition using spawn_task pattern
     let mut active_partitions = 0u8;
     for (index, partition) in partitions.into_iter().enumerate() {
-        let partition_id = index as u8;
+        let partition_id = u8::try_from(index).unwrap_or(0); // Fallback to 0 if conversion fails
         let part_file_path = partition_manager.get_part_path(partition_id);
         
         let client_clone = client.clone();
-        let url_clone = url.clone();
+        let url_clone = url.to_string();
         let chunk_sender = chunk_tx.clone();
         
         // Use blocking task to avoid Send trait issues with AsyncStream
@@ -84,7 +85,7 @@ fn run_partitioned_download_direct(
                 Err(e) => {
                     let _ = chunk_sender.try_send(PartitionChunk::Error {
                         partition_id,
-                        error: format!("Failed to create tokio runtime for partition: {}", e),
+                        error: format!("Failed to create tokio runtime for partition: {e}"),
                     });
                     return;
                 }
@@ -114,7 +115,7 @@ fn run_partitioned_download_direct(
 /// Process partition chunks using simple blocking receive pattern
 fn process_partition_chunks(
     mut chunk_rx: mpsc::Receiver<PartitionChunk>,
-    stream_sender: ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
+    stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
     active_partitions: u8,
 ) {
     let mut completed_partitions = 0u8;

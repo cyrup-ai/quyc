@@ -228,12 +228,12 @@ impl FallbackDownloader {
         sender: &ystream::AsyncStreamSender<FallbackDownloadChunk, 1024>,
     ) -> u64 {
         // Parse URL - if parsing fails, emit error and return 0
-        let parsed_url = if let Ok(url) = url::Url::parse(&self.download_config.url) { url } else {
-            if let Err(_) = sender.try_send(FallbackDownloadChunk::Error {
+        let Ok(parsed_url) = url::Url::parse(&self.download_config.url) else {
+            if sender.try_send(FallbackDownloadChunk::Error {
                 error: format!("Invalid URL: {}", &self.download_config.url),
                 is_retryable: false,
                 timestamp: Instant::now(),
-            }) {
+            }).is_err() {
                 // Channel closed
             }
             return 0;
@@ -242,12 +242,12 @@ impl FallbackDownloader {
         // Create request with optional Range header for resume
         let mut headers = http::HeaderMap::new();
         if start_position > 0 {
-            let range_value = if let Ok(value) = http::HeaderValue::from_str(&format!("bytes={start_position}-")) { value } else {
-                if let Err(_) = sender.try_send(FallbackDownloadChunk::Error {
+            let Ok(range_value) = http::HeaderValue::from_str(&format!("bytes={start_position}-")) else {
+                if sender.try_send(FallbackDownloadChunk::Error {
                     error: format!("Invalid range header for position: {start_position}"),
                     is_retryable: false,
                     timestamp: Instant::now(),
-                }) {
+                }).is_err() {
                     // Channel closed
                 }
                 return 0;
@@ -271,11 +271,11 @@ impl FallbackDownloader {
             200 => {
                 // Full content response
                 if start_position > 0 {
-                    if let Err(_) = sender.try_send(FallbackDownloadChunk::Error {
+                    if sender.try_send(FallbackDownloadChunk::Error {
                         error: "Server doesn't support resume - got 200 instead of 206".to_string(),
                         is_retryable: false,
                         timestamp: Instant::now(),
-                    }) {
+                    }).is_err() {
                         // Channel closed
                     }
                     return 0;
@@ -285,11 +285,11 @@ impl FallbackDownloader {
                 // Partial content response - good for resume
             },
             status => {
-                if let Err(_) = sender.try_send(FallbackDownloadChunk::Error {
+                if sender.try_send(FallbackDownloadChunk::Error {
                     error: format!("Unexpected response status: {status}"),
                     is_retryable: false,
                     timestamp: Instant::now(),
-                }) {
+                }).is_err() {
                     // Channel closed
                 }
                 return 0;
@@ -313,13 +313,13 @@ impl FallbackDownloader {
             total_downloaded += chunk_size;
             
             // Send data chunk
-            if let Err(_) = sender.try_send(FallbackDownloadChunk::Data {
+            if sender.try_send(FallbackDownloadChunk::Data {
                 data: chunk.data.clone(),
                 offset: start_position + total_downloaded - chunk_size,
                 total_downloaded: start_position + total_downloaded,
                 total_size: content_length.map(|len| start_position + len),
                 timestamp: chunk.timestamp,
-            }) {
+            }).is_err() {
                 // Channel closed, stop downloading
                 return total_downloaded;
             }
@@ -333,14 +333,14 @@ impl FallbackDownloader {
                     0
                 };
                 
-                if let Err(_) = sender.try_send(FallbackDownloadChunk::Progress {
+                if sender.try_send(FallbackDownloadChunk::Progress {
                     bytes_downloaded: total_downloaded,
                     total_size: content_length,
                     speed_bps: speed,
                     elapsed,
-                    eta: self.calculate_eta(total_downloaded, content_length, speed),
+                    eta: Self::calculate_eta(total_downloaded, content_length, speed),
                     timestamp: Instant::now(),
-                }) {
+                }).is_err() {
                     // Channel closed, stop downloading
                     return total_downloaded;
                 }
@@ -350,10 +350,10 @@ impl FallbackDownloader {
         }
         
         // Send completion chunk
-        if let Err(_) = sender.try_send(FallbackDownloadChunk::Complete {
+        if sender.try_send(FallbackDownloadChunk::Complete {
             total_bytes: total_downloaded,
             timestamp: Instant::now(),
-        }) {
+        }).is_err() {
             // Channel closed, but we're done anyway
         }
         
@@ -361,7 +361,7 @@ impl FallbackDownloader {
     }
     
     /// Calculate estimated time of arrival
-    fn calculate_eta(&self, downloaded: u64, total_size: Option<u64>, speed_bps: u64) -> Option<Duration> {
+    fn calculate_eta(downloaded: u64, total_size: Option<u64>, speed_bps: u64) -> Option<Duration> {
         if let Some(total) = total_size {
             if speed_bps > 0 && downloaded < total {
                 let remaining_bytes = total - downloaded;
@@ -491,11 +491,11 @@ impl FallbackDownloadChunk {
     /// Get timestamp
     pub fn timestamp(&self) -> Instant {
         match self {
-            FallbackDownloadChunk::FallbackStarted { timestamp, .. } => *timestamp,
-            FallbackDownloadChunk::Data { timestamp, .. } => *timestamp,
-            FallbackDownloadChunk::Progress { timestamp, .. } => *timestamp,
-            FallbackDownloadChunk::RetryAttempt { timestamp, .. } => *timestamp,
-            FallbackDownloadChunk::Complete { timestamp, .. } => *timestamp,
+            FallbackDownloadChunk::FallbackStarted { timestamp, .. } | 
+            FallbackDownloadChunk::Data { timestamp, .. } | 
+            FallbackDownloadChunk::Progress { timestamp, .. } | 
+            FallbackDownloadChunk::RetryAttempt { timestamp, .. } | 
+            FallbackDownloadChunk::Complete { timestamp, .. } | 
             FallbackDownloadChunk::Error { timestamp, .. } => *timestamp,
         }
     }

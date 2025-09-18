@@ -35,6 +35,10 @@ impl QuycBuilder<BodyNotSet> {
     where 
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
+        // Set intelligent Accept header based on return type T
+        let accept_type = crate::builder::intelligent_headers::detect_accept_type::<T>();
+        self = self.accept(accept_type);
+
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
         
@@ -69,24 +73,41 @@ impl QuycBuilder<BodyNotSet> {
     /// * `url` - The URL to send the DELETE request to
     ///
     /// # Returns
-    /// `AsyncStream<HttpChunk, 1024>` for streaming the response
+    /// `AsyncStream<T, 1024>` for streaming deserialized response data
     ///
     /// # Examples
     /// ```no_run
     /// use quyc::QuycBuilder;
+    /// use serde::Deserialize;
+    ///
+    /// #[derive(Deserialize, Default)]
+    /// struct DeleteResponse { success: bool }
+    /// impl ystream::prelude::MessageChunk for DeleteResponse {
+    ///     fn bad_chunk(error: String) -> Self { Self::default() }
+    ///     fn error(&self) -> Option<&str> { None }
+    /// }
     ///
     /// let response = QuycBuilder::json()
-    ///     .delete("https://api.example.com/users/123");
+    ///     .delete::<DeleteResponse>("https://api.example.com/users/123");
     /// ```
     #[must_use]
-    pub fn delete(mut self, url: &str) -> AsyncStream<HttpChunk, 1024> {
+    pub fn delete<T>(mut self, url: &str) -> AsyncStream<T, 1024>
+    where T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static
+    {
+        // Set intelligent Accept header based on return type T
+        let accept_type = crate::builder::intelligent_headers::detect_accept_type::<T>();
+        self = self.accept(accept_type);
+
+        // Convert to owned string to avoid lifetime issues
+        let url_string = url.to_string();
+        
         // Parse URL for validation
-        let parsed_url = match url.parse::<Url>() {
+        let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
-                let url_string = url.to_string();
+                // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, HttpChunk::Error(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
                 });
             }
         };
@@ -97,12 +118,12 @@ impl QuycBuilder<BodyNotSet> {
             .with_url(parsed_url);
 
         if self.debug_enabled {
-            log::debug!("HTTP3 Builder: DELETE {url}");
+            log::debug!("HTTP3 Builder: DELETE {url_string}");
         }
 
-        // Execute request and delegate to raw response processor
+        // Execute request and delegate to JSON response processor
         let response = self.client.execute(self.request);
-        quyc_client::jsonpath::process_raw_response(response)
+        quyc_client::jsonpath::process_json_response::<T>(response)
     }
 
     /// Initiate a file download with automatic or manual partitioning

@@ -1,6 +1,6 @@
 //! Integration tests for the fluent HTTP/3 builder.
 
-use quyc::Quyc, HttpStreamExt};
+use quyc::{Quyc, HttpStreamExt, AuthMethod};
 
 #[tokio::test]
 async fn test_fluent_builder_get_request() {
@@ -10,7 +10,7 @@ async fn test_fluent_builder_get_request() {
     let stream = Quyc::json()
         .url(url)
         .headers([("x-custom-header", "Cascade-Test")])
-        .api_key("test-api-key")
+        .auth(AuthMethod::api_key("test-api-key"))
         .get(url);
 
     // The new API uses async collect
@@ -38,7 +38,7 @@ async fn basic_builder_flow() {
     let stream = Quyc::json()
         .url(url)
         .headers([("x-custom-header", "Cascade-Test")])
-        .api_key("test-api-key")
+        .auth(AuthMethod::api_key("test-api-key"))
         .get(url);
 
     // The new API uses async collect, which consumes the stream.

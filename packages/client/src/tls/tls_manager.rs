@@ -396,6 +396,13 @@ impl TlsManager {
             client_config.enable_early_data = true;
         }
         
+        // Configure ALPN protocols for HTTP/3, HTTP/2, and HTTP/1.1 support
+        client_config.alpn_protocols = vec![
+            b"h3".to_vec(),       // HTTP/3 (preferred)
+            b"h2".to_vec(),       // HTTP/2 (fallback)
+            b"http/1.1".to_vec(), // HTTP/1.1 (final fallback)
+        ];
+        
         Ok(client_config)
     }
     

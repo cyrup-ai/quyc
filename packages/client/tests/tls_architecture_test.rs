@@ -48,7 +48,7 @@ fn test_h2_strategy_instantiation() {
     let built_strategy = strategy.build();
     
     // Verify strategy was built successfully
-    assert_eq!(built_strategy.protocol_name(), "HTTP/2 Cooperative");
+    assert_eq!(built_strategy.protocol_name(), "HTTP/2");
     
     // Verify H2 strategy supports expected features
     assert!(!built_strategy.supports_push(), "H2Strategy should not support push by default");

@@ -21,7 +21,7 @@ async fn test_cache_middleware_basic_functionality() {
     let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
     
     // Create middleware stack
-    let stack = MiddlewareStack::new().add(cache_middleware);
+    let stack = MiddlewareStack::new().with_middleware(cache_middleware);
     
     // Create test request context
     let test_uri = "https://api.test.com/data".to_string();
@@ -81,7 +81,7 @@ async fn test_cache_middleware_disabled() {
     let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), false);
     
     // Create middleware stack
-    let stack = MiddlewareStack::new().add(cache_middleware);
+    let stack = MiddlewareStack::new().with_middleware(cache_middleware);
     
     // Create test request context
     let context = RequestContext {
@@ -149,7 +149,7 @@ async fn test_cache_hit_serves_without_network_request() {
     
     // Create middleware stack with cache enabled using isolated cache
     let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
-    let middleware_stack = Some(MiddlewareStack::new().add(cache_middleware));
+    let middleware_stack = Some(MiddlewareStack::new().with_middleware(cache_middleware));
     
     // Execute H2 request - should hit cache
     let config = H2Config::default();
@@ -181,7 +181,7 @@ async fn test_cache_miss_triggers_network_request() {
     
     // Create middleware stack with cache enabled using isolated cache
     let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
-    let middleware_stack = Some(MiddlewareStack::new().add(cache_middleware));
+    let middleware_stack = Some(MiddlewareStack::new().with_middleware(cache_middleware));
     
     // Note: This test would normally make a network request, but since we're testing
     // cache integration logic, we'll verify the cache miss detection works
@@ -220,7 +220,7 @@ async fn test_redirect_responses_not_cached() {
     
     // Create cache middleware with isolated cache
     let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
-    let stack = MiddlewareStack::new().add(cache_middleware);
+    let stack = MiddlewareStack::new().with_middleware(cache_middleware);
     
     // Create test request context
     let context = RequestContext {

@@ -15,9 +15,11 @@ use axum::{
 
 use cyrup_sugars::prelude::*;
 use ystream::prelude::MessageChunk;
-use quyc::{Quyc, ContentType, HttpChunk, BadChunk, DownloadConfig};
+use quyc::{Quyc, ContentType, HttpChunk, BadChunk, DownloadConfig, AuthMethod};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+use indicatif::{ProgressBar, ProgressStyle};
+use tokio_stream::StreamExt;
 
 #[derive(Serialize, Deserialize, Debug)]
 struct SerdeRequestType {
@@ -205,6 +207,11 @@ impl ystream::prelude::MessageChunk for BinaryResponse {
     }
 }
 
+// Handler for basic GET request - returns plain text
+async fn handle_get_hello() -> &'static str {
+    "hi there"
+}
+
 // Handler for test server that logs received payload and headers
 async fn handle_post(
     headers: HeaderMap,
@@ -242,6 +249,37 @@ async fn handle_csv_download() -> Response<String> {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body("Error building response".to_string())
+                .unwrap()
+        })
+}
+
+// Handler for large file download to demonstrate progress monitoring
+async fn handle_large_file_download() -> Response<axum::body::Body> {
+    use axum::body::Body;
+    
+    // Generate 2MB of data in chunks to show real progress
+    let total_size = 2 * 1024 * 1024; // 2MB
+    let chunk_size = 64 * 1024; // 64KB chunks
+    let chunks_count = total_size / chunk_size;
+    
+    // Create streaming body with artificial delays
+    let stream = tokio_stream::iter(0..chunks_count)
+        .throttle(std::time::Duration::from_millis(100)) // 100ms delay per chunk
+        .map(move |_| {
+            // Generate random-ish data for each chunk
+            let chunk = vec![0x42u8; chunk_size]; // Fill with 'B' bytes
+            Ok::<bytes::Bytes, axum::Error>(chunk.into())
+        });
+    
+    Response::builder()
+        .header("content-type", "application/octet-stream")
+        .header("content-length", total_size.to_string())
+        .header("content-disposition", "attachment; filename=\"large-file.bin\"")
+        .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| {
+            Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(Body::empty())
                 .unwrap()
         })
 }
@@ -394,11 +432,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Start local test server on random port with requestbin logging
     let app = Router::new()
+        .route("/hello", get(handle_get_hello))
         .route("/test", post(handle_post))
         .route("/put/json", put(handle_put_json))
         .route("/put/form", put(handle_put_form))
         .route("/put/binary", put(handle_put_binary))
         .route("/download/file.csv", get(handle_csv_download))
+        .route("/download/large-file.bin", get(handle_large_file_download))
         .layer(middleware::from_fn(requestbin_logger))
         .layer(map_response(add_alt_svc_header));
 
@@ -439,7 +479,62 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("📝 Sending request payload: {:#?}", request);
     println!("🌐 Server URL: {}", server_url);
 
-    println!("🧪 Testing Quyc builder with EXACT syntax patterns...\n");
+    // Test basic GET request first
+    println!("🔍 Testing basic GET request...");
+    let hello_url = format!("http://{}/hello", local_addr);
+    let get_response: SerdeResponseType = Quyc::get(&hello_url)
+        .collect_one();
+    println!("📥 GET response: {:?}", get_response);
+
+    println!("\n🚀 Testing all new Quyc HTTP verb methods...\n");
+
+    // 1. Quyc::get() - Raw HTTP GET request
+    println!("1️⃣ Quyc::get() - Raw HTTP response:");
+    let raw_get: SerdeResponseType = Quyc::get(&hello_url).collect_one();
+    println!("   Response: {:?}", raw_get);
+
+    // 2. Quyc::post<T, B>() - POST with JSON body
+    println!("\n2️⃣ Quyc::post<T, B>() - POST with body:");
+    let post_response: SerdeResponseType = Quyc::post(&server_url, &request).collect_one();
+    println!("   Response: {:?}", post_response);
+
+    // 3. Quyc::put<T, B>() - PUT with JSON body  
+    println!("\n3️⃣ Quyc::put<T, B>() - PUT with body:");
+    let put_url = format!("http://{}/put/json", local_addr);
+    let put_request = JsonRequest {
+        user_id: 999,
+        username: "quyc_direct_put".to_string(),
+        permissions: vec!["admin".to_string()],
+        metadata: {
+            let mut map = std::collections::HashMap::new();
+            map.insert("source".to_string(), "direct_put".to_string());
+            map
+        },
+    };
+    let put_response: JsonResponse = Quyc::put(&put_url, &put_request).collect_one();
+    println!("   Response: {:?}", put_response);
+
+    // 4. Quyc::delete() - DELETE request
+    println!("\n4️⃣ Quyc::delete() - DELETE request:");
+    let delete_url = format!("http://{}/hello", local_addr); // Reuse hello endpoint
+    let delete_response: SerdeResponseType = Quyc::delete(&delete_url).collect_one();
+    println!("   Response: {:?}", delete_response);
+
+    // 5. Quyc::patch<B>() - PATCH with body
+    println!("\\n5️⃣ Quyc::patch<B>() - PATCH with body:");
+    let patch_url = format!("http://{}/put/binary", local_addr); // Reuse binary endpoint
+    let patch_body = BinaryRequest {
+        file_name: "patch_test.txt".to_string(),
+        file_size: 512,
+        checksum: "patch123".to_string(),
+        mime_type: "text/plain".to_string(),
+    };
+    let patch_response: SerdeResponseType = Quyc::patch(&patch_url, &patch_body).collect_one();
+    println!("   Response: {:?}", patch_response);
+
+    println!("\\n✅ All new HTTP verb methods demonstrated!\\n");
+    
+    println!("\n🧪 Testing Quyc builder with EXACT syntax patterns...\n");
 
     // Stream of HttpChunk or mixed BadHttpChunk
     let _response: SerdeResponseType = Quyc::json()
@@ -450,7 +545,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // collect to Serde mapped type
     let response_data: SerdeResponseType = Quyc::json()
-        .accept_content_type(ContentType::ApplicationJson)
+        .accept(ContentType::ApplicationJson)
         .headers([("x-api-key", "abc123")])
         .body(&request)
         .post(&server_url)
@@ -459,7 +554,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // shorthand
     let response_data2: SerdeResponseType = Quyc::json()
-        .api_key("abc123")
+        .auth(AuthMethod::api_key("abc123"))
         .body(&request)
         .post(&server_url)
         .collect_one();
@@ -467,7 +562,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // shorthand - form urlencoded with development config
     let _serde_response_type: SerdeResponseType = Quyc::json()
-        .basic_auth([("user", "password")])
+        .auth(AuthMethod::basic_auth("user".to_string(), Some("password".to_string())))
         .body(&request)
         .post(&server_url)
         .collect_one();
@@ -605,15 +700,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .download_file(progress_config)
         .save("/tmp/large-monitored.bin");
 
-    for progress in progress_stream.take(5) { // Show first 5 progress updates
+    let pb = ProgressBar::new(100);
+    pb.set_style(ProgressStyle::default_bar()
+        .template("{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos:>3}% {msg}")
+        .unwrap()
+        .progress_chars("█▉▊▋▌▍▎▏  "));
+
+    pb.set_message("Starting download...");
+
+    for progress in progress_stream.into_iter() { // Fix the iterator issue
         if let Some(percentage) = progress.progress_percentage() {
-            println!("📊 Progress: {:.1}% ({} bytes)", 
-                     percentage, progress.bytes_written);
+            pb.set_position(percentage as u64);
+            pb.set_message(format!("{} bytes downloaded", progress.bytes_written));
+            
+            if percentage >= 100.0 {
+                break; // Complete download
+            }
         }
     }
 
-    // Give the server a moment to process all requests
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    pb.finish_with_message("✅ Download completed!");
 
     // Properly shut down the server
     server_handle.abort();

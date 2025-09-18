@@ -82,7 +82,7 @@ impl ResumeValidator {
     }
     
     /// Validate if resume is safe for the given download metadata
-    pub async fn validate_resume_capability(
+    pub fn validate_resume_capability(
         &self, 
         metadata: &DownloadMetadata
     ) -> Result<ResumeValidationResult, HttpError> {
@@ -337,25 +337,25 @@ impl ResumeValidator {
 }
 
 /// Convenience function for validating resume capability
-pub async fn validate_resume_capability(
+pub fn validate_resume_capability(
     client: &HttpClient,
     metadata: &DownloadMetadata,
 ) -> Result<ResumeValidationResult, HttpError> {
     let validator = ResumeValidator::new(client.clone());
-    validator.validate_resume_capability(metadata).await
+    validator.validate_resume_capability(metadata)
 }
 
 /// Quick check if download can be safely resumed
-pub async fn can_resume_download(
+pub fn can_resume_download(
     client: &HttpClient,
     metadata: &DownloadMetadata,
 ) -> Result<bool, HttpError> {
-    let result = validate_resume_capability(client, metadata).await?;
+    let result = validate_resume_capability(client, metadata)?;
     Ok(matches!(result, ResumeValidationResult::Valid))
 }
 
 /// Check if partition can be safely resumed
-pub async fn can_resume_partition(
+pub fn can_resume_partition(
     client: &HttpClient,
     url: &str,
     partition_start: u64,

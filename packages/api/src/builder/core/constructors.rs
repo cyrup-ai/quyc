@@ -10,6 +10,7 @@ use super::types::{
     HttpClient, HttpRequest, ContentType, BodyNotSet, JsonPathStreaming
 };
 use super::builder::QuycBuilder;
+use crate::builder::intelligent_headers;
 
 impl QuycBuilder<BodyNotSet> {
     /// Start building a new request with a shared client instance
@@ -96,22 +97,34 @@ impl QuycBuilder<BodyNotSet> {
         }
     }
 
-    /// Shorthand for setting Content-Type to application/json
+    /// Create JSON request with data and set Content-Type to application/json
     #[must_use]
-    pub fn json() -> Self {
+    pub fn json<T: serde::Serialize>(data: &T) -> QuycBuilder<super::types::BodySet> {
         let client = HttpClient::default();
-        Self::new(&client).content_type(ContentType::ApplicationJson)
+        Self::new(&client)
+            .content_type(ContentType::ApplicationJson)
+            .body(data)
     }
 
-    /// Shorthand for setting Content-Type to application/x-www-form-urlencoded
-    ///
-    /// # Returns
-    /// `Self` for method chaining
+    /// Create form request with data and set Content-Type to application/x-www-form-urlencoded
     #[must_use]
-    pub fn form_urlencoded() -> Self {
+    pub fn form<T: serde::Serialize>(data: &T) -> QuycBuilder<super::types::BodySet> {
         let client = HttpClient::default();
-        Self::new(&client).content_type(ContentType::ApplicationFormUrlEncoded)
+        Self::new(&client)
+            .content_type(ContentType::ApplicationFormUrlEncoded)
+            .body(data)
     }
+
+    /// Create request with intelligent Content-Type detection based on data type
+    #[must_use]
+    pub fn auto<T: serde::Serialize + 'static>(data: &T) -> QuycBuilder<super::types::BodySet> {
+        let client = HttpClient::default();
+        let content_type = intelligent_headers::detect_content_type::<T>();
+        Self::new(&client)
+            .content_type(content_type)
+            .body(data)
+    }
+
 
     /// Configure `JSONPath` streaming for array responses
     ///

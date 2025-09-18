@@ -7,6 +7,7 @@ pub mod auth;
 pub mod body;
 pub mod core;
 pub mod headers;
+pub mod intelligent_headers;
 pub mod methods;
 
 // Re-export all public types for convenience

@@ -188,7 +188,7 @@ impl CacheMiddleware {
     }
     
     /// Start building cache entry for a request
-    fn start_cache_entry(&self, context: RequestContext, status: http::StatusCode, headers: http::HeaderMap) {
+    fn start_cache_entry(&self, context: &RequestContext, status: http::StatusCode, headers: http::HeaderMap) {
         if !self.enabled {
             return;
         }
@@ -319,9 +319,9 @@ impl Middleware for CacheMiddleware {
             HttpChunk::Headers(status, headers) => {
                 if *status == http::StatusCode::NOT_MODIFIED {
                     // 🎯 HANDLE 304 NOT MODIFIED
-                    return self.handle_304_response(context, headers);
+                    return Ok(self.handle_304_response(context, headers));
                 }
-                self.start_cache_entry(context.clone(), *status, headers.clone());
+                self.start_cache_entry(context, *status, headers.clone());
                 Ok(ChunkProcessResult::Continue)
             }
             HttpChunk::Data(data) => {
@@ -365,19 +365,19 @@ impl CacheMiddleware {
         &self,
         context: &RequestContext,
         headers: &http::HeaderMap,
-    ) -> crate::error::Result<ChunkProcessResult> {
+    ) -> ChunkProcessResult {
         let cache_key = Self::generate_cache_key(context);
         
         if let Some(mut cached_entry) = self.cache().get_cached_chunks(&cache_key) {
             // 📋 UPDATE CACHE METADATA FROM 304 HEADERS (RFC 7234 requirement)
-            self.update_cache_from_304_headers(&mut cached_entry, headers);
+            Self::update_cache_from_304_headers(&mut cached_entry, headers);
             self.cache().store_entry(&cache_key, cached_entry.clone());
             
             // 🚀 EMIT CACHED CHUNKS DIRECTLY TO USER STREAM
-            self.emit_cached_response_to_user(cached_entry, context);
+            Self::emit_cached_response_to_user(cached_entry, context);
             
             // ✋ SUPPRESS ORIGINAL 304 CHUNKS
-            return Ok(ChunkProcessResult::Suppress);
+            return ChunkProcessResult::Suppress;
         }
         
         // Cache miss - shouldn't happen with proper implementation
@@ -386,12 +386,11 @@ impl CacheMiddleware {
             request_id = %context.request_id,
             "Received 304 but no cached entry found"
         );
-        Ok(ChunkProcessResult::Continue)
+        ChunkProcessResult::Continue
     }
     
     /// Update cache metadata from 304 response headers per RFC 7234
     fn update_cache_from_304_headers(
-        &self,
         cached_entry: &mut CacheEntry,
         response_headers: &http::HeaderMap,
     ) {
@@ -449,7 +448,6 @@ impl CacheMiddleware {
     
     /// Emit cached response chunks directly to user stream
     fn emit_cached_response_to_user(
-        &self,
         cached_entry: CacheEntry,
         context: &RequestContext,
     ) {

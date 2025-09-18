@@ -89,7 +89,10 @@ impl PartitionRetryManager {
     }
     
     /// Check if any partitions are ready for retry and spawn them
-    pub async fn process_retries(&mut self) {
+    ///
+    /// # Panics
+    /// Panics if time calculations overflow when computing retry delays
+    pub fn process_retries(&mut self) {
         let now = Instant::now();
         let mut ready_retries = Vec::new();
         
@@ -139,7 +142,7 @@ impl PartitionRetryManager {
                 Err(e) => {
                     let _ = chunk_sender.try_send(crate::operations::partition_downloader::PartitionChunk::Error {
                         partition_id,
-                        error: format!("Failed to create tokio runtime for retry: {}", e),
+                        error: format!("Failed to create tokio runtime for retry: {e}"),
                     });
                     return;
                 }
@@ -248,8 +251,8 @@ impl RetryCoordinator {
     }
     
     /// Process pending retries
-    pub async fn process_retries(&mut self) {
-        self.retry_manager.process_retries().await;
+    pub fn process_retries(&mut self) {
+        self.retry_manager.process_retries();
     }
     
     /// Check if all partitions are complete (success or permanent failure)

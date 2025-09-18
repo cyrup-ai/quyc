@@ -85,6 +85,7 @@ impl DownloadOperation {
     }
     
     /// Enable partitioned downloads with target path
+    #[must_use]
     pub fn with_partitions(mut self, target_path: impl AsRef<Path>) -> Self {
         self.partition_manager = Some(PartitionManager::new(self.config.clone(), target_path));
         self

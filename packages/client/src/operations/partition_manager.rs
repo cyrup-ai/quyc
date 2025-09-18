@@ -23,7 +23,9 @@ impl PartitionManager {
     pub fn new(config: DownloadConfig, target_path: impl AsRef<Path>) -> Self {
         let base_path = target_path.as_ref().to_path_buf();
         let metadata_path = Self::generate_metadata_path(&base_path);
-        let part_paths = Self::generate_part_paths(&base_path, config.partition_count.unwrap_or(1) as u8);
+        let partition_count = u8::try_from(config.partition_count.unwrap_or(1))
+            .unwrap_or(1); // Fallback to 1 if conversion fails
+        let part_paths = Self::generate_part_paths(&base_path, partition_count);
         
         Self {
             config,
