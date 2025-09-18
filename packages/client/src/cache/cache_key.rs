@@ -50,7 +50,7 @@ impl CacheKey {
         }
     }
 
-    /// Create cache key directly from HttpRequest (convenience method)
+    /// Create cache key directly from `HttpRequest` (convenience method)
     #[must_use]
     pub fn from_request(request: &HttpRequest) -> Self {
         // Extract cache-relevant headers
@@ -179,7 +179,7 @@ impl std::hash::Hash for CacheKey {
     }
 }
 
-/// Extract headers that affect caching behavior from HttpRequest (RFC 9111 compliant)
+/// Extract headers that affect caching behavior from `HttpRequest` (RFC 9111 compliant)
 fn extract_cache_relevant_headers(request: &HttpRequest) -> HashMap<String, String> {
     request.headers()
         .iter()

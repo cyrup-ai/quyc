@@ -160,6 +160,22 @@ impl RetryPolicy {
                 // Retry on server errors (5xx) and some client errors (429)
                 status.as_u16() >= 500 || status.as_u16() == 429
             }
+            // Partition errors may be retryable depending on the specific error
+            crate::error::types::Kind::Partition(partition_error) => {
+                use crate::error::types::PartitionError;
+                match partition_error {
+                    // Non-retryable errors - server limitations or configuration issues
+                    PartitionError::RangeNotSupported { .. } 
+                    | PartitionError::StaleDownload { .. } 
+                    | PartitionError::PartitionAdjustmentFailed { .. } => false,
+                    
+                    // Retryable errors - may be transient issues
+                    PartitionError::CorruptedPartition { .. } 
+                    | PartitionError::IntegrityCheckFailed { .. } 
+                    | PartitionError::ResumeValidationFailed { .. } 
+                    | PartitionError::CapabilityDetectionFailed { .. } => true,
+                }
+            }
             // All other error types are not retryable
             crate::error::types::Kind::Builder 
             | crate::error::types::Kind::Redirect 

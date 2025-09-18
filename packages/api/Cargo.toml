@@ -64,6 +64,10 @@ env_logger = "0.11"
 name = "fluent_builder"
 path = "../../examples/fluent_builder.rs"
 
+[[example]]
+name = "partitioned_download"
+path = "../../examples/partitioned_download.rs"
+
 
 [features]
 default = []

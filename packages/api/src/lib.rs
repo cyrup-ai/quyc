@@ -17,6 +17,12 @@ pub use quyc_client::{
 };
 pub use quyc_client::builder::fluent::DownloadBuilder;
 
+// Re-export download configuration and trait for partitioned downloads
+pub use quyc_client::operations::{
+    download_config::DownloadConfig,
+    into_download::IntoDownload,
+};
+
 /// Error chunk for `MessageChunk` pattern compatibility
 #[derive(Debug, Clone)]
 pub struct BadChunk {

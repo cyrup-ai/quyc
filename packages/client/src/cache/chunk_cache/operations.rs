@@ -43,7 +43,7 @@ impl HttpChunkCache {
         }
     }
 
-    /// Serve cached chunks while preserving boundaries (replaces entry_to_response)
+    /// Serve cached chunks while preserving boundaries (replaces `entry_to_response`)
     pub fn serve_cached_chunks(
         &self, 
         key: &CacheKey,
@@ -183,7 +183,8 @@ impl HttpChunkCache {
         }
     }
 
-    /// Store cache entry directly in SkipMap with proper memory accounting
+    /// Store cache entry directly in `SkipMap` with proper memory accounting
+    #[allow(clippy::needless_pass_by_value)] // Entry is consumed and stored, ownership transfer is intentional
     pub fn store_entry(&self, key: &CacheKey, entry: CacheEntry) {
         if self.config.max_entries == 0 {
             return; // Caching disabled

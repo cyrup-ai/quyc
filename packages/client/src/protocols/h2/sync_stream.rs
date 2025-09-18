@@ -1,6 +1,6 @@
 //! Synchronous stream wrappers for HTTP/2 protocol
 //!
-//! Provides AsyncRead/AsyncWrite implementations for std::net types using cooperative polling,
+//! Provides AsyncRead/AsyncWrite implementations for `std::net` types using cooperative polling,
 //! eliminating tokio runtime dependencies while maintaining compatibility with h2 crate.
 
 use std::pin::Pin;
@@ -11,9 +11,9 @@ use crossbeam_utils::Backoff;
 
 /// Synchronous TCP stream wrapper that implements AsyncRead/AsyncWrite
 /// 
-/// Wraps std::net::TcpStream and provides async traits using cooperative polling,
+/// Wraps `std::net::TcpStream` and provides async traits using cooperative polling,
 /// following the same pattern as HTTP/3 strategy. This eliminates the need for 
-/// tokio::net::TcpStream and tokio runtime context.
+/// `tokio::net::TcpStream` and tokio runtime context.
 #[derive(Debug)]
 pub struct SyncTcpStreamWrapper {
     stream: std::net::TcpStream,
@@ -22,7 +22,7 @@ pub struct SyncTcpStreamWrapper {
 }
 
 impl SyncTcpStreamWrapper {
-    /// Create new wrapper from std::net::TcpStream
+    /// Create new wrapper from `std::net::TcpStream`
     pub fn new(stream: std::net::TcpStream) -> io::Result<Self> {
         // Ensure stream is non-blocking for cooperative polling
         stream.set_nonblocking(true)?;
@@ -127,8 +127,8 @@ impl Unpin for SyncTcpStreamWrapper {}
 
 /// Synchronous TLS stream wrapper that implements AsyncRead/AsyncWrite
 ///
-/// Wraps rustls::Stream over std::net::TcpStream and provides async traits using 
-/// cooperative polling, maintaining consistency with SyncTcpStreamWrapper.
+/// Wraps `rustls::Stream` over `std::net::TcpStream` and provides async traits using 
+/// cooperative polling, maintaining consistency with `SyncTcpStreamWrapper`.
 #[derive(Debug)]
 pub struct SyncTlsStreamWrapper<T> {
     stream: T,

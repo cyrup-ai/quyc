@@ -327,17 +327,13 @@ impl H2ConnectionHelper {
                         emit!(sender, HttpChunk::Error(format!("Send empty body error: {e}")));
                         return;
                     }
-                } else {
-                    if let Err(e) = request_stream.send_data(body, true) {
-                        emit!(sender, HttpChunk::Error(format!("Send body error: {e}")));
-                        return;
-                    }
-                }
-            } else {
-                if let Err(e) = request_stream.send_data(bytes::Bytes::new(), true) {
-                    emit!(sender, HttpChunk::Error(format!("Send no body error: {e}")));
+                } else if let Err(e) = request_stream.send_data(body, true) {
+                    emit!(sender, HttpChunk::Error(format!("Send body error: {e}")));
                     return;
                 }
+            } else if let Err(e) = request_stream.send_data(bytes::Bytes::new(), true) {
+                emit!(sender, HttpChunk::Error(format!("Send no body error: {e}")));
+                return;
             }
         
             // Process response with elite polling

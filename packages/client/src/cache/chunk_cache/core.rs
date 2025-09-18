@@ -100,25 +100,22 @@ impl HttpChunkCache {
             loop {
                 interval.tick().await;
                 
-                match cache_weak.upgrade() {
-                    Some(cache) => {
-                        let start = std::time::Instant::now();
-                        cache.cleanup_expired();
-                        let elapsed = start.elapsed();
-                        
-                        tracing::debug!(
-                            target: "quyc::cache::cleanup",
-                            elapsed_ms = elapsed.as_millis(),
-                            "Background cache cleanup completed"
-                        );
-                    }
-                    None => {
-                        tracing::info!(
-                            target: "quyc::cache::cleanup", 
-                            "Cache dropped, stopping cleanup task"
-                        );
-                        break;
-                    }
+                if let Some(cache) = cache_weak.upgrade() {
+                    let start = std::time::Instant::now();
+                    cache.cleanup_expired();
+                    let elapsed = start.elapsed();
+                    
+                    tracing::debug!(
+                        target: "quyc::cache::cleanup",
+                        elapsed_ms = elapsed.as_millis(),
+                        "Background cache cleanup completed"
+                    );
+                } else {
+                    tracing::info!(
+                        target: "quyc::cache::cleanup", 
+                        "Cache dropped, stopping cleanup task"
+                    );
+                    break;
                 }
             }
         })

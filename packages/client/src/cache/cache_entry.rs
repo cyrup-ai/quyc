@@ -96,8 +96,8 @@ impl CacheEntry {
     /// Returns Some(instant) for cacheable responses, None for non-cacheable
     fn parse_expires(headers: &http::HeaderMap) -> Option<Instant> {
         // Check for explicit no-cache directives first
-        if let Some(cache_control) = headers.get("cache-control") {
-            if let Some(cache_control_str) = cache_control.to_str().ok() {
+        if let Some(cache_control) = headers.get("cache-control")
+            && let Ok(cache_control_str) = cache_control.to_str() {
                 let cache_control_lower = cache_control_str.to_lowercase();
                 
                 // RFC 9111: no-cache, no-store, private = don't cache
@@ -115,7 +115,6 @@ impl CacheEntry {
                     return Some(Instant::now() + Duration::from_secs(max_age));
                 }
             }
-        }
 
         // Fall back to Expires header
         if let Some(expires) = headers.get("expires")
@@ -128,9 +127,8 @@ impl CacheEntry {
             if duration_since_unix > now_since_unix {
                 let ttl = duration_since_unix - now_since_unix;
                 return Some(Instant::now() + ttl);
-            } else {
-                return None; // Expired in the past = don't cache
             }
+            return None; // Expired in the past = don't cache
         }
 
         // RFC 9111: No explicit caching headers = don't cache
@@ -176,7 +174,7 @@ impl CacheEntry {
         self.created_at.elapsed()
     }
 
-    /// Convert headers to HeaderMap for HttpChunk compatibility
+    /// Convert headers to `HeaderMap` for `HttpChunk` compatibility
     pub fn headers_as_map(&self) -> http::HeaderMap {
         let mut header_map = http::HeaderMap::new();
         for header in &self.headers {

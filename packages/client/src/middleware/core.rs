@@ -1,7 +1,7 @@
 //! Core middleware traits and request context
 //!
 //! Defines the fundamental Middleware trait for cross-cutting concerns like caching,
-//! authentication, logging, and metrics. Provides RequestContext for correlating
+//! authentication, logging, and metrics. Provides `RequestContext` for correlating
 //! chunks back to their originating requests.
 
 use crate::prelude::*;
@@ -44,6 +44,9 @@ pub trait Middleware: Send + Sync {
     /// # Returns
     /// * `Ok(HttpRequest)` - Modified request to continue processing
     /// * `Err(HttpError)` - Error to abort request processing
+    ///
+    /// # Errors
+    /// Returns `HttpError` if request processing fails and should be aborted
     fn process_request(&self, request: HttpRequest) -> crate::error::Result<HttpRequest> {
         Ok(request) // Default: pass through unchanged
     }
@@ -62,6 +65,9 @@ pub trait Middleware: Send + Sync {
     /// * `Ok(ChunkProcessResult::Continue)` - Continue processing, emit chunk to user
     /// * `Ok(ChunkProcessResult::Suppress)` - Suppress chunk, middleware handled it
     /// * `Err(HttpError)` - Log error but continue (non-fatal)
+    ///
+    /// # Errors
+    /// Returns `HttpError` for non-fatal errors that should be logged but not stop processing
     fn process_chunk(&self, chunk: &HttpChunk, context: &RequestContext) -> crate::error::Result<ChunkProcessResult> {
         let _ = (chunk, context); // Suppress unused warnings
         Ok(ChunkProcessResult::Continue) // Default: pass through unchanged
@@ -70,6 +76,9 @@ pub trait Middleware: Send + Sync {
     /// Optional: Called when request processing begins
     /// 
     /// Useful for initializing per-request state, starting timers, etc.
+    ///
+    /// # Errors
+    /// Returns `HttpError` if request initialization fails
     fn on_request_start(&self, context: &RequestContext) -> crate::error::Result<()> {
         let _ = context; // Suppress unused warnings
         Ok(())
@@ -82,6 +91,9 @@ pub trait Middleware: Send + Sync {
     /// # Arguments
     /// * `context` - Request context for correlation
     /// * `success` - Whether request completed successfully
+    ///
+    /// # Errors
+    /// Returns `HttpError` if cleanup operations fail
     fn on_request_complete(&self, context: &RequestContext, success: bool) -> crate::error::Result<()> {
         let _ = (context, success); // Suppress unused warnings
         Ok(())
@@ -126,10 +138,11 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    /// Convert Protocol enum to http::Version for cache entries
+    /// Convert Protocol enum to `http::Version` for cache entries
     /// 
     /// Maps internal protocol representation to standard HTTP version constants
     /// for proper cache metadata storage and protocol tracking.
+    #[must_use] 
     pub fn to_http_version(&self) -> http::Version {
         match self {
             Protocol::Http2 => http::Version::HTTP_2,
@@ -148,7 +161,7 @@ impl RequestContext {
         Self {
             request_id: uuid::Uuid::new_v4(),
             method: request.method().to_string(),
-            uri: request.uri().to_string(),
+            uri: request.uri().clone(),
             headers: request.headers()
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
@@ -160,6 +173,7 @@ impl RequestContext {
     }
     
     /// Get elapsed time since request started
+    #[must_use] 
     pub fn elapsed(&self) -> std::time::Duration {
         self.start_time.elapsed()
     }
@@ -174,6 +188,7 @@ impl RequestContext {
     }
     
     /// Get tag value by key
+    #[must_use] 
     pub fn get_tag(&self, key: &str) -> Option<&String> {
         self.tags.get(key)
     }
@@ -183,6 +198,7 @@ impl RequestContext {
     /// Returns headers that should be included in cache key calculation:
     /// - accept, accept-language, accept-encoding (content negotiation)
     /// - authorization (user-specific content)
+    #[must_use] 
     pub fn cache_relevant_headers(&self) -> Vec<(String, String)> {
         self.headers
             .iter()

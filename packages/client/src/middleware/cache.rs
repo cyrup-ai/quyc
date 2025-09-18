@@ -24,7 +24,7 @@ struct EmissionContext {
 
 thread_local! {
     /// Thread-local emission context for cache serving during 304 responses
-    static CURRENT_EMISSION_CONTEXT: RefCell<Option<EmissionContext>> = RefCell::new(None);
+    static CURRENT_EMISSION_CONTEXT: RefCell<Option<EmissionContext>> = const { RefCell::new(None) };
 }
 
 /// Set emission context for current thread (called by adapters)
@@ -53,10 +53,10 @@ pub struct CacheMiddleware {
     /// Whether caching is enabled
     enabled: bool,
     
-    /// Cache instance to use (defaults to GLOBAL_CACHE if None)
+    /// Cache instance to use (defaults to `GLOBAL_CACHE` if None)
     cache_instance: Option<std::sync::Arc<crate::cache::HttpChunkCache>>,
     
-    /// Active cache entries being built (request_id -> partial entry)
+    /// Active cache entries being built (`request_id` -> partial entry)
     active_entries: RwLock<HashMap<Uuid, PartialCacheEntry>>,
 }
 
@@ -87,6 +87,7 @@ impl CacheMiddleware {
     /// 
     /// # Arguments
     /// * `enabled` - Whether caching should be enabled
+    #[must_use] 
     pub fn new(enabled: bool) -> Self {
         Self {
             enabled,
@@ -109,11 +110,13 @@ impl CacheMiddleware {
     }
     
     /// Create cache middleware with caching enabled
+    #[must_use] 
     pub fn enabled() -> Self {
         Self::new(true)
     }
     
     /// Create cache middleware with caching disabled
+    #[must_use] 
     pub fn disabled() -> Self {
         Self::new(false)
     }
@@ -124,7 +127,7 @@ impl CacheMiddleware {
     }
     
     /// Generate cache key from request context
-    fn generate_cache_key(&self, context: &RequestContext) -> CacheKey {
+    fn generate_cache_key(context: &RequestContext) -> CacheKey {
         let cache_headers = context.cache_relevant_headers();
         let headers_map = cache_headers
             .into_iter()
@@ -138,7 +141,7 @@ impl CacheMiddleware {
     }
     
     /// Check if response should be cached based on headers
-    fn should_cache_response(&self, status: http::StatusCode, headers: &http::HeaderMap, method: &str) -> bool {
+    fn should_cache_response(status: http::StatusCode, headers: &http::HeaderMap, method: &str) -> bool {
         // RFC 9110: Only cache safe, idempotent methods by default
         let method_upper = method.to_uppercase();
         if !matches!(method_upper.as_str(), "GET" | "HEAD" | "OPTIONS") {
@@ -156,8 +159,8 @@ impl CacheMiddleware {
         }
         
         // Check for explicit no-cache directives
-        if let Some(cache_control) = headers.get("cache-control") {
-            if let Ok(cache_control_str) = cache_control.to_str() {
+        if let Some(cache_control) = headers.get("cache-control")
+            && let Ok(cache_control_str) = cache_control.to_str() {
                 let cache_control_lower = cache_control_str.to_lowercase();
                 
                 // Check for no-cache, no-store, or private directives
@@ -172,16 +175,13 @@ impl CacheMiddleware {
                     return false;
                 }
             }
-        }
         
         // Check for Pragma: no-cache (HTTP/1.0 legacy)
-        if let Some(pragma) = headers.get("pragma") {
-            if let Ok(pragma_str) = pragma.to_str() {
-                if pragma_str.to_lowercase().contains("no-cache") {
+        if let Some(pragma) = headers.get("pragma")
+            && let Ok(pragma_str) = pragma.to_str()
+                && pragma_str.to_lowercase().contains("no-cache") {
                     return false;
                 }
-            }
-        }
         
         // Default to allowing caching for success responses
         true
@@ -193,7 +193,7 @@ impl CacheMiddleware {
             return;
         }
         
-        let should_cache = self.should_cache_response(status, &headers, &context.method);
+        let should_cache = Self::should_cache_response(status, &headers, &context.method);
         
         let entry = PartialCacheEntry {
             context: context.clone(),
@@ -215,9 +215,9 @@ impl CacheMiddleware {
             return;
         }
         
-        if let Ok(mut active) = self.active_entries.write() {
-            if let Some(entry) = active.get_mut(&request_id) {
-                if entry.should_cache {
+        if let Ok(mut active) = self.active_entries.write()
+            && let Some(entry) = active.get_mut(&request_id)
+                && entry.should_cache {
                     const MAX_CACHEABLE_SIZE: usize = 10 * 1024 * 1024; // 10MB limit
                     
                     if entry.total_body_size + chunk_data.len() <= MAX_CACHEABLE_SIZE {
@@ -235,8 +235,6 @@ impl CacheMiddleware {
                         );
                     }
                 }
-            }
-        }
     }
     
     /// Finalize and store cache entry
@@ -245,10 +243,10 @@ impl CacheMiddleware {
             return;
         }
         
-        if let Ok(mut active) = self.active_entries.write() {
-            if let Some(entry) = active.remove(&context.request_id) {
-                if entry.should_cache && !entry.body_chunks.is_empty() {
-                    if let (Some(status), Some(headers)) = (entry.status, entry.headers) {
+        if let Ok(mut active) = self.active_entries.write()
+            && let Some(entry) = active.remove(&context.request_id)
+                && entry.should_cache && !entry.body_chunks.is_empty()
+                    && let (Some(status), Some(headers)) = (entry.status, entry.headers) {
                         // Convert headers to our format
                         let header_vec: Vec<crate::http::response::HttpHeader> = headers
                             .iter()
@@ -269,7 +267,7 @@ impl CacheMiddleware {
                         );
                         
                         // Generate cache key and store
-                        let cache_key = self.generate_cache_key(&entry.context);
+                        let cache_key = Self::generate_cache_key(&entry.context);
                         self.cache().store_entry(&cache_key, cache_entry);
                         
                         tracing::debug!(
@@ -281,9 +279,6 @@ impl CacheMiddleware {
                             "Response successfully cached with preserved chunk boundaries"
                         );
                     }
-                }
-            }
-        }
     }
 }
 
@@ -296,7 +291,7 @@ impl Middleware for CacheMiddleware {
         
         // Create temporary context for cache key generation
         let temp_context = RequestContext::new(&request, crate::middleware::Protocol::Http2);
-        let cache_key = self.generate_cache_key(&temp_context);
+        let cache_key = Self::generate_cache_key(&temp_context);
         
         // Check for existing cached response
         if let Some(cached_entry) = self.cache().get_cached_chunks(&cache_key) {
@@ -371,7 +366,7 @@ impl CacheMiddleware {
         context: &RequestContext,
         headers: &http::HeaderMap,
     ) -> crate::error::Result<ChunkProcessResult> {
-        let cache_key = self.generate_cache_key(context);
+        let cache_key = Self::generate_cache_key(context);
         
         if let Some(mut cached_entry) = self.cache().get_cached_chunks(&cache_key) {
             // 📋 UPDATE CACHE METADATA FROM 304 HEADERS (RFC 7234 requirement)
@@ -409,21 +404,19 @@ impl CacheMiddleware {
         }
         
         // Update ETag if provided
-        if let Some(etag) = response_headers.get("etag") {
-            if let Ok(etag_str) = etag.to_str() {
+        if let Some(etag) = response_headers.get("etag")
+            && let Ok(etag_str) = etag.to_str() {
                 cached_entry.etag = Some(etag_str.to_string());
             }
-        }
         
         // Update Last-Modified if provided
-        if let Some(last_modified) = response_headers.get("last-modified") {
-            if let Ok(lm_str) = last_modified.to_str() {
+        if let Some(last_modified) = response_headers.get("last-modified")
+            && let Ok(lm_str) = last_modified.to_str() {
                 use crate::cache::http_date::httpdate;
                 if let Ok(lm_time) = httpdate::parse_http_date(lm_str) {
                     cached_entry.last_modified = Some(lm_time);
                 }
             }
-        }
         
         // Update other cacheable headers from 304 response
         for (name, value) in response_headers {
@@ -445,11 +438,10 @@ impl CacheMiddleware {
         if let Ok(cache_control_str) = cache_control.to_str() {
             for directive in cache_control_str.split(',') {
                 let directive = directive.trim();
-                if directive.starts_with("max-age=") {
-                    if let Ok(seconds) = directive[8..].parse::<u64>() {
+                if directive.starts_with("max-age=")
+                    && let Ok(seconds) = directive[8..].parse::<u64>() {
                         return Some(Instant::now() + Duration::from_secs(seconds));
                     }
-                }
             }
         }
         None
@@ -483,7 +475,7 @@ impl CacheMiddleware {
                 tracing::info!(
                     target: "quyc::middleware::cache",
                     request_id = %context.request_id,
-                    cache_key = %self.generate_cache_key(context).url,
+                    cache_key = %Self::generate_cache_key(context).url,
                     "304 Not Modified handled - served cached content to user"
                 );
             }

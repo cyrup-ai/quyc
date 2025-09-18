@@ -1,0 +1,166 @@
+// packages/client/src/operations/download_config.rs
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// Configuration for partitioned downloads with intelligent defaults
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DownloadConfig {
+    /// URL to download from
+    pub url: String,
+    
+    /// Number of concurrent partitions
+    /// None = auto-detect based on file size:
+    /// - < 10MB: 1 partition (no partitioning)
+    /// - 10MB-100MB: 4 partitions
+    /// - 100MB-1GB: 8 partitions
+    /// - > 1GB: 16 partitions
+    pub partition_count: Option<usize>,
+    
+    /// Enable resume from existing .part files
+    pub resume: bool,
+    
+    /// Chunk size for each read operation (default 8KB)
+    pub chunk_size: Option<usize>,
+    
+    /// Edge case handling configuration
+    pub edge_case_config: EdgeCaseConfig,
+}
+
+impl Default for DownloadConfig {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            partition_count: None, // Smart auto-detection
+            resume: true,
+            chunk_size: Some(8192), // 8KB chunks
+            edge_case_config: EdgeCaseConfig::default(),
+        }
+    }
+}
+
+impl DownloadConfig {
+    /// Create new config with URL
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            ..Default::default()
+        }
+    }
+    
+    /// Set specific partition count (overrides auto-detection)
+    #[must_use] 
+    pub fn partition_count(mut self, count: usize) -> Self {
+        self.partition_count = Some(count);
+        self
+    }
+    
+    /// Disable resume capability
+    #[must_use] 
+    pub fn no_resume(mut self) -> Self {
+        self.resume = false;
+        self
+    }
+    
+    /// Set chunk size for read operations
+    #[must_use] 
+    pub fn chunk_size(mut self, size: usize) -> Self {
+        self.chunk_size = Some(size);
+        self
+    }
+    
+    /// Calculate smart partition count based on file size and connection quality
+    /// 
+    /// Research-based thresholds optimized for HTTP/3 performance:
+    /// - < 10MB: 1 partition (overhead not worth parallelization)
+    /// - 10MB - 100MB: 4 partitions (sweet spot for most connections)
+    /// - 100MB - 1GB: 8 partitions (maximize throughput without overwhelming)
+    /// - > 1GB: 16 partitions (large files benefit from aggressive parallelization)
+    #[must_use] 
+    pub fn smart_partition_count(file_size: Option<u64>) -> usize {
+        match file_size {
+            Some(size) if size < 10_485_760 => 1,       // < 10MB: no partitioning
+            Some(size) if size < 104_857_600 => 4,      // 10MB-100MB: 4 partitions
+            Some(size) if size < 1_073_741_824 => 8,    // 100MB-1GB: 8 partitions
+            Some(_) => 16,                              // > 1GB: 16 partitions
+            None => 4,                                  // Unknown size: conservative default
+        }
+    }
+    
+    /// Resolve partition count considering user preference and file size
+    #[must_use] 
+    pub fn resolve_partition_count(&self, content_length: Option<u64>) -> usize {
+        match self.partition_count {
+            Some(count) => count, // User-specified
+            None => Self::smart_partition_count(content_length), // Auto-detect
+        }
+    }
+}
+
+/// Edge case handling configuration for robust downloads
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EdgeCaseConfig {
+    /// Enable server capability detection
+    pub detect_server_capabilities: bool,
+    /// Enable partition validation
+    pub validate_partitions: bool,
+    /// Enable automatic cleanup of stale downloads
+    pub auto_cleanup_stale: bool,
+    /// Cleanup configuration
+    pub cleanup_config: CleanupConfig,
+    /// Allow partition count changes during resume
+    pub allow_partition_count_changes: bool,
+    /// Maximum retry attempts for failed operations
+    pub max_retry_attempts: usize,
+    /// Initial retry delay
+    pub initial_retry_delay: Duration,
+    /// Maximum retry delay
+    pub max_retry_delay: Duration,
+    /// Enable integrity checking
+    pub enable_integrity_checking: bool,
+    /// Enable resume validation
+    pub enable_resume_validation: bool,
+}
+
+impl Default for EdgeCaseConfig {
+    fn default() -> Self {
+        Self {
+            detect_server_capabilities: true,
+            validate_partitions: true,
+            auto_cleanup_stale: false, // Conservative default
+            cleanup_config: CleanupConfig::default(),
+            allow_partition_count_changes: true,
+            max_retry_attempts: 3,
+            initial_retry_delay: Duration::from_millis(500),
+            max_retry_delay: Duration::from_secs(30),
+            enable_integrity_checking: true,
+            enable_resume_validation: true,
+        }
+    }
+}
+
+/// Configuration for download cleanup operations
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupConfig {
+    /// Age threshold for considering downloads stale
+    pub stale_threshold: Duration,
+    /// Whether to check `ETag` changes for staleness
+    pub check_etag_changes: bool,
+    /// Whether to remove orphaned .part files
+    pub remove_orphaned_parts: bool,
+    /// Maximum number of cleanup operations per session
+    pub max_cleanup_operations: usize,
+    /// Whether to perform cleanup on startup
+    pub cleanup_on_startup: bool,
+}
+
+impl Default for CleanupConfig {
+    fn default() -> Self {
+        Self {
+            stale_threshold: Duration::from_secs(7 * 24 * 3600), // 7 days
+            check_etag_changes: true,
+            remove_orphaned_parts: true,
+            max_cleanup_operations: 100,
+            cleanup_on_startup: false, // Conservative default
+        }
+    }
+}

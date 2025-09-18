@@ -15,7 +15,7 @@ use axum::{
 
 use cyrup_sugars::prelude::*;
 use ystream::prelude::MessageChunk;
-use quyc::{Http3, ContentType, HttpChunk, BadChunk};
+use quyc::{Http3, ContentType, HttpChunk, BadChunk, DownloadConfig};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 
@@ -569,6 +569,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .put(&binary_url)
         .collect_one();
     println!("📤 PUT Binary Response: {:#?}", binary_response);
+
+    // Advanced partitioned download example
+    println!("\n🧪 Testing advanced partitioned downloads...");
+
+    // Simple backward-compatible download
+    let simple_csv = Http3::json()
+        .headers([("x-api-key", "abc123")])
+        .download_file(&csv_url) // Still works with &str
+        .save("/tmp/simple.csv")
+        .collect_one();
+    println!("📥 Simple download: {:?}", simple_csv);
+
+    // Advanced partitioned download with manual configuration
+    let advanced_config = DownloadConfig::new(&csv_url)
+        .partition_count(4)    // Force 4 partitions even for small file
+        .chunk_size(8192)      // 8KB chunks
+        .no_resume();          // Disable resume for testing
+
+    let partitioned_result = Http3::json()
+        .debug() // Show partition coordination logs
+        .headers([("x-api-key", "abc123")])
+        .download_file(advanced_config)
+        .save("/tmp/partitioned.csv")
+        .collect_one();
+    println!("📥 Partitioned download: {:?}", partitioned_result);
+
+    // Progress monitoring example
+    let large_url = format!("http://{}/download/large-file.bin", local_addr);
+    let progress_config = DownloadConfig::new(&large_url)
+        .partition_count(8);
+
+    println!("📊 Monitoring download progress...");
+    let progress_stream = Http3::json()
+        .download_file(progress_config)
+        .save("/tmp/large-monitored.bin");
+
+    for progress in progress_stream.take(5) { // Show first 5 progress updates
+        if let Some(percentage) = progress.progress_percentage() {
+            println!("📊 Progress: {:.1}% ({} bytes)", 
+                     percentage, progress.bytes_written);
+        }
+    }
 
     // Give the server a moment to process all requests
     std::thread::sleep(std::time::Duration::from_millis(500));

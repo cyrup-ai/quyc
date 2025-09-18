@@ -389,7 +389,7 @@ impl ConnectionManager {
                                 "Individual connection close timeout"
                             );
                             ystream::emit!(sender, FrameChunk::Error {
-                                message: format!("Connection {} close timeout", index)
+                                message: format!("Connection {index} close timeout")
                             });
                             break; // Move to next connection
                         }

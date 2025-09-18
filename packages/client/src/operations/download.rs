@@ -4,11 +4,17 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method};
 use ystream::AsyncStream;
 use bytes::Bytes;
 use std::time::Instant;
+use std::path::Path;
 use url::Url;
 
 use crate::{
     client::HttpClient, http::request::HttpRequest, operations::HttpOperation,
     http::response::HttpBodyChunk,
+    operations::{
+        download_config::DownloadConfig,
+        partition_manager::PartitionManager,
+        partitioned_download,
+    },
 };
 
 /// Type alias for download stream
@@ -20,6 +26,10 @@ pub struct DownloadOperation {
     url: String,
     headers: HeaderMap,
     resume_from: Option<u64>,
+    
+    // New fields for partitioned downloads
+    partition_manager: Option<PartitionManager>,
+    config: DownloadConfig,
 }
 
 impl DownloadOperation {
@@ -29,9 +39,11 @@ impl DownloadOperation {
     pub fn new(client: HttpClient, url: String) -> Self {
         Self {
             client,
-            url,
+            url: url.clone(),
             headers: HeaderMap::new(),
             resume_from: None,
+            partition_manager: None,
+            config: DownloadConfig::new(url),
         }
     }
 
@@ -62,6 +74,19 @@ impl DownloadOperation {
     #[must_use] 
     pub fn resume_from(mut self, offset: u64) -> Self {
         self.resume_from = Some(offset);
+        self
+    }
+
+    /// Set download configuration for partitioned downloads
+    #[must_use] 
+    pub fn with_config(mut self, config: DownloadConfig) -> Self {
+        self.config = config;
+        self
+    }
+    
+    /// Enable partitioned downloads with target path
+    pub fn with_partitions(mut self, target_path: impl AsRef<Path>) -> Self {
+        self.partition_manager = Some(PartitionManager::new(self.config.clone(), target_path));
         self
     }
 
@@ -106,16 +131,36 @@ impl DownloadOperation {
         // Return the body stream from the response
         response.into_body_stream()
     }
+
+    /// New partitioned download implementation
+    fn execute_partitioned(&self) -> DownloadStream {
+        let manager = self.partition_manager.as_ref().unwrap().clone();
+        let client = self.client.clone();
+        let url = self.url.clone();
+        let config = self.config.clone();
+        
+        partitioned_download::execute_partitioned(client, url, manager, config)
+    }
+    
+    /// Keep existing single download for backward compatibility
+    fn execute_single(self) -> DownloadStream {
+        // Existing implementation unchanged
+        self.execute_download()
+    }
 }
 
 impl HttpOperation for DownloadOperation {
     type Output = DownloadStream;
 
     fn execute(&self) -> Self::Output {
-        // Cloning self to allow the operation to be executed.
-        // This is a bit of a workaround for the ownership model.
-        let op = self.clone();
-        op.execute_download()
+        if self.config.partition_count.unwrap_or(1) <= 1 || self.partition_manager.is_none() {
+            // Use existing single-file download path
+            let op = self.clone();
+            op.execute_single()
+        } else {
+            // Use new partitioned download path
+            self.execute_partitioned()
+        }
     }
 
     fn method(&self) -> Method {
@@ -135,6 +180,10 @@ impl Clone for DownloadOperation {
             url: self.url.clone(),
             headers: self.headers.clone(),
             resume_from: self.resume_from,
+            partition_manager: self.partition_manager.clone(),
+            config: self.config.clone(),
         }
     }
 }
+
+

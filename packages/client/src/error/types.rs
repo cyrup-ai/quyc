@@ -1,5 +1,6 @@
 use std::error::Error as StdError;
 use std::fmt;
+use std::time::Duration;
 
 /// A Result alias where the Err case is `hyper::Error`.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -48,6 +49,75 @@ pub enum Kind {
     Stream,
     /// Compression/decompression errors
     Compression,
+    /// Partition-specific errors for download operations
+    Partition(PartitionError),
+}
+
+/// Partition-specific error variants for download operations
+#[derive(Debug, Clone)]
+pub enum PartitionError {
+    /// Server doesn't support Range requests
+    RangeNotSupported {
+        url: String,
+        fallback_available: bool,
+    },
+    /// Partition corruption detected
+    CorruptedPartition {
+        partition_index: u8,
+        corruption_type: CorruptionType,
+        recovery_action: CorruptionAction,
+    },
+    /// Stale download detected (`ETag` mismatch)
+    StaleDownload {
+        expected_etag: String,
+        actual_etag: String,
+        age: Duration,
+    },
+    /// Partition count adjustment failed
+    PartitionAdjustmentFailed {
+        old_count: usize,
+        new_count: usize,
+        reason: String,
+    },
+    /// Resume validation failed
+    ResumeValidationFailed {
+        reason: String,
+        recommended_action: String,
+    },
+    /// Integrity check failed
+    IntegrityCheckFailed {
+        partition_index: u8,
+        checksum_expected: Option<String>,
+        checksum_actual: Option<String>,
+        reason: String,
+    },
+    /// Server capability detection failed
+    CapabilityDetectionFailed {
+        url: String,
+        detection_type: String,
+        error: String,
+    },
+}
+
+/// Types of corruption detected in partitions
+#[derive(Debug, Clone)]
+pub enum CorruptionType {
+    SizeExceeded,
+    ETagMismatch,
+    ChecksumFailure,
+    FileNotFound,
+    DataCorruption,
+    ReadError,
+}
+
+/// Recovery actions for partition errors
+#[derive(Debug, Clone)]
+pub enum CorruptionAction {
+    TruncateAndRetry,
+    StartFresh,
+    RetryPartition,
+    Continue,
+    ManualIntervention,
 }
 
 impl Error {
@@ -116,6 +186,7 @@ impl fmt::Display for Error {
             Kind::PayloadTooLarge => f.write_str("payload too large"),
             Kind::Stream => f.write_str("stream processing error"),
             Kind::Compression => f.write_str("compression/decompression error"),
+            Kind::Partition(partition_error) => write!(f, "partition error: {partition_error}"),
             #[cfg(target_arch = "wasm32")]
             Kind::Status(ref code) => {
                 let prefix = if code.is_client_error() {
@@ -140,6 +211,42 @@ impl fmt::Display for Error {
                     write!(f, "{prefix} ({code})")
                 }
             }
+        }
+    }
+}
+
+impl fmt::Display for PartitionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PartitionError::RangeNotSupported { url, fallback_available } => {
+                if *fallback_available {
+                    write!(f, "Server at {url} doesn't support Range requests, fallback available")
+                } else {
+                    write!(f, "Server at {url} doesn't support Range requests, no fallback")
+                }
+            },
+            PartitionError::CorruptedPartition { partition_index, corruption_type, recovery_action } => {
+                write!(f, "Partition {partition_index} corrupted ({corruption_type:?}), recovery: {recovery_action:?}")
+            },
+            PartitionError::StaleDownload { expected_etag, actual_etag, age } => {
+                write!(f, "Stale download detected: ETag changed from '{expected_etag}' to '{actual_etag}', age: {age:?}")
+            },
+            PartitionError::PartitionAdjustmentFailed { old_count, new_count, reason } => {
+                write!(f, "Failed to adjust partitions from {old_count} to {new_count}: {reason}")
+            },
+            PartitionError::ResumeValidationFailed { reason, recommended_action } => {
+                write!(f, "Resume validation failed: {reason} (recommended: {recommended_action})")
+            },
+            PartitionError::IntegrityCheckFailed { partition_index, checksum_expected, checksum_actual, reason } => {
+                if let (Some(expected), Some(actual)) = (checksum_expected, checksum_actual) {
+                    write!(f, "Integrity check failed for partition {partition_index}: expected '{expected}', got '{actual}' ({reason})")
+                } else {
+                    write!(f, "Integrity check failed for partition {partition_index}: {reason}")
+                }
+            },
+            PartitionError::CapabilityDetectionFailed { url, detection_type, error } => {
+                write!(f, "Failed to detect {detection_type} capability for {url}: {error}")
+            },
         }
     }
 }

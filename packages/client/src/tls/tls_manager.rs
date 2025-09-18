@@ -302,6 +302,13 @@ impl TlsManager {
     }
     
     /// Create enterprise client configuration with full certificate validation
+    ///
+    /// # Errors
+    /// Returns `TlsError` if:
+    /// - Crypto provider installation fails
+    /// - Custom certificate parsing fails
+    /// - Root certificate store operations fail
+    /// - Certificate authority lock acquisition fails
     pub fn create_client_config_sync(&self) -> Result<ClientConfig, TlsError> {
         // Initialize crypto provider for rustls (required for tests)
         rustls::crypto::ring::default_provider()

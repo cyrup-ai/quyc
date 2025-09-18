@@ -212,7 +212,7 @@ impl H2Strategy {
         }
     }
     
-    /// Create enterprise TLS connection using TlsManager configuration
+    /// Create enterprise TLS connection using `TlsManager` configuration
     fn create_enterprise_tls_connection(
         context: &RequestExecutionContext,
         tls_manager: &TlsManager,

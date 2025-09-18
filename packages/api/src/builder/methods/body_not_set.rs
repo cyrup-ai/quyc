@@ -105,38 +105,65 @@ impl Http3Builder<BodyNotSet> {
         quyc_client::jsonpath::process_raw_response(response)
     }
 
-    /// Initiate a file download
+    /// Initiate a file download with automatic or manual partitioning
     ///
-    /// Creates a specialized download stream with progress tracking and
-    /// file writing capabilities.
+    /// Accepts either a URL string for simple downloads or a `DownloadConfig`
+    /// for advanced partitioned downloads with custom settings.
     ///
     /// # Arguments
-    /// * `url` - The URL to download from
+    /// * `download` - URL string or `DownloadConfig` for advanced options
     ///
     /// # Returns
-    /// `DownloadBuilder` for configuring the download
+    /// `DownloadBuilder` for configuring the download destination
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::{Http3, DownloadConfig};
     ///
-    /// let download = Http3Builder::new(&client)
-    ///     .download_file("https://example.com/large-file.zip")
-    ///     .destination("/tmp/downloaded-file.zip")
-    ///     .start();
+    /// // Simple download (backward compatible)
+    /// let simple = Http3::new()
+    ///     .download_file("https://example.com/file.zip")
+    ///     .save("/tmp/file.zip");
+    ///
+    /// // Advanced partitioned download
+    /// let config = DownloadConfig::new("https://example.com/large-file.zip")
+    ///     .partition_count(8)
+    ///     .no_resume();
+    ///     
+    /// let advanced = Http3::new()
+    ///     .download_file(config)
+    ///     .save("/tmp/large-file.zip");
     /// ```
     #[must_use]
-    pub fn download_file(mut self, url: &str) -> DownloadBuilder {
-        // Parse URL for validation
-        let parsed_url = match url.parse::<Url>() {
-            Ok(url) => url,
-            Err(parse_error) => {
-                let url_string = url.to_string();
+    pub fn download_file<D: quyc_client::operations::into_download::IntoDownload>(mut self, download: D) -> DownloadBuilder {
+        use quyc_client::operations::download_config::DownloadConfig;
+        
+        // Convert input to DownloadConfig via IntoDownload trait
+        let config = match download.into_download_config() {
+            Ok(config) => config,
+            Err(error) => {
+                // Return error stream for invalid inputs
                 let error_stream = ystream::AsyncStream::with_channel(move |sender| {
                     use quyc_client::http::response::HttpDownloadChunk;
-                    ystream::emit!(sender, HttpDownloadChunk::Error { message: format!("Invalid URL '{url_string}': {parse_error}") });
+                    ystream::emit!(sender, HttpDownloadChunk::Error { 
+                        message: format!("Invalid download configuration: {error}") 
+                    });
                 });
-                return DownloadBuilder::new(error_stream);
+                return DownloadBuilder::new(error_stream, None);
+            }
+        };
+
+        // Parse URL for validation
+        let parsed_url = match config.url.parse::<Url>() {
+            Ok(url) => url,
+            Err(parse_error) => {
+                let error_stream = ystream::AsyncStream::with_channel(move |sender| {
+                    use quyc_client::http::response::HttpDownloadChunk;
+                    ystream::emit!(sender, HttpDownloadChunk::Error { 
+                        message: format!("Invalid URL '{}': {}", config.url, parse_error) 
+                    });
+                });
+                return DownloadBuilder::new(error_stream, None);
             }
         };
 
@@ -146,18 +173,25 @@ impl Http3Builder<BodyNotSet> {
             .with_url(parsed_url);
 
         if self.debug_enabled {
-            log::debug!("HTTP3 Builder: DOWNLOAD {url}");
+            log::debug!("HTTP3 Builder: DOWNLOAD {} (partitions: {:?})", 
+                       config.url, config.partition_count);
         }
 
-        // Use the standard HttpClient.execute() pattern
+        // Execute request using standard HttpClient pattern
         let response = self.client.execute(self.request);
         
-        // Extract total size from response headers before converting to stream
-        let total_size = response.headers()
+        // Extract content-length for smart partitioning
+        let content_length = response.headers()
             .iter()
             .find(|header| header.name == http::header::CONTENT_LENGTH)
             .and_then(|header| header.value.to_str().ok())
             .and_then(|s| s.parse::<u64>().ok());
+        
+        // Resolve partition count considering content-length
+        let final_config = DownloadConfig {
+            partition_count: Some(config.resolve_partition_count(content_length)),
+            ..config
+        };
         
         // Convert HttpResponse body stream to download stream
         let download_stream = ystream::AsyncStream::with_channel(move |sender| {
@@ -165,11 +199,15 @@ impl Http3Builder<BodyNotSet> {
             
             let body_stream = response.into_body_stream();
             for chunk in body_stream {
-                let download_chunk = if chunk.is_final { HttpDownloadChunk::Complete } else { HttpDownloadChunk::Data {
-                    chunk: chunk.data.to_vec(),
-                    downloaded: chunk.offset + chunk.data.len() as u64,
-                    total_size,
-                } };
+                let download_chunk = if chunk.is_final {
+                    HttpDownloadChunk::Complete 
+                } else { 
+                    HttpDownloadChunk::Data {
+                        chunk: chunk.data.to_vec(),
+                        downloaded: chunk.offset + chunk.data.len() as u64,
+                        total_size: content_length,
+                    }
+                };
                 
                 ystream::emit!(sender, download_chunk);
                 
@@ -179,6 +217,6 @@ impl Http3Builder<BodyNotSet> {
             }
         });
         
-        DownloadBuilder::new(download_stream)
+        DownloadBuilder::new(download_stream, Some(final_config))
     }
 }

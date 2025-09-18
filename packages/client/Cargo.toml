@@ -136,6 +136,13 @@ log = "0.4"
 tracing = "0.1"
 uuid = { version = "1.18.1", features = ["v4"] }
 
+# Hash algorithms for integrity checking
+sha2 = "0.11.0-rc.2"
+crc32c = "0.6.8"
+
+# HTTP date parsing
+httpdate = "1.0.3"
+
 [features]
 default = ["h2", "h3", "__rustls"]
 h2 = []
