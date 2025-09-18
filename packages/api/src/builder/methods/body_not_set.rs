@@ -149,7 +149,7 @@ impl Http3Builder<BodyNotSet> {
                         message: format!("Invalid download configuration: {error}") 
                     });
                 });
-                return DownloadBuilder::new(error_stream, None);
+                return DownloadBuilder::new(error_stream, None, self.client.clone());
             }
         };
 
@@ -163,7 +163,7 @@ impl Http3Builder<BodyNotSet> {
                         message: format!("Invalid URL '{}': {}", config.url, parse_error) 
                     });
                 });
-                return DownloadBuilder::new(error_stream, None);
+                return DownloadBuilder::new(error_stream, None, self.client.clone());
             }
         };
 
@@ -217,6 +217,6 @@ impl Http3Builder<BodyNotSet> {
             }
         });
         
-        DownloadBuilder::new(download_stream, Some(final_config))
+        DownloadBuilder::new(download_stream, Some(final_config), self.client.clone())
     }
 }

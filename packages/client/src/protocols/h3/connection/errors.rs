@@ -18,6 +18,12 @@ pub enum H3Error {
     Timeout(String),
     #[error("Internal error: {0}")]
     Internal(String),
+    #[error("QUIC configuration completely unavailable: {0}")]
+    QuicConfigUnavailable(String),
+    #[error("QUIC subsystem completely broken: {0}")]
+    QuicSubsystemFailure(String),
+    #[error("QUIC library initialization failed: {0}")]
+    QuicInitializationFailure(String),
 }
 
 impl From<quiche::Error> for H3Error {
@@ -38,6 +44,9 @@ impl From<H3Error> for crate::error::HttpError {
             H3Error::Timeout(msg) => crate::error::HttpError::new(crate::error::Kind::Timeout).with(msg),
             H3Error::Configuration(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
             H3Error::Internal(msg) => crate::error::HttpError::new(crate::error::Kind::Stream).with(msg),
+            H3Error::QuicConfigUnavailable(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
+            H3Error::QuicSubsystemFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Connect).with(msg),
+            H3Error::QuicInitializationFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
             _ => crate::error::HttpError::new(crate::error::Kind::Request).with(err.to_string()),
         }
     }

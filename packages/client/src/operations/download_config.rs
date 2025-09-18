@@ -1,5 +1,6 @@
 // packages/client/src/operations/download_config.rs
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Configuration for partitioned downloads with intelligent defaults
@@ -22,6 +23,12 @@ pub struct DownloadConfig {
     /// Chunk size for each read operation (default 8KB)
     pub chunk_size: Option<usize>,
     
+    /// Target download directory
+    pub download_directory: Option<PathBuf>,
+    
+    /// Custom filename override
+    pub custom_filename: Option<String>,
+    
     /// Edge case handling configuration
     pub edge_case_config: EdgeCaseConfig,
 }
@@ -33,6 +40,8 @@ impl Default for DownloadConfig {
             partition_count: None, // Smart auto-detection
             resume: true,
             chunk_size: Some(8192), // 8KB chunks
+            download_directory: None,
+            custom_filename: None,
             edge_case_config: EdgeCaseConfig::default(),
         }
     }
@@ -65,6 +74,20 @@ impl DownloadConfig {
     #[must_use] 
     pub fn chunk_size(mut self, size: usize) -> Self {
         self.chunk_size = Some(size);
+        self
+    }
+    
+    /// Set download directory
+    #[must_use] 
+    pub fn download_directory(mut self, dir: PathBuf) -> Self {
+        self.download_directory = Some(dir);
+        self
+    }
+    
+    /// Set custom filename
+    #[must_use] 
+    pub fn filename(mut self, filename: String) -> Self {
+        self.custom_filename = Some(filename);
         self
     }
     

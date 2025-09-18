@@ -101,6 +101,7 @@ pub mod retry;
 pub mod security;
 pub mod telemetry;
 pub mod tls;
+pub mod utils;
 
 
 // Prelude with canonical types

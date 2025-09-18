@@ -6,6 +6,7 @@
 // Pure streams - no futures imports needed
 
 use ystream::prelude::MessageChunk;
+use crate::utils::PathResolver;
 
 
 
@@ -38,6 +39,7 @@ impl Default for FluentBuilder {
 pub struct DownloadBuilder {
     stream: crate::http::response::HttpDownloadStream,
     partition_config: Option<crate::operations::download_config::DownloadConfig>,
+    client: crate::client::HttpClient,
 }
 
 impl DownloadBuilder {
@@ -46,11 +48,13 @@ impl DownloadBuilder {
     /// # Arguments
     /// * `stream` - Download stream from HTTP client
     /// * `config` - Optional partition configuration for advanced downloads
+    /// * `client` - HTTP client for download operations
     #[must_use] 
-    pub fn new(stream: crate::http::response::HttpDownloadStream, config: Option<crate::operations::download_config::DownloadConfig>) -> Self {
+    pub fn new(stream: crate::http::response::HttpDownloadStream, config: Option<crate::operations::download_config::DownloadConfig>, client: crate::client::HttpClient) -> Self {
         Self { 
             stream,
             partition_config: config,
+            client,
         }
     }
 
@@ -204,6 +208,39 @@ impl DownloadBuilder {
         self.save(local_path)
     }
 
+    /// Resolve target path using intelligent path resolution
+    ///
+    /// # Errors
+    /// Returns path resolution error if URL parsing fails or filename is unsafe
+    fn resolve_target_path(&self, config: &crate::operations::download_config::DownloadConfig) -> Result<std::path::PathBuf, crate::utils::PathResolutionError> {
+        let resolver = PathResolver::new()
+            .with_base_directory(
+                config.download_directory
+                    .clone()
+                    .unwrap_or_else(|| std::env::temp_dir())
+            );
+        
+        // Use custom filename if provided, otherwise extract from URL
+        let filename = if let Some(custom_name) = &config.custom_filename {
+            // For custom filename, we need to sanitize it
+            // Since sanitize_filename is private, we'll create a simple validation here
+            if custom_name.contains("..") || custom_name.contains('/') || custom_name.contains('\\') {
+                return Err(crate::utils::PathResolutionError::UnsafeFilename(custom_name.clone()));
+            }
+            let sanitized: String = custom_name.chars()
+                .filter(|&c| c != '\0' && c != '\x1f' && c.is_ascii_graphic())
+                .collect();
+            if sanitized.is_empty() {
+                return Err(crate::utils::PathResolutionError::EmptyFilename);
+            }
+            sanitized
+        } else {
+            resolver.resolve_filename_from_url(&config.url)?
+        };
+        
+        Ok(resolver.resolve_download_path(&filename))
+    }
+
     /// Build and return the appropriate download stream
     ///
     /// Returns either a `PartitionedDownloadStream` for multi-partition downloads
@@ -234,25 +271,37 @@ impl DownloadBuilder {
         use crate::operations::partitioned_stream::PartitionedDownloadStream;
         
         // Extract configuration
-        if let Some(config) = self.partition_config {
-            // Create partition manager - this would need client and target path
-            // For now, create a dummy implementation to satisfy the interface
+        if let Some(ref config) = self.partition_config {
+            // Resolve target path using intelligent path resolution
+            let target_path = match self.resolve_target_path(config) {
+                Ok(path) => path,
+                Err(e) => {
+                    // Return error stream if path resolution fails
+                    return ystream::AsyncStream::with_channel(move |sender| {
+                        ystream::emit!(sender, crate::http::response::HttpBodyChunk::bad_chunk(
+                            format!("Path resolution failed: {e}")
+                        ));
+                    });
+                }
+            };
+            
+            // Create partition manager with resolved path
             let partition_manager = crate::operations::partition_manager::PartitionManager::new(
                 config.clone(), 
-                std::path::Path::new("/tmp/download") // Default path
+                &target_path
             );
             
-            // Create dummy client for now
-            let client = crate::client::HttpClient::default();
+            // Use actual stored client instead of dummy
+            let client = self.client;
             
-            // Extract URL from stream - this is simplified for the task
+            // Extract URL from config
             let url = config.url.clone();
             
             // Create and execute partitioned stream
             let partitioned_stream = PartitionedDownloadStream::new(
                 client,
                 url,
-                config,
+                config.clone(),
                 partition_manager,
             );
             

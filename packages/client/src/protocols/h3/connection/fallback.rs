@@ -12,7 +12,7 @@ use crate::protocols::core::TimeoutConfig;
 impl H3Connection {
     /// Create an error connection when normal connection fails
     #[must_use]
-    pub fn create_error_connection() -> Self {
+    pub fn create_error_connection() -> Result<Self, H3Error> {
         tracing::debug!(
             target: "quyc::protocols::h3",
             "Creating error connection for failed H3 connection attempt"
@@ -36,16 +36,16 @@ impl H3Connection {
                 match quiche::connect(None, &scid, addr, addr, &mut cfg) {
                     Ok(mut conn) => {
                         let _ = conn.close(true, 0x100, b"error_marker");
-                        Self {
+                        Ok(Self {
                             inner: Arc::new(std::sync::Mutex::new(conn)),
                             h3_conn: Arc::new(std::sync::Mutex::new(None)),
                             config: TimeoutConfig::default(),
-                        }
+                        })
                     }
                     Err(_) => {
                         // Fallback: Create closed connection using fallback method
                         match Self::create_fallback_error_connection() {
-                            Ok(fallback_conn) => fallback_conn,
+                            Ok(fallback_conn) => Ok(fallback_conn),
                             Err(fallback_err) => {
                                 tracing::error!(
                                     target: "quyc::protocols::h3",
@@ -62,7 +62,7 @@ impl H3Connection {
             Err(_) => {
                 // Complete QUIC failure: Create minimal error marker
                 match Self::create_fallback_error_connection() {
-                    Ok(fallback_conn) => fallback_conn,
+                    Ok(fallback_conn) => Ok(fallback_conn),
                     Err(fallback_err) => {
                         tracing::error!(
                             target: "quyc::protocols::h3",
@@ -195,23 +195,18 @@ impl H3Connection {
     /// 
     /// This is the last resort when both normal connection creation and fallback fail.
     /// Creates the most basic possible connection for error signaling.
-    fn create_minimal_error_marker() -> Self {
+    fn create_minimal_error_marker() -> Result<Self, H3Error> {
         tracing::warn!(
             target: "quyc::protocols::h3",
             "Creating minimal error marker - QUIC subsystem completely unavailable"
         );
 
         // Create basic QUIC configuration with no fancy options
-        let mut basic_config = quiche::Config::new(quiche::PROTOCOL_VERSION).unwrap_or_else(|_| {
-            // If even basic config fails, try older version
-            quiche::Config::new(0x1).unwrap_or_else(|_| {
-                // This should never happen in practice
-                tracing::error!("CRITICAL: Cannot create any QUIC config - library broken");
-                // Since this is a marker for complete failure, we must create something
-                // In practice, this branch should never execute
-                panic!("QUIC library completely broken - cannot create basic configuration");
-            })
-        });
+        let mut basic_config = quiche::Config::new(quiche::PROTOCOL_VERSION)
+            .or_else(|_| quiche::Config::new(0x1))  // Try fallback version
+            .map_err(|e| H3Error::QuicConfigUnavailable(
+                format!("QUIC library completely broken - cannot create basic configuration: {e}")
+            ))?;
 
         // Set absolute minimal parameters
         basic_config.set_max_idle_timeout(0); // No timeout
@@ -224,21 +219,16 @@ impl H3Connection {
         let error_scid = quiche::ConnectionId::from_ref(b"error_final");
         let error_addr = SocketAddr::from(([127, 0, 0, 1], 1));
 
-        // This should succeed with minimal config, or panic if QUIC is completely broken
+        // This should succeed with minimal config, or return error if QUIC is completely broken
         let mut error_conn = quiche::connect(None, &error_scid, error_addr, error_addr, &mut basic_config)
-            .unwrap_or_else(|e| {
-                tracing::error!(
-                    target: "quyc::protocols::h3",
-                    error = %e,
-                    "CRITICAL: Cannot create even minimal QUIC connection - system broken"
-                );
-                panic!("QUIC library completely broken - cannot create minimal connection: {e}");
-            });
+            .map_err(|e| H3Error::QuicSubsystemFailure(
+                format!("QUIC library completely broken - cannot create minimal connection: {e}")
+            ))?;
 
         // Close the connection to mark it as error state
         let _ = error_conn.close(true, 0xFF, b"error_marker");
 
-        Self {
+        Ok(Self {
             inner: Arc::new(std::sync::Mutex::new(error_conn)),
             h3_conn: Arc::new(std::sync::Mutex::new(None)),
             config: TimeoutConfig {
@@ -247,6 +237,6 @@ impl H3Connection {
                 idle_timeout: std::time::Duration::from_millis(1),
                 keepalive_timeout: None,
             },
-        }
+        })
     }
 }
