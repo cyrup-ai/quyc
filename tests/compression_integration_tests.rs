@@ -9,7 +9,7 @@ use quyc_client::http::headers::{
     needs_decompression, CompressionAlgorithm,
 };
 use quyc_client::client::HttpClient;
-use quyc_client::builder::core::Http3Builder;
+use quyc_client::builder::core::QuycBuilder;
 use http::{HeaderMap, HeaderValue, Method, Uri};
 
 /// Test Accept-Encoding header generation based on compression config

@@ -10,12 +10,12 @@
 //! - Zero-allocation streaming deserialization
 //! - Lock-free concurrent processing
 //! - Comprehensive error handling and recovery
-//! - Integration with Http3 builder pattern
+//! - Integration with Quyc builder pattern
 //!
 //! # Examples
 //!
 //! ```rust
-//! use quyc::Http3;
+//! use quyc::Quyc;
 //! use serde::Deserialize;
 //!
 //! #[derive(Deserialize)]
@@ -25,7 +25,7 @@
 //! }
 //!
 //! // Stream individual models from OpenAI's {"data": [...]} response
-//! Http3::json()
+//! Quyc::json()
 //!     .array_stream("$.data[*]")
 //!     .bearer_auth(&api_key)
 //!     .get("https://api.openai.com/v1/models")

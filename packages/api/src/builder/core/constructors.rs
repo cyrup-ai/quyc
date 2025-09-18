@@ -1,4 +1,4 @@
-//! Constructor methods for `Http3Builder`
+//! Constructor methods for `QuycBuilder`
 //!
 //! Contains constructor methods with complex URL fallback logic
 //! and fluent API initialization patterns.
@@ -9,9 +9,9 @@ use url::Url;
 use super::types::{
     HttpClient, HttpRequest, ContentType, BodyNotSet, JsonPathStreaming
 };
-use super::builder::Http3Builder;
+use super::builder::QuycBuilder;
 
-impl Http3Builder<BodyNotSet> {
+impl QuycBuilder<BodyNotSet> {
     /// Start building a new request with a shared client instance
     ///
     /// # Panics
@@ -122,19 +122,19 @@ impl Http3Builder<BodyNotSet> {
     /// * `jsonpath` - `JSONPath` expression to filter array elements
     ///
     /// # Returns
-    /// `Http3Builder<JsonPathStreaming>` for streaming operations
+    /// `QuycBuilder<JsonPathStreaming>` for streaming operations
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let stream = Http3Builder::json()
+    /// let stream = QuycBuilder::json()
     ///     .array_stream("$.items[*]")
     ///     .get("https://api.example.com/data");
     /// ```
     #[must_use]
-    pub fn array_stream(self, jsonpath: &str) -> Http3Builder<JsonPathStreaming> {
-        Http3Builder {
+    pub fn array_stream(self, jsonpath: &str) -> QuycBuilder<JsonPathStreaming> {
+        QuycBuilder {
             client: self.client,
             request: self.request,
             state: JsonPathStreaming {

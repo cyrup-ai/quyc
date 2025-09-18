@@ -1,4 +1,4 @@
-//! Core types and state markers for `Http3Builder`
+//! Core types and state markers for `QuycBuilder`
 //!
 //! Contains type definitions, enums, and state markers used throughout
 //! the fluent API for building HTTP requests.

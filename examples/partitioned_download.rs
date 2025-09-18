@@ -3,7 +3,7 @@
 //! Demonstrates various approaches to downloading files with automatic
 //! and manual partitioning, progress tracking, and resume capability.
 
-use quyc::{Http3, DownloadConfig};
+use quyc::Quyc, DownloadConfig};
 use std::time::Duration;
 
 #[tokio::main]
@@ -15,7 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     // Example 1: Simple auto-partitioned download (backwards compatible)
     println!("📁 Example 1: Simple Download (auto-partitioning)");
-    let simple_progress = Http3::json()
+    let simple_progress = Quyc::json()
         .download_file("https://httpbin.org/bytes/50000000") // 50MB test file
         .save("/tmp/simple_download.bin")
         .collect_one();
@@ -28,7 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .partition_count(8)  // Force 8 partitions
         .chunk_size(16384);  // 16KB chunks
     
-    let manual_progress = Http3::json()
+    let manual_progress = Quyc::json()
         .debug() // Enable debug logging to see partition coordination
         .download_file(config)
         .save("/tmp/manual_partitioned.bin")
@@ -41,7 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = DownloadConfig::new("https://httpbin.org/bytes/200000000") // 200MB
         .partition_count(16); // Aggressive partitioning
     
-    let progress_stream = Http3::json()
+    let progress_stream = Quyc::json()
         .download_file(config)
         .save("/tmp/monitored_download.bin");
     
@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .resume(true); // Enable resume (default)
     
     // First attempt (simulate interruption by only reading first chunk)
-    let resume_stream = Http3::json()
+    let resume_stream = Quyc::json()
         .download_file(resume_config.clone())
         .save("/tmp/resumable_download.bin");
     
@@ -78,7 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     // Resume the download
     println!("🔄 Resuming interrupted download...");
-    let resumed_progress = Http3::json()
+    let resumed_progress = Quyc::json()
         .download_file(resume_config)
         .save("/tmp/resumable_download.bin")
         .collect_one();
@@ -89,7 +89,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n📁 Example 5: Error Handling");
     let error_config = DownloadConfig::new("https://invalid-domain-12345.com/file.zip");
     
-    let error_progress = Http3::json()
+    let error_progress = Quyc::json()
         .timeout_seconds(5)
         .retry_attempts(2)
         .download_file(error_config)

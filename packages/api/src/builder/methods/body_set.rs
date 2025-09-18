@@ -7,13 +7,13 @@ use ystream::AsyncStream;
 use http::Method;
 use url::Url;
 
-use crate::builder::core::{BodySet, Http3Builder};
+use crate::builder::core::{BodySet, QuycBuilder};
 
 // Re-export types from client package - using direct types, no confusing aliases
 pub use quyc_client::http::response::HttpChunk;
 
 // Terminal methods for BodySet (body has been set)
-impl Http3Builder<BodySet> {
+impl QuycBuilder<BodySet> {
     /// Execute a POST request
     ///
     /// # Arguments
@@ -24,7 +24,7 @@ impl Http3Builder<BodySet> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use serde::{Serialize, Deserialize};
     ///
     /// #[derive(Serialize)]
@@ -44,7 +44,7 @@ impl Http3Builder<BodySet> {
     ///     email: "john@example.com".to_string(),
     /// };
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .body(&user)
     ///     .post::<UserResponse>("https://api.example.com/users");
     /// ```
@@ -93,7 +93,7 @@ impl Http3Builder<BodySet> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use serde::Serialize;
     ///
     /// #[derive(Serialize)]
@@ -107,7 +107,7 @@ impl Http3Builder<BodySet> {
     ///     email: "jane@example.com".to_string(),
     /// };
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .body(&user)
     ///     .put("https://api.example.com/users/123");
     /// ```
@@ -156,7 +156,7 @@ impl Http3Builder<BodySet> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use serde::Serialize;
     ///
     /// #[derive(Serialize)]
@@ -168,7 +168,7 @@ impl Http3Builder<BodySet> {
     ///     email: "newemail@example.com".to_string(),
     /// };
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .body(&update)
     ///     .patch("https://api.example.com/users/123");
     /// ```

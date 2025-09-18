@@ -4,7 +4,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use crate::builder::Http3Builder;
+use crate::builder::QuycBuilder;
 
 /// Trait for authentication methods
 pub trait AuthMethod {
@@ -27,7 +27,7 @@ pub struct BearerAuth;
 /// Basic authentication implementation
 pub struct BasicAuth;
 
-impl<S> AuthMethod for Http3Builder<S> {
+impl<S> AuthMethod for QuycBuilder<S> {
     #[inline]
     fn api_key(self, key: &str) -> Self {
         self.header("X-API-Key", key)
@@ -52,7 +52,7 @@ impl<S> AuthMethod for Http3Builder<S> {
     }
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Set API key authentication header
     ///
     /// Adds an `X-API-Key` header with the provided API key value.
@@ -65,9 +65,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .api_key("your-api-key-here")
     ///     .get("https://api.example.com/protected");
     /// ```
@@ -88,9 +88,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .bearer_auth("your-bearer-token")
     ///     .get("https://api.example.com/protected");
     /// ```
@@ -114,9 +114,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .basic_auth("username", Some("password"))
     ///     .get("https://api.example.com/protected");
     /// ```

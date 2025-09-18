@@ -7,4 +7,4 @@
 //! documentation with examples.
 
 // Empty module - all method implementations have been moved to the API package
-// which provides its own implementations directly on Http3Builder states
+// which provides its own implementations directly on QuycBuilder states

@@ -8,10 +8,10 @@ use http::Method;
 use serde::de::DeserializeOwned;
 use url::Url;
 
-use crate::builder::core::{Http3Builder, JsonPathStreaming};
+use crate::builder::core::{QuycBuilder, JsonPathStreaming};
 
 // Terminal methods for JsonPathStreaming state
-impl Http3Builder<JsonPathStreaming> {
+impl QuycBuilder<JsonPathStreaming> {
     /// Execute a GET request with `JSONPath` streaming
     ///
     /// Returns a stream of deserialized objects matching the `JSONPath` expression.
@@ -21,7 +21,7 @@ impl Http3Builder<JsonPathStreaming> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use serde::Deserialize;
     ///
     /// #[derive(Deserialize)]
@@ -30,7 +30,7 @@ impl Http3Builder<JsonPathStreaming> {
     ///     name: String,
     /// }
     ///
-    /// let users = Http3Builder::json()
+    /// let users = QuycBuilder::json()
     ///     .array_stream("$.users[*]")
     ///     .get::<User>("https://api.example.com/data");
     /// ```

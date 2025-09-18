@@ -82,9 +82,9 @@ impl DownloadBuilder {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3;
+    /// use quyc::Quyc;
     ///
-    /// let progress = Http3::new()
+    /// let progress = Quyc::new()
     ///     .download_file("https://example.com/large-file.zip")
     ///     .save("/tmp/downloaded-file.zip");
     ///
@@ -177,9 +177,9 @@ impl DownloadBuilder {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3;
+    /// use quyc::Quyc;
     ///
-    /// let progress = Http3::new()
+    /// let progress = Quyc::new()
     ///     .download_file("https://example.com/file.zip")
     ///     .destination("/downloads/file.zip");
     /// ```
@@ -197,9 +197,9 @@ impl DownloadBuilder {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3;
+    /// use quyc::Quyc;
     ///
-    /// let progress = Http3::new()
+    /// let progress = Quyc::new()
     ///     .download_file("https://example.com/file.zip")
     ///     .start("/downloads/file.zip");
     /// ```
@@ -248,9 +248,9 @@ impl DownloadBuilder {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3;
+    /// use quyc::Quyc;
     ///
-    /// let stream = Http3::new()
+    /// let stream = Quyc::new()
     ///     .download_file("https://example.com/large-file.zip")
     ///     .build();
     /// ```

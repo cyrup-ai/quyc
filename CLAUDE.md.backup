@@ -1,0 +1,232 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+**Fluent AI HTTP3 (quyc)** is a zero-allocation, streaming-first HTTP/3 (QUIC) client library with HTTP/2 fallback. Built for AI provider APIs and streaming applications, it emphasizes performance, reliability, and ergonomic API design.
+
+### Architecture
+
+**Workspace Structure:**
+- `packages/api/` - Public API surface with fluent builder pattern
+- `packages/client/` - Internal implementation with protocol support
+- `tests/` - Comprehensive test suite covering all major modules
+- `examples/` - Usage examples, particularly `fluent_builder.rs`
+- `docs/` - Technical documentation and implementation plans
+
+**Core Design Principles:**
+- **Streaming-First**: All responses are streams by default, with `.collect()` for traditional behavior
+- **Zero-Allocation**: Memory-efficient with atomic counters and lock-free data structures  
+- **Protocol Intelligence**: HTTP/3 (QUIC) with automatic HTTP/2 fallback
+- **ystream Integration**: Uses `ystream` crate for async streaming foundation
+
+## Common Development Commands
+
+### Building and Testing
+```bash
+# Full workspace build
+cargo build --workspace --all-targets
+
+# Quick development check
+cargo check --workspace --all-targets
+
+# Run all tests using nextest
+cargo nextest run
+
+# Run specific test module
+cargo nextest run jsonpath
+
+# Run single test with output
+cargo test test_name --lib -- --nocapture
+
+# Run examples
+cargo run --example fluent_builder
+
+# Build examples
+cargo build --examples
+```
+
+### Code Quality
+```bash
+# Check formatting
+cargo fmt --check --all
+
+# Run clippy lints
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Generate documentation
+cargo doc --workspace --open
+```
+
+## Key Modules and Architecture
+
+### Public API (`packages/api/`)
+- **`builder/`** - Fluent builder pattern implementation
+- **Entry Point**: `Http3::json()`, `Http3::form()` static methods
+- **Re-exports**: Essential types from `quyc_client`
+
+### Client Implementation (`packages/client/`)
+
+**Core Modules:**
+- **`protocols/`** - HTTP/2 (`h2/`) and HTTP/3 (`h3/`) implementations
+- **`connect/`** - Connection management, TCP, TLS, and DNS resolution
+- **`builder/`** - Request builder with state machine pattern
+- **`client/`** - Main `HttpClient` with connection pooling
+- **`jsonpath/`** - RFC 9535 compliant JSONPath implementation
+- **`cache/`** - Response caching with ETag support
+- **`telemetry/`** - Metrics and performance tracking
+
+**Protocol Strategy:**
+- HTTP/3 via `quiche` crate with QUIC transport
+- HTTP/2 via `h2` crate with TCP transport  
+- Automatic fallback based on connection success
+- Frame-level processing for streaming efficiency
+
+### JSONPath Engine
+**RFC 9535 compliant** with comprehensive test coverage:
+- **Parser**: Tokenizer → AST → Compiled expressions
+- **Evaluator**: Recursive descent with timeout protection
+- **Streaming**: Process large JSON without full memory load
+- **Functions**: `length()`, `count()`, regex support
+
+### TLS Configuration
+- **Rustls Only**: Native TLS removed, uses `rustls` universally
+- **Certificate Management**: Self-signed generation and validation
+- **Root Certificates**: `webpki-roots` for system trust store
+
+## Testing Strategy
+
+### Test Organization
+- **Unit tests**: Within `src/` modules using `#[cfg(test)]`
+- **Integration tests**: In `tests/` directory by functional area
+- **Nextest configuration**: `.config/nextest.toml` with timeouts and retries
+
+### Key Test Commands
+```bash
+# Run all tests with coverage
+cargo nextest run --workspace
+
+# Run specific integration tests
+cargo nextest run --package quyc_client cache
+
+# Run with specific timeout (useful for debugging)
+timeout 180s cargo test test_recursive_descent --lib -- --nocapture
+
+# Debug single test with backtrace
+RUST_BACKTRACE=1 cargo test test_name
+```
+
+### Critical Test Areas
+- **JSONPath RFC compliance**: `tests/jsonpath/rfc9535/`
+- **Protocol streaming**: HTTP/2 and HTTP/3 connection tests
+- **Connection management**: DNS resolution, TLS handshakes
+- **Cache behavior**: Response caching and eviction policies
+
+## Performance Considerations
+
+### Zero-Allocation Design
+- Use `bytes::Bytes` for efficient buffer management
+- Atomic operations (`atomic` crate) for lock-free statistics
+- Connection pooling with `dashmap` for concurrent access
+- Streaming with `ystream` to avoid collecting large responses
+
+### Protocol Optimization
+- HTTP/3 preferred for reduced latency and multiplexing
+- Connection reuse across requests
+- Frame-level processing for streaming data
+- Background connection keepalive
+
+## Error Handling Patterns
+
+### Error Types
+- **`HttpError`**: Comprehensive error classification with retry semantics
+- **Graceful Degradation**: Fallback to defaults on configuration errors
+- **No Panics**: Library code uses `Result` types exclusively
+
+### Common Error Scenarios
+- Network timeouts → Exponential backoff retry
+- DNS resolution failures → Alternative resolvers
+- TLS handshake issues → Certificate validation fallback
+- Protocol downgrades → HTTP/2 fallback from HTTP/3
+
+## Streaming Architecture
+
+### ystream Integration
+```rust
+// Core streaming pattern
+AsyncStream::with_channel(move |sender| {
+    loop {
+        if let Some(chunk) = receive_data() {
+            emit!(sender, chunk);
+        }
+    }
+})
+```
+
+### Chunk Processing
+- **`HttpChunk`**: Basic response chunk with metadata
+- **Server-Sent Events**: Automatic SSE parsing with event types
+- **JSON Lines**: Streaming JSON object deserialization
+- **Download tracking**: Progress monitoring with byte counters
+
+## Development Workflow
+
+### Before Committing
+1. **Run full test suite**: `cargo nextest run --workspace`
+2. **Check formatting**: `cargo fmt --all`
+3. **Lint compliance**: `cargo clippy --workspace -- -D warnings`
+4. **Build verification**: `cargo build --workspace --all-targets`
+
+### Debugging Protocol Issues
+1. Enable tracing: `RUST_LOG=trace cargo test`
+2. Use timeout wrappers for hanging tests
+3. Check connection state with client statistics
+4. Verify TLS certificate chain validation
+
+### Adding New Features
+1. **Update TODO.md** with implementation steps
+2. **Write tests first** following TDD approach
+3. **Implement in phases** with intermediate verification
+4. **Update documentation** including API examples
+5. **Verify examples work** as end-user would use them
+
+## Dependencies and Features
+
+### Core Dependencies
+- **`ystream`**: Async streaming foundation (git dependency)
+- **`quiche`**: HTTP/3 and QUIC protocol implementation
+- **`h2`**: HTTP/2 protocol implementation  
+- **`rustls`**: TLS 1.3 with ring cryptography
+- **`hickory-resolver`**: Modern DNS resolution
+- **`tokio`**: Async runtime with full features
+
+### Feature Flags
+- **`default`**: `["h2", "h3", "__rustls"]`
+- **`h2`**: Enable HTTP/2 support
+- **`h3`**: Enable HTTP/3 support  
+- **`__rustls`**: Rustls TLS implementation (preferred)
+
+### Development Dependencies
+- **`nextest`**: Fast test runner with parallel execution
+- **`tokio-test`**: Testing utilities for async code
+- **`axum`**: Test server for integration tests
+
+## Common Issues and Solutions
+
+### Compilation Errors
+- **Missing features**: Ensure `default-tls` references are updated to `__rustls`
+- **Type mismatches**: Verify ystream version compatibility
+- **Missing symbols**: Check that all required features are enabled
+
+### Test Failures  
+- **Timeout issues**: Use nextest timeout configuration or timeout command wrapper
+- **Flaky network tests**: Enable retry configuration in nextest
+- **Certificate errors**: Ensure test certificates are valid and accessible
+
+### Performance Issues
+- **Memory usage**: Profile with `cargo flamegraph` or similar tools
+- **Connection pooling**: Check `ClientStats` for connection reuse rates
+- **Streaming efficiency**: Verify chunks are processed without collecting
+
+This codebase represents a production-quality HTTP client optimized for streaming AI applications. Focus on maintaining the zero-allocation design, comprehensive error handling, and streaming-first architecture when making changes.

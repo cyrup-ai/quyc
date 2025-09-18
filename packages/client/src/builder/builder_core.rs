@@ -1,4 +1,4 @@
-//! Core `Http3Builder` with pure `AsyncStream` architecture - NO Futures
+//! Core `QuycBuilder` with pure `AsyncStream` architecture - NO Futures
 //!
 //! ALL methods return `AsyncStream<T, CAP>` directly from ystream
 //! NO middleware, NO abstractions - pure streaming protocols
@@ -39,7 +39,7 @@ pub struct ProtocolConfig {
     pub h2_max_frame_size: Option<u32>,
 }
 
-/// Main Http3 builder for constructing HTTP requests with fluent API
+/// Main Quyc builder for constructing HTTP requests with fluent API
 ///
 /// Type parameter `S` tracks the body state:
 /// - `BodyNotSet`: Default state, body methods available
@@ -47,7 +47,7 @@ pub struct ProtocolConfig {
 /// - `JsonPathStreaming`: Configured for `JSONPath` array streaming
 #[derive(Clone)]
 #[must_use = "builders do nothing unless you call a build method"]
-pub struct Http3Builder<S = BodyNotSet> {
+pub struct QuycBuilder<S = BodyNotSet> {
     /// HTTP client instance for making requests
     pub(crate) client: HttpClient,
     /// Request being built
@@ -65,7 +65,7 @@ pub struct Http3Builder<S = BodyNotSet> {
     pub(crate) protocol_config: ProtocolConfig,
 }
 
-impl Http3Builder<BodyNotSet> {
+impl QuycBuilder<BodyNotSet> {
     /// Start building a new request with a default client instance
     pub fn new() -> Self {
         let client = HttpClient::default();
@@ -158,18 +158,18 @@ impl Http3Builder<BodyNotSet> {
     /// * `jsonpath` - `JSONPath` expression to filter array elements
     ///
     /// # Returns
-    /// `Http3Builder<JsonPathStreaming>` for streaming operations
+    /// `QuycBuilder<JsonPathStreaming>` for streaming operations
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let stream = Http3Builder::json()
+    /// let stream = QuycBuilder::json()
     ///     .array_stream("$.items[*]")
     ///     .get("https://api.example.com/data");
     /// ```
-    pub fn array_stream(self, jsonpath: &str) -> Http3Builder<JsonPathStreaming> {
-        Http3Builder {
+    pub fn array_stream(self, jsonpath: &str) -> QuycBuilder<JsonPathStreaming> {
+        QuycBuilder {
             client: self.client,
             request: self.request,
             state: PhantomData,
@@ -183,7 +183,7 @@ impl Http3Builder<BodyNotSet> {
     }
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Set the target URL for the request
     ///
     /// # Arguments
@@ -194,9 +194,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .url("https://api.example.com/users")
     ///     .get("");
     /// ```

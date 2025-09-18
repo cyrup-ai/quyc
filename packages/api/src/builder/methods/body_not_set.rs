@@ -7,14 +7,14 @@ use ystream::AsyncStream;
 use http::Method;
 use url::Url;
 
-use crate::builder::core::{BodyNotSet, Http3Builder};
+use crate::builder::core::{BodyNotSet, QuycBuilder};
 
 // Re-export types from client package - using direct types, no confusing aliases
 pub use quyc_client::http::response::{HttpChunk, HttpBodyChunk};
 pub use quyc_client::builder::fluent::DownloadBuilder;
 
 // Terminal methods for BodyNotSet (no body required)
-impl Http3Builder<BodyNotSet> {
+impl QuycBuilder<BodyNotSet> {
     /// Execute a GET request
     ///
     /// # Arguments
@@ -25,9 +25,9 @@ impl Http3Builder<BodyNotSet> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .get::<User>("https://api.example.com/users");
     /// ```
     #[must_use]
@@ -73,9 +73,9 @@ impl Http3Builder<BodyNotSet> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .delete("https://api.example.com/users/123");
     /// ```
     #[must_use]
@@ -118,10 +118,10 @@ impl Http3Builder<BodyNotSet> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::{Http3, DownloadConfig};
+    /// use quyc::Quyc, DownloadConfig};
     ///
     /// // Simple download (backward compatible)
-    /// let simple = Http3::new()
+    /// let simple = Quyc::new()
     ///     .download_file("https://example.com/file.zip")
     ///     .save("/tmp/file.zip");
     ///
@@ -130,7 +130,7 @@ impl Http3Builder<BodyNotSet> {
     ///     .partition_count(8)
     ///     .no_resume();
     ///     
-    /// let advanced = Http3::new()
+    /// let advanced = Quyc::new()
     ///     .download_file(config)
     ///     .save("/tmp/large-file.zip");
     /// ```

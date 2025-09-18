@@ -39,28 +39,28 @@ impl BadChunk {
 
 
 // Main builder type alias for convenience
-pub use builder::core::Http3Builder;
+pub use builder::core::QuycBuilder;
 
-/// Main Http3 entry point providing static builder methods
-pub struct Http3;
+/// Main Quyc entry point providing static builder methods
+pub struct Quyc;
 
-impl Http3 {
+impl Quyc {
     /// Create a new JSON HTTP builder
     /// 
-    /// Shorthand for `Http3Builder::json()`
+    /// Shorthand for `QuycBuilder::json()`
     #[must_use] 
-    pub fn json() -> Http3Builder {
-        Http3Builder::json()
+    pub fn json() -> QuycBuilder {
+        QuycBuilder::json()
     }
 
 
 
     /// Create a new form-urlencoded HTTP builder
     /// 
-    /// Shorthand for `Http3Builder::form_urlencoded()`
+    /// Shorthand for `QuycBuilder::form_urlencoded()`
     #[must_use] 
-    pub fn form_urlencoded() -> Http3Builder {
-        Http3Builder::form_urlencoded()
+    pub fn form_urlencoded() -> QuycBuilder {
+        QuycBuilder::form_urlencoded()
     }
 
     /// Create a new HTTP builder with custom client
@@ -69,27 +69,27 @@ impl Http3 {
     /// * `client` - Custom `HttpClient` instance
     /// 
     /// # Returns
-    /// `Http3Builder` for method chaining
+    /// `QuycBuilder` for method chaining
     #[must_use] 
-    pub fn with_client(client: &HttpClient) -> Http3Builder {
-        Http3Builder::new(client)
+    pub fn with_client(client: &HttpClient) -> QuycBuilder {
+        QuycBuilder::new(client)
     }
 }
 
 /// Create a new JSON HTTP builder
 /// 
-/// Shorthand for `Http3Builder::json()`
+/// Shorthand for `QuycBuilder::json()`
 #[must_use] 
-pub fn json() -> Http3Builder {
-    Http3Builder::json()
+pub fn json() -> QuycBuilder {
+    QuycBuilder::json()
 }
 
 /// Create a new form-urlencoded HTTP builder
 /// 
-/// Shorthand for `Http3Builder::form_urlencoded()`
+/// Shorthand for `QuycBuilder::form_urlencoded()`
 #[must_use] 
-pub fn form() -> Http3Builder {
-    Http3Builder::form_urlencoded()
+pub fn form() -> QuycBuilder {
+    QuycBuilder::form_urlencoded()
 }
 
 /// Create a new HTTP builder with custom client
@@ -98,8 +98,8 @@ pub fn form() -> Http3Builder {
 /// * `client` - Custom `HttpClient` instance
 /// 
 /// # Returns
-/// `Http3Builder` for method chaining
+/// `QuycBuilder` for method chaining
 #[must_use] 
-pub fn with_client(client: &HttpClient) -> Http3Builder {
-    Http3Builder::new(client)
+pub fn with_client(client: &HttpClient) -> QuycBuilder {
+    QuycBuilder::new(client)
 }

@@ -7,10 +7,10 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http::HeaderValue;
 
-use crate::builder::core::Http3Builder;
+use crate::builder::core::QuycBuilder;
 use crate::builder::headers::header;
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Set API key authentication header
     ///
     /// Adds an `X-API-Key` header with the provided API key value.
@@ -23,9 +23,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .api_key("your-api-key-here")
     ///     .get("https://api.example.com/protected");
     /// ```
@@ -57,11 +57,11 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use hashbrown::HashMap;
     ///
     /// let auth = HashMap::from([(\"username\", \"password\")]);
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .basic_auth(auth)
     ///     .get("https://api.example.com/protected");
     /// ```
@@ -96,9 +96,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .bearer_auth("your-oauth-token-here")
     ///     .get("https://api.example.com/protected");
     /// ```

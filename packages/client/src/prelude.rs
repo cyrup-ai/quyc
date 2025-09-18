@@ -18,7 +18,7 @@ pub use crate::client::HttpClient;
 pub use crate::config::HttpConfig;
 
 // Builder for fluent API
-pub use crate::builder::Http3Builder;
+pub use crate::builder::QuycBuilder;
 pub use crate::builder::state_types::{BodySet, BodyNotSet, JsonPathStreaming};
 pub use crate::builder::execution::{HttpStream, HttpStreamExt};
 pub use crate::builder::content_type::ContentType;

@@ -1,7 +1,7 @@
 //! Provides methods for configuring request behavior including timeouts,
 //! retry attempts, and debug logging.
 
-use super::builder_core::Http3Builder;
+use super::builder_core::QuycBuilder;
 
 /// Trait for builder configuration methods
 pub trait BuilderConfig {
@@ -36,7 +36,7 @@ impl Default for RequestConfig {
     }
 }
 
-impl<S> BuilderConfig for Http3Builder<S> {
+impl<S> BuilderConfig for QuycBuilder<S> {
     #[inline]
     fn debug(self) -> Self {
         self.enable_debug()
@@ -53,7 +53,7 @@ impl<S> BuilderConfig for Http3Builder<S> {
     }
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Enable debug logging for this request
     ///
     /// When enabled, detailed request and response information will be logged
@@ -77,9 +77,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3;
+    /// use quyc::Quyc;
     ///
-    /// let response = Http3::json()
+    /// let response = Quyc::json()
     ///     .timeout(30)
     ///     .get("https://api.example.com/data");
     /// ```

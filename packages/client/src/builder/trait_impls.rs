@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ystream::prelude::ChunkHandler;
 
-use super::builder_core::Http3Builder;
+use super::builder_core::QuycBuilder;
 use crate::prelude::*;
 
 /// Trait for builder extensions
@@ -35,7 +35,7 @@ pub trait RequestBuilderExt {
         Self: Sized;
 }
 
-impl<S> BuilderExt for Http3Builder<S> {
+impl<S> BuilderExt for QuycBuilder<S> {
     #[inline]
     fn on_chunk<F>(self, handler: F) -> Self
     where
@@ -45,7 +45,7 @@ impl<S> BuilderExt for Http3Builder<S> {
     }
 }
 
-impl<S> RequestBuilderExt for Http3Builder<S> {
+impl<S> RequestBuilderExt for QuycBuilder<S> {
     #[inline]
     fn configure<F>(self, config_fn: F) -> Self
     where
@@ -65,8 +65,8 @@ impl<S> RequestBuilderExt for Http3Builder<S> {
     }
 }
 
-/// Implement `ChunkHandler` trait for `Http3Builder` to support ystream `on_chunk` pattern
-impl<S> ChunkHandler<HttpChunk, HttpError> for Http3Builder<S> {
+/// Implement `ChunkHandler` trait for `QuycBuilder` to support ystream `on_chunk` pattern
+impl<S> ChunkHandler<HttpChunk, HttpError> for QuycBuilder<S> {
     #[inline]
     fn on_chunk<F>(self, handler: F) -> Self
     where
@@ -76,7 +76,7 @@ impl<S> ChunkHandler<HttpChunk, HttpError> for Http3Builder<S> {
     }
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Internal method to set chunk handler
     #[inline]
     fn set_chunk_handler(
@@ -89,9 +89,9 @@ impl<S> Http3Builder<S> {
     }
 }
 
-impl<S> fmt::Debug for Http3Builder<S> {
+impl<S> fmt::Debug for QuycBuilder<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Http3Builder")
+        f.debug_struct("QuycBuilder")
             .field("client", &"HttpClient")
             .field("request", &"HttpRequest")
             .field("debug_enabled", &self.debug_enabled)
@@ -102,13 +102,13 @@ impl<S> fmt::Debug for Http3Builder<S> {
     }
 }
 
-impl Default for Http3Builder<BodyNotSet> {
+impl Default for QuycBuilder<BodyNotSet> {
     fn default() -> Self {
         Self::json()
     }
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Enable HTTP/3 prior knowledge
     #[inline]
     #[must_use = "Builder methods return a new builder and should be used"]

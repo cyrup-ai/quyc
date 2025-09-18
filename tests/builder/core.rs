@@ -2,7 +2,7 @@
 //!
 //! Tests for HTTP3 builder functionality, mirroring src/builder.rs
 
-use quyc::{Http3, HttpStreamExt};
+use quyc::Quyc, HttpStreamExt};
 
 #[cfg(test)]
 mod builder_tests {
@@ -14,7 +14,7 @@ mod builder_tests {
 
         println!("🔍 Starting debug test...");
 
-        let stream = Http3::json().debug().get("https://httpbin.org/get");
+        let stream = Quyc::json().debug().get("https://httpbin.org/get");
 
         let responses: Vec<serde_json::Value> = stream.collect();
 
@@ -32,7 +32,7 @@ mod builder_tests {
         // This test uses httpbin.org, a public testing service.
         let url = "https://httpbin.org/get";
 
-        let stream = Http3::json().debug().get(url);
+        let stream = Quyc::json().debug().get(url);
 
         // The new API uses collect on the stream
         let responses: Vec<serde_json::Value> = stream.collect();
@@ -52,7 +52,7 @@ mod builder_tests {
         // This test uses httpbin.org, a public testing service.
         let url = "https://httpbin.org/get";
 
-        let stream = Http3::json()
+        let stream = Quyc::json()
             .url(url)
             .headers([("x-custom-header", "Cascade-Test")])
             .api_key("test-api-key")

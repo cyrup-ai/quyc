@@ -1,6 +1,6 @@
-//! `Http3Builder` module with decomposed components
+//! `QuycBuilder` module with decomposed components
 //!
-//! Provides the main `Http3Builder` struct and related types for constructing
+//! Provides the main `QuycBuilder` struct and related types for constructing
 //! HTTP requests with zero allocation and elegant fluent interface.
 
 pub mod body;
@@ -20,7 +20,7 @@ pub mod trait_impls;
 // Re-export all public types and traits
 pub use body::{BodyBuilder, JsonBody, TextBody};
 pub use builder_core as core;
-pub use builder_core::{BodyNotSet, BodySet, ContentType, Http3Builder, JsonPathStreaming};
+pub use builder_core::{BodyNotSet, BodySet, ContentType, QuycBuilder, JsonPathStreaming};
 pub use configuration::{BuilderConfig, RequestConfig};
 pub use content_types::ContentTypes;
 pub use execution::{ExecutionContext, RequestExecution};

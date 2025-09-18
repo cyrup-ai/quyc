@@ -1,6 +1,6 @@
-//! `Http3Builder` struct and core functionality
+//! `QuycBuilder` struct and core functionality
 //!
-//! Contains the main `Http3Builder` struct definition and generic methods
+//! Contains the main `QuycBuilder` struct definition and generic methods
 //! for building HTTP requests with zero allocation and elegant fluent interface.
 
 use std::fmt;
@@ -15,14 +15,14 @@ use super::types::{
     ContentType, BodyNotSet
 };
 
-/// Main Http3 builder for constructing HTTP requests with fluent API
+/// Main Quyc builder for constructing HTTP requests with fluent API
 ///
 /// Type parameter `S` tracks the body state:
 /// - `BodyNotSet`: Default state, body methods available
 /// - `BodySet`: Body has been set, only execution methods available
 /// - `JsonPathStreaming`: Configured for `JSONPath` array streaming
 #[derive(Clone)]
-pub struct Http3Builder<S = BodyNotSet> {
+pub struct QuycBuilder<S = BodyNotSet> {
     /// HTTP client instance for making requests
     pub(crate) client: HttpClient,
     /// Request being built
@@ -35,7 +35,7 @@ pub struct Http3Builder<S = BodyNotSet> {
     pub(crate) chunk_handler: Option<HttpChunkHandler>,
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Enable debug logging for this request
     ///
     /// When enabled, detailed request and response information will be logged
@@ -59,9 +59,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .url("https://api.example.com/users")
     ///     .get("");
     /// ```
@@ -113,9 +113,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .timeout_seconds(30)
     ///     .get("https://api.example.com/data");
     /// ```
@@ -137,9 +137,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .retry_attempts(3)
     ///     .get("https://api.example.com/data");
     /// ```
@@ -153,8 +153,8 @@ impl<S> Http3Builder<S> {
 
 }
 
-/// Implement `ChunkHandler` trait for `Http3Builder` to support `cyrup_sugars` `on_chunk` pattern
-impl<S> ChunkHandler<HttpChunk, HttpError> for Http3Builder<S> {
+/// Implement `ChunkHandler` trait for `QuycBuilder` to support `cyrup_sugars` `on_chunk` pattern
+impl<S> ChunkHandler<HttpChunk, HttpError> for QuycBuilder<S> {
     fn on_chunk<F>(mut self, handler: F) -> Self
     where
         F: Fn(Result<HttpChunk, HttpError>) -> HttpChunk + Send + Sync + 'static,
@@ -164,12 +164,12 @@ impl<S> ChunkHandler<HttpChunk, HttpError> for Http3Builder<S> {
     }
 }
 
-impl<S> fmt::Debug for Http3Builder<S> 
+impl<S> fmt::Debug for QuycBuilder<S> 
 where
     S: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Http3Builder")
+        f.debug_struct("QuycBuilder")
             .field("client", &self.client)
             .field("request", &self.request)
             .field("state", &self.state)

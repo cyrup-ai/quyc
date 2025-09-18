@@ -1,4 +1,4 @@
-//! State types for `Http3Builder` typestate pattern
+//! State types for `QuycBuilder` typestate pattern
 //!
 //! Provides marker types to track builder state at compile time, ensuring
 //! proper usage patterns and preventing invalid method calls.

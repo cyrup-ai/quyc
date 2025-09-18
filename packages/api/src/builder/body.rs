@@ -8,9 +8,9 @@
 use bytes::Bytes;
 use serde::Serialize;
 
-use crate::builder::core::{BodyNotSet, BodySet, Http3Builder, ContentType};
+use crate::builder::core::{BodyNotSet, BodySet, QuycBuilder, ContentType};
 
-impl Http3Builder<BodyNotSet> {
+impl QuycBuilder<BodyNotSet> {
     /// Set the request body with automatic serialization
     ///
     /// Automatically serializes the body based on the Content-Type header:
@@ -21,14 +21,14 @@ impl Http3Builder<BodyNotSet> {
     /// * `body` - The data to serialize and set as request body
     ///
     /// # Returns
-    /// `Http3Builder<BodySet>` for chaining to terminal methods
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Type Parameters
     /// * `T` - Type that implements Serialize
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use serde::Serialize;
     ///
     /// #[derive(Serialize)]
@@ -42,12 +42,12 @@ impl Http3Builder<BodyNotSet> {
     ///     email: "john@example.com".to_string(),
     /// };
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .body(&user)
     ///     .post("https://api.example.com/users");
     /// ```
     #[must_use]
-    pub fn body<T: Serialize>(self, body: &T) -> Http3Builder<BodySet> {
+    pub fn body<T: Serialize>(self, body: &T) -> QuycBuilder<BodySet> {
         let content_type = self
             .request
             .headers()
@@ -75,7 +75,7 @@ impl Http3Builder<BodyNotSet> {
 
         let request = self.request.body_bytes(Bytes::from(body_bytes));
 
-        Http3Builder {
+        QuycBuilder {
             client: self.client,
             request,
             state: BodySet,
@@ -93,20 +93,20 @@ impl Http3Builder<BodyNotSet> {
     /// * `bytes` - Raw bytes to set as request body
     ///
     /// # Returns
-    /// `Http3Builder<BodySet>` for chaining to terminal methods
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
     /// let raw_data = b"custom binary data";
-    /// let response = Http3Builder::new(&client)
+    /// let response = QuycBuilder::new(&client)
     ///     .content_type(ContentType::ApplicationOctetStream)
     ///     .raw_body(raw_data.to_vec())
     ///     .post("https://api.example.com/upload");
     /// ```
     #[must_use]
-    pub fn raw_body(self, bytes: Vec<u8>) -> Http3Builder<BodySet> {
+    pub fn raw_body(self, bytes: Vec<u8>) -> QuycBuilder<BodySet> {
         if self.debug_enabled {
             log::debug!(
                 "HTTP3 Builder: Set raw request body ({} bytes)",
@@ -116,7 +116,7 @@ impl Http3Builder<BodyNotSet> {
 
         let request = self.request.body_bytes(Bytes::from(bytes));
 
-        Http3Builder {
+        QuycBuilder {
             client: self.client,
             request,
             state: BodySet,
@@ -134,18 +134,18 @@ impl Http3Builder<BodyNotSet> {
     /// * `text` - Text content to set as request body
     ///
     /// # Returns
-    /// `Http3Builder<BodySet>` for chaining to terminal methods
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::new(&client)
+    /// let response = QuycBuilder::new(&client)
     ///     .text_body("Hello, World!")
     ///     .post("https://api.example.com/messages");
     /// ```
     #[must_use]
-    pub fn text_body(self, text: &str) -> Http3Builder<BodySet> {
+    pub fn text_body(self, text: &str) -> QuycBuilder<BodySet> {
         if self.debug_enabled {
             log::debug!(
                 "HTTP3 Builder: Set text request body ({} chars)",
@@ -162,7 +162,7 @@ impl Http3Builder<BodyNotSet> {
 
         let request = builder.request.body_text(text);
 
-        Http3Builder {
+        QuycBuilder {
             client: builder.client,
             request,
             state: BodySet,

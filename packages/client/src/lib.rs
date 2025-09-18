@@ -28,7 +28,7 @@
 // ### Basic HTTP Requests
 //
 // ```rust
-// use quyc::Http3;
+// use quyc::Quyc;
 // use serde::Deserialize;
 //
 // #[derive(Deserialize)]
@@ -38,7 +38,7 @@
 // }
 //
 // fn main() {
-//     let response: ApiResponse = Http3::json()
+//     let response: ApiResponse = Quyc::json()
 //         .headers([("Authorization", "Bearer sk-...")])
 //         .get("https://api.openai.com/v1/models")
 //         .collect_one_or_else(|_e| ApiResponse {
@@ -54,10 +54,10 @@
 // ### File Downloads with Progress Tracking
 //
 // ```rust
-// use quyc::{Http3, DownloadChunk};
+// use quyc::Quyc, DownloadChunk};
 //
 // fn main() {
-//     let progress = Http3::new()
+//     let progress = Quyc::new()
 //         .download_file("https://example.com/large-file.zip")
 //         .on_chunk(|result| match result {
 //             Ok(chunk) => {
@@ -111,7 +111,7 @@ pub mod prelude;
 pub use crate::prelude::*;
 
 // Builder convenience alias - this is genuinely ergonomic
-pub type Http3 = builder::Http3Builder;
+pub type Http3 = builder::QuycBuilder;
 
 /// Global HTTP client instance with connection pooling
 /// Uses the Default implementation which provides graceful fallback handling

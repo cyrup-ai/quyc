@@ -3,7 +3,7 @@
 
 use http::{HeaderName, HeaderValue};
 
-use crate::builder::core::{ContentType, Http3Builder};
+use crate::builder::core::{ContentType, QuycBuilder};
 
 /// Trait for header building operations
 pub trait HeaderBuilder {
@@ -77,7 +77,7 @@ impl From<ContentType> for AcceptValue {
     }
 }
 
-impl<S> HeaderBuilder for Http3Builder<S> {
+impl<S> HeaderBuilder for QuycBuilder<S> {
     #[inline]
     fn header(self, name: &str, value: &str) -> Self {
         self.set_header(name, value)
@@ -94,7 +94,7 @@ impl<S> HeaderBuilder for Http3Builder<S> {
     }
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Set a custom header
     ///
     /// # Arguments
@@ -106,9 +106,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3;
+    /// use quyc::Quyc;
     ///
-    /// let response = Http3::json()
+    /// let response = Quyc::json()
     ///     .header("X-Custom-Header", "custom-value")
     ///     .get("https://api.example.com/data");
     /// ```
@@ -143,9 +143,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::{Http3, ContentType};
+    /// use quyc::Quyc, ContentType};
     ///
-    /// let response = Http3::new()
+    /// let response = Quyc::new()
     ///     .accept(ContentType::ApplicationJson)
     ///     .get("https://api.example.com/data");
     /// ```

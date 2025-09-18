@@ -42,7 +42,7 @@ The JSONPath streaming feature in quyc enables **real-time processing of massive
 The public API provides an elegant fluent interface for JSONPath streaming:
 
 ```rust
-use quyc::{Http3, HttpChunk};
+use quyc::{Quyc, HttpChunk};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -54,7 +54,7 @@ struct Model {
 }
 
 // Stream models as they arrive from OpenAI
-Http3::json()
+Quyc::json()
     .array_stream("$.data[*]")  // JSONPath expression
     .bearer_token(&api_key)
     .get("https://api.openai.com/v1/models")
@@ -71,7 +71,7 @@ Http3::json()
 Here's a complete example streaming OpenAI's `/v1/models` endpoint:
 
 ```rust
-use quyc::{Http3, HttpChunk, BadChunk};
+use quyc::{Quyc, HttpChunk, BadChunk};
 use serde::{Deserialize, Serialize};
 use ystream::AsyncStream;
 
@@ -96,7 +96,7 @@ impl From<BadChunk> for OpenAIModel {
 
 // Real-time streaming of OpenAI models
 fn stream_openai_models(api_key: &str) -> AsyncStream<OpenAIModel, 1024> {
-    Http3::json()
+    Quyc::json()
         .array_stream("$.data[*]")  // Extract each model from data array
         .bearer_token(api_key)
         .header("OpenAI-Beta", "assistants=v1")
@@ -145,12 +145,12 @@ async fn process_models() {
 ### Complex Filters
 ```rust
 // Stream with equality filters
-Http3::json()
+Quyc::json()
     .array_stream("$.data[?(@.owned_by == 'openai-internal')]")
     .get(url)
 
 // Stream with comparison operators
-Http3::json()
+Quyc::json()
     .array_stream("$.items[?(@.price < 100 && @.inStock == true)]")
     .get(url)
 ```
@@ -158,12 +158,12 @@ Http3::json()
 ### Nested Array Streaming
 ```rust
 // Stream nested arrays
-Http3::json()
+Quyc::json()
     .array_stream("$.results[*].items[*]")
     .get(url)
 
 // Stream with multiple levels
-Http3::json()
+Quyc::json()
     .array_stream("$.users[*].orders[*].items[*]")
     .get(url)
 ```
@@ -171,12 +171,12 @@ Http3::json()
 ### Recursive Descent
 ```rust
 // Find all objects with specific field anywhere in JSON
-Http3::json()
+Quyc::json()
     .array_stream("$..author")
     .get(url)
 
 // Recursive with filters
-Http3::json()
+Quyc::json()
     .array_stream("$..[?(@.type == 'user')]")
     .get(url)
 ```
@@ -184,17 +184,17 @@ Http3::json()
 ### Array Slicing
 ```rust
 // First 10 items
-Http3::json()
+Quyc::json()
     .array_stream("$.data[0:10]")
     .get(url)
 
 // Every second item
-Http3::json()
+Quyc::json()
     .array_stream("$.data[0:100:2]")
     .get(url)
 
 // Last 5 items
-Http3::json()
+Quyc::json()
     .array_stream("$.data[-5:]")
     .get(url)
 ```
@@ -238,7 +238,7 @@ Http3::json()
 ### 1. AI/LLM Streaming
 Process chat completions, embeddings, or model outputs in real-time:
 ```rust
-Http3::json()
+Quyc::json()
     .array_stream("$.choices[*].delta")
     .post("https://api.openai.com/v1/chat/completions")
     .body(&request)
@@ -251,7 +251,7 @@ Http3::json()
 ### 2. Large Dataset APIs
 Stream millions of records without memory constraints:
 ```rust
-Http3::json()
+Quyc::json()
     .array_stream("$.records[*]")
     .get("https://api.example.com/big-data")
     .on_chunk(|record| {
@@ -263,7 +263,7 @@ Http3::json()
 ### 3. Real-time Data Pipelines
 Process streaming data as it arrives:
 ```rust
-Http3::json()
+Quyc::json()
     .array_stream("$.events[*]")
     .get("https://api.example.com/live-feed")
     .on_chunk(|event| {
@@ -275,7 +275,7 @@ Http3::json()
 ### 4. Progressive Rendering
 Display results before download completes:
 ```rust
-Http3::json()
+Quyc::json()
     .array_stream("$.search_results[*]")
     .get(search_url)
     .on_chunk(|result| {
@@ -287,7 +287,7 @@ Http3::json()
 ### 5. Memory-Constrained Environments
 Process huge responses on embedded or resource-limited systems:
 ```rust
-Http3::json()
+Quyc::json()
     .array_stream("$.telemetry[*]")
     .get(telemetry_url)
     .on_chunk(|data| {
@@ -313,7 +313,7 @@ for model in models {  // Processing starts AFTER full download
 ### JSONPath Streaming (Process Immediately)
 ```rust
 // GOOD: Streams and processes in real-time
-Http3::json()
+Quyc::json()
     .array_stream("$.data[*]")
     .get(url)
     .on_chunk(|model| {
@@ -328,7 +328,7 @@ The JSONPath streaming feature is built on top of `ystream::AsyncStream`:
 
 ```rust
 // Pure streams - no Futures, no Result wrapping
-let stream: AsyncStream<Model, 1024> = Http3::json()
+let stream: AsyncStream<Model, 1024> = Quyc::json()
     .array_stream("$.data[*]")
     .get(url);
 

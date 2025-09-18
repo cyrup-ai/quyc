@@ -5,12 +5,12 @@ use std::marker::PhantomData;
 
 use serde::Serialize;
 
-use crate::builder::core::{BodyNotSet, BodySet, Http3Builder};
+use crate::builder::core::{BodyNotSet, BodySet, QuycBuilder};
 
 /// Trait for body building operations
 pub trait BodyBuilder {
     /// Set the request body with automatic serialization
-    fn body<T: Serialize>(self, body: &T) -> Http3Builder<BodySet>;
+    fn body<T: Serialize>(self, body: &T) -> QuycBuilder<BodySet>;
 }
 
 /// JSON body implementation
@@ -19,14 +19,14 @@ pub struct JsonBody;
 /// Text body implementation
 pub struct TextBody;
 
-impl BodyBuilder for Http3Builder<BodyNotSet> {
+impl BodyBuilder for QuycBuilder<BodyNotSet> {
     #[inline]
-    fn body<T: Serialize>(self, body: &T) -> Http3Builder<BodySet> {
+    fn body<T: Serialize>(self, body: &T) -> QuycBuilder<BodySet> {
         self.serialize_body(body)
     }
 }
 
-impl Http3Builder<BodyNotSet> {
+impl QuycBuilder<BodyNotSet> {
     /// Set the request body with automatic serialization
     ///
     /// Automatically serializes the body based on the Content-Type header:
@@ -37,14 +37,14 @@ impl Http3Builder<BodyNotSet> {
     /// * `body` - The data to serialize and set as request body
     ///
     /// # Returns
-    /// `Http3Builder<BodySet>` for chaining to terminal methods
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Type Parameters
     /// * `T` - Type that implements Serialize
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use serde::Serialize;
     ///
     /// #[derive(Serialize)]
@@ -58,12 +58,12 @@ impl Http3Builder<BodyNotSet> {
     ///     email: "alice@example.com".to_string(),
     /// };
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .body(&user)
     ///     .post("https://api.example.com/users");
     /// ```
     #[inline]
-    pub fn body<T: Serialize>(self, body: &T) -> Http3Builder<BodySet> {
+    pub fn body<T: Serialize>(self, body: &T) -> QuycBuilder<BodySet> {
         self.serialize_body(body)
     }
 
@@ -75,26 +75,26 @@ impl Http3Builder<BodyNotSet> {
     /// * `text` - The text content to set as request body
     ///
     /// # Returns
-    /// `Http3Builder<BodySet>` for chaining to terminal methods
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::new()
+    /// let response = QuycBuilder::new()
     ///     .header("Content-Type", "text/plain")
     ///     .text_body("Hello, World!")
     ///     .post("https://api.example.com/echo");
     /// ```
     #[inline]
-    pub fn text_body(mut self, text: &str) -> Http3Builder<BodySet> {
+    pub fn text_body(mut self, text: &str) -> QuycBuilder<BodySet> {
         self.request = self.request.body_text(text);
 
         if self.debug_enabled {
             log::debug!("HTTP3 Builder: Set text body ({} bytes)", text.len());
         }
 
-        Http3Builder {
+        QuycBuilder {
             client: self.client,
             request: self.request,
             debug_enabled: self.debug_enabled,
@@ -113,16 +113,16 @@ impl Http3Builder<BodyNotSet> {
     /// * `bytes` - The byte data to set as request body
     ///
     /// # Returns
-    /// `Http3Builder<BodySet>` for chaining to terminal methods
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
     #[inline]
-    pub fn bytes_body(mut self, bytes: Vec<u8>) -> Http3Builder<BodySet> {
+    pub fn bytes_body(mut self, bytes: Vec<u8>) -> QuycBuilder<BodySet> {
         if self.debug_enabled {
             log::debug!("HTTP3 Builder: Set bytes body ({} bytes)", bytes.len());
         }
 
         self.request = self.request.body_bytes(bytes);
 
-        Http3Builder {
+        QuycBuilder {
             client: self.client,
             request: self.request,
             debug_enabled: self.debug_enabled,
@@ -135,7 +135,7 @@ impl Http3Builder<BodyNotSet> {
 
     /// Internal method to serialize body based on content type
     #[inline]
-    fn serialize_body<T: Serialize>(mut self, body: &T) -> Http3Builder<BodySet> {
+    fn serialize_body<T: Serialize>(mut self, body: &T) -> QuycBuilder<BodySet> {
         let content_type = self
             .request
             .headers()
@@ -173,7 +173,7 @@ impl Http3Builder<BodyNotSet> {
 
         self.request = self.request.body_bytes(serialized_body);
 
-        Http3Builder {
+        QuycBuilder {
             client: self.client,
             request: self.request,
             debug_enabled: self.debug_enabled,

@@ -5,7 +5,7 @@
 
 use http::{HeaderName, HeaderValue};
 
-use crate::builder::core::{ContentType, Http3Builder};
+use crate::builder::core::{ContentType, QuycBuilder};
 
 /// Helper type for accept method that can handle both strings and `ContentType` enums
 pub enum AcceptValue {
@@ -52,7 +52,7 @@ pub mod header {
     pub const X_API_KEY: &str = "x-api-key";
 }
 
-impl<S> Http3Builder<S> {
+impl<S> QuycBuilder<S> {
     /// Add a custom header to the request
     ///
     /// # Arguments
@@ -64,10 +64,10 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use http::{HeaderName, HeaderValue};
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .header(
     ///         HeaderName::from_static("x-custom-header"),
     ///         HeaderValue::from_static("custom-value")
@@ -90,7 +90,7 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     /// use hashbrown::HashMap;
     ///
     /// let headers = HashMap::from([
@@ -98,7 +98,7 @@ impl<S> Http3Builder<S> {
     ///     ("x-api-version", "v1"),
     /// ]);
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .headers(headers)
     ///     .get("https://api.example.com/data");
     /// ```
@@ -128,9 +128,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .cache_control("no-cache")
     ///     .get("https://api.example.com/data");
     /// ```
@@ -152,9 +152,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .max_age(3600) // Cache for 1 hour
     ///     .get("https://api.example.com/data");
     /// ```
@@ -174,9 +174,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::Http3Builder;
+    /// use quyc::QuycBuilder;
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .user_agent("MyApp/1.0")
     ///     .get("https://api.example.com/data");
     /// ```
@@ -198,15 +198,15 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::{Http3Builder, ContentType};
+    /// use quyc::{QuycBuilder, ContentType};
     ///
     /// // Using string
-    /// let response1 = Http3Builder::json()
+    /// let response1 = QuycBuilder::json()
     ///     .accept("application/json")
     ///     .get("https://api.example.com/data");
     ///
     /// // Using ContentType enum
-    /// let response2 = Http3Builder::json()
+    /// let response2 = QuycBuilder::json()
     ///     .accept(ContentType::ApplicationJson)
     ///     .get("https://api.example.com/data");
     /// ```
@@ -229,9 +229,9 @@ impl<S> Http3Builder<S> {
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::{Http3Builder, ContentType};
+    /// use quyc::{QuycBuilder, ContentType};
     ///
-    /// let response = Http3Builder::json()
+    /// let response = QuycBuilder::json()
     ///     .accept_content_type(ContentType::ApplicationJson)
     ///     .get("https://api.example.com/data");
     /// ```
