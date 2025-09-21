@@ -50,7 +50,6 @@ impl FilterParser<'_> {
         let left = self.parse_primary()?;
 
         if let Some(op_str) = self.parse_comparison_operator() {
-            self.consume_token();
             let right = self.parse_primary()?;
             let operator = match op_str.as_str() {
                 "==" => crate::jsonpath::ast::ComparisonOp::Equal,
@@ -61,7 +60,7 @@ impl FilterParser<'_> {
                 ">=" => crate::jsonpath::ast::ComparisonOp::GreaterEq,
                 _ => {
                     return Err(crate::jsonpath::error::JsonPathError::new(
-                        crate::jsonpath::error::ErrorKind::InvalidPath,
+                        &crate::jsonpath::error::ErrorKind::InvalidPath,
                         format!("Unknown comparison operator: {op_str}"),
                     ));
                 }

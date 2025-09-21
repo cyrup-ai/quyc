@@ -145,4 +145,9 @@ impl Custom {
         self.no_proxy = Some(no_proxy);
         self
     }
+
+    #[must_use] 
+    pub fn intercept(&self, url: &Url) -> Option<ProxyResult> {
+        (self.func)(url)
+    }
 }

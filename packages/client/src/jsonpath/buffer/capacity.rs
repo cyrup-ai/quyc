@@ -29,12 +29,38 @@ impl CapacityManager {
     pub(super) fn new(initial_capacity: usize) -> Self {
         Self {
             initial_capacity,
-            max_capacity: initial_capacity * 16, // Max 16x growth
+            // ✅ FIX: Intelligent default based on modern usage patterns
+            max_capacity: Self::calculate_sensible_max_capacity(initial_capacity),
             growth_factor: 2.0,
             shrink_threshold: 0.25, // Shrink when less than 25% utilized
             last_shrink_size: None,
             growth_operations: 0,
             hysteresis_threshold: 3, // Wait for 3 growth ops before allowing shrink
+        }
+    }
+
+    /// Calculate sensible maximum capacity based on initial size and modern usage patterns
+    fn calculate_sensible_max_capacity(initial: usize) -> usize {
+        match initial {
+            // Small buffers (1-8KB): Allow up to 10MB (handles AI responses)
+            size if size <= 8192 => 10 * 1024 * 1024,
+            // Medium buffers (8-64KB): Allow up to 50MB (handles data exports)  
+            size if size <= 65536 => 50 * 1024 * 1024,
+            // Large buffers (64KB+): Allow up to 200MB (handles massive datasets)
+            _ => 200 * 1024 * 1024,
+        }
+    }
+
+    /// Create with explicit maximum for special use cases
+    pub(super) fn with_max_capacity(initial_capacity: usize, max_capacity: usize) -> Self {
+        Self {
+            initial_capacity,
+            max_capacity, // ✅ User-specified limit
+            growth_factor: 2.0,
+            shrink_threshold: 0.25,
+            last_shrink_size: None,
+            growth_operations: 0,
+            hysteresis_threshold: 3,
         }
     }
 

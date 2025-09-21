@@ -1,7 +1,9 @@
 //! DNS resolver implementations for different resolution strategies
 //!
-//! Contains DynResolver and GaiResolver implementations with caching,
+//! Contains `DynResolver` and `GaiResolver` implementations with caching,
 //! timeout handling, and address preference sorting.
+
+#![allow(dead_code)]
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
@@ -26,7 +28,7 @@ impl std::fmt::Debug for DynResolver {
         f.debug_struct("DynResolver")
             .field("prefer_ipv6", &self.prefer_ipv6)
             .field("has_cache", &self.cache.is_some())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -57,11 +59,13 @@ impl DynResolver {
         Self::new(Arc::new(GaiResolver::new()))
     }
 
+    #[must_use]
     pub fn with_cache(mut self) -> Self {
         self.cache = Some(Arc::new(heapless::FnvIndexMap::new()));
         self
     }
 
+    #[must_use]
     pub fn prefer_ipv6(mut self, prefer: bool) -> Self {
         self.prefer_ipv6 = prefer;
         self
@@ -72,7 +76,7 @@ impl DynResolver {
     pub(crate) fn http_resolve(
         &self,
         target: &http::Uri,
-    ) -> AsyncStream<Box<dyn Iterator<Item = SocketAddr> + Send>> {
+    ) -> AsyncStream<DnsResult, 1024> {
         let prefer_ipv6 = self.prefer_ipv6;
         let cache = self.cache.clone();
         let target_host = target.host().unwrap_or("").to_string();
@@ -80,24 +84,22 @@ impl DynResolver {
             .port_u16()
             .unwrap_or_else(|| match target.scheme_str() {
                 Some("https") => 443,
-                Some("socks4") | Some("socks4a") | Some("socks5") | Some("socks5h") => 1080,
+                Some("socks4" | "socks4a" | "socks5" | "socks5h") => 1080,
                 _ => 80,
             });
 
         AsyncStream::with_channel(move |sender| {
             thread::spawn(move || {
                 if target_host.is_empty() {
-                    emit!(sender, Box::new(std::iter::empty()) as Box<dyn Iterator<Item = SocketAddr> + Send>);
+                    emit!(sender, DnsResult::bad_chunk("Empty hostname provided for DNS resolution".to_string()));
                     return;
                 }
 
                 // Check cache first for performance
                 if let Some(ref cache_map) = cache {
-                    let cache_key = format!("{}:{}", target_host, target_port);
+                    let cache_key = format!("{target_host}:{target_port}");
                     if let Some(cached_addrs) = cache_map.get(&cache_key) {
-                        let iter: Box<dyn Iterator<Item = SocketAddr> + Send> =
-                            Box::new(cached_addrs.clone().into_iter());
-                        emit!(sender, iter);
+                        emit!(sender, DnsResult { addrs: cached_addrs.clone() });
                         return;
                     }
                 }
@@ -109,12 +111,10 @@ impl DynResolver {
                     prefer_ipv6,
                 ) {
                     Ok(socket_addrs) => {
-                        let iter: Box<dyn Iterator<Item = SocketAddr> + Send> =
-                            Box::new(socket_addrs.into_iter());
-                        emit!(sender, iter);
+                        emit!(sender, DnsResult { addrs: socket_addrs });
                     }
-                    Err(_e) => {
-                        emit!(sender, Box::new(std::iter::empty()) as Box<dyn Iterator<Item = SocketAddr> + Send>);
+                    Err(e) => {
+                        emit!(sender, DnsResult::bad_chunk(format!("DNS resolution failed: {e}")));
                     }
                 }
             });
@@ -135,9 +135,9 @@ impl DynResolver {
         })
     }
 
-    /// Direct DNS resolution method - replaces Service::call with AsyncStream
+    /// Direct DNS resolution method - replaces `Service::call` with `AsyncStream`
     /// RETAINS: All caching, timeouts, error handling, address sorting functionality
-    /// Returns AsyncStream<DnsResult> per zero-allocation architecture
+    /// Returns `AsyncStream<DnsResult>` per zero-allocation architecture
     pub fn resolve_direct(&mut self, name: HyperName) -> AsyncStream<DnsResult, 1024> {
         let resolver = self.resolver.clone();
         AsyncStream::with_channel(move |sender| {
@@ -159,6 +159,7 @@ pub struct GaiResolver {
 }
 
 impl GaiResolver {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             prefer_ipv6: false,
@@ -166,11 +167,13 @@ impl GaiResolver {
         }
     }
 
+    #[must_use]
     pub fn prefer_ipv6(mut self, prefer: bool) -> Self {
         self.prefer_ipv6 = prefer;
         self
     }
 
+    #[must_use]
     pub fn timeout_ms(mut self, timeout: u32) -> Self {
         self.timeout_ms = timeout;
         self
@@ -190,22 +193,21 @@ impl Resolve for GaiResolver {
         let timeout_ms = self.timeout_ms;
 
         AsyncStream::with_channel(move |sender| {
+            use std::sync::mpsc;
+            use std::time::Duration;
+            
+            let (result_tx, result_rx) = mpsc::channel();
+            
+            // Spawn DNS resolution task
+            let hostname_clone = hostname.clone();
             thread::spawn(move || {
                 // Use std::net::ToSocketAddrs for synchronous resolution
                 let dummy_port = 80; // Port doesn't matter for hostname resolution
-                let host_with_port = format!("{}:{}", hostname, dummy_port);
-
-                // Set up timeout handling using thread-local storage
-                let start_time = std::time::Instant::now();
+                let host_with_port = format!("{hostname_clone}:{dummy_port}");
 
                 let socket_addrs: Result<arrayvec::ArrayVec<SocketAddr, 8>, std::io::Error> =
                     host_with_port.to_socket_addrs().map(|iter| {
                         let mut addrs: arrayvec::ArrayVec<SocketAddr, 8> = iter.take(8).collect();
-
-                        // Check timeout using elite polling pattern
-                        if start_time.elapsed().as_millis() > timeout_ms as u128 {
-                            return arrayvec::ArrayVec::new(); // Timeout exceeded
-                        }
 
                         // Sort addresses based on preference using zero-allocation sort
                         if prefer_ipv6 {
@@ -221,37 +223,46 @@ impl Resolve for GaiResolver {
                         }
 
                         // Remove port information since we added dummy port - zero allocation
-                        for addr in addrs.iter_mut() {
+                        for addr in &mut addrs {
                             addr.set_port(0); // Clear the dummy port
                         }
                         addrs
                     });
 
-                match socket_addrs {
-                    Ok(addrs) => {
-                        if addrs.is_empty() {
-                            emit!(
-                                sender,
-                                DnsResult::bad_chunk(format!(
-                                    "DNS resolution timeout or no addresses found for {}",
-                                    hostname
-                                ))
-                            );
-                        } else {
-                            emit!(sender, DnsResult { addrs });
+                let _ = result_tx.send(socket_addrs);
+            });
+            
+            // Wait for either DNS result or timeout
+            match result_rx.recv_timeout(Duration::from_millis(u64::from(timeout_ms))) {
+                Ok(socket_addrs) => {
+                    match socket_addrs {
+                        Ok(addrs) => {
+                            if addrs.is_empty() {
+                                emit!(sender, DnsResult::bad_chunk(format!(
+                                    "No addresses found for {hostname}"
+                                )));
+                            } else {
+                                emit!(sender, DnsResult { addrs });
+                            }
+                        }
+                        Err(e) => {
+                            emit!(sender, DnsResult::bad_chunk(format!(
+                                "DNS resolution failed for {hostname}: {e}"
+                            )));
                         }
                     }
-                    Err(e) => {
-                        emit!(
-                            sender,
-                            DnsResult::bad_chunk(format!(
-                                "DNS resolution failed for {}: {}",
-                                hostname, e
-                            ))
-                        );
-                    }
                 }
-            });
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    emit!(sender, DnsResult::bad_chunk(format!(
+                        "DNS resolution timeout after {timeout_ms}ms for {hostname}"
+                    )));
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    emit!(sender, DnsResult::bad_chunk(format!(
+                        "DNS resolution task disconnected for {hostname}"
+                    )));
+                }
+            }
         })
     }
 }

@@ -13,8 +13,11 @@ mod tower;
 
 // Re-export main types for backward compatibility
 // Re-export internal types for module coordination
+#[allow(unused_imports)]
 pub(crate) use attempt::ActionKind;
 pub use attempt::{Action, Attempt};
+#[allow(unused_imports)]
 pub(crate) use headers::{make_referer, remove_sensitive_headers};
 pub use policy::Policy;
+#[allow(unused_imports)]
 pub(crate) use tower::TowerRedirectPolicy;

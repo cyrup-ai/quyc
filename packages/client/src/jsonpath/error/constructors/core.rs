@@ -27,15 +27,11 @@ impl JsonPathError {
         reason: impl Into<String>,
         position: Option<usize>,
     ) -> Self {
-        JsonPathError::new(
-            super::super::types::ErrorKind::InvalidPath,
-            format!(
-                "Invalid expression '{}': {} at position {:?}",
-                expression.into(),
-                reason.into(),
-                position
-            ),
-        )
+        Self::InvalidExpression {
+            expression: expression.into(),
+            message: reason.into(),
+            position,
+        }
     }
 
     /// Creates a JSON parsing error with context
@@ -61,7 +57,7 @@ impl JsonPathError {
         context: impl Into<String>,
     ) -> Self {
         JsonPathError::new(
-            super::super::types::ErrorKind::InvalidJson,
+            &super::super::types::ErrorKind::InvalidJson,
             format!(
                 "JSON parse error: {} at offset {} ({})",
                 message.into(),
@@ -94,7 +90,7 @@ impl JsonPathError {
         target_type: &'static str,
     ) -> Self {
         JsonPathError::new(
-            super::super::types::ErrorKind::SerdeError,
+            &super::super::types::ErrorKind::SerdeError,
             format!(
                 "Deserialization error: {} for fragment '{}' to type {}",
                 message.into(),
@@ -127,7 +123,7 @@ impl JsonPathError {
         recoverable: bool,
     ) -> Self {
         JsonPathError::new(
-            super::super::types::ErrorKind::ProcessingError,
+            &super::super::types::ErrorKind::ProcessingError,
             format!(
                 "Stream error: {} in state '{}' (recoverable: {})",
                 message.into(),
@@ -160,7 +156,7 @@ impl JsonPathError {
         available_capacity: usize,
     ) -> Self {
         JsonPathError::new(
-            super::super::types::ErrorKind::ProcessingError,
+            &super::super::types::ErrorKind::ProcessingError,
             format!(
                 "Buffer error during {}: requested {} bytes, available {}",
                 operation.into(),
@@ -189,16 +185,10 @@ impl JsonPathError {
         feature: impl Into<String>,
         alternative: Option<impl Into<String>>,
     ) -> Self {
-        JsonPathError::new(
-            super::super::types::ErrorKind::ProcessingError,
-            format!(
-                "Unsupported feature: {} {}",
-                feature.into(),
-                alternative
-                    .map(|a| format!("(try: {})", a.into()))
-                    .unwrap_or_default()
-            ),
-        )
+        Self::UnsupportedFeature {
+            feature: feature.into(),
+            context: alternative.map(|a| format!("try: {}", a.into())),
+        }
     }
 
     /// Creates a simple deserialization error for compatibility
@@ -213,6 +203,6 @@ impl JsonPathError {
     /// let error = JsonPathError::deserialization("type mismatch");
     /// ```
     pub fn deserialization(message: impl Into<String>) -> Self {
-        JsonPathError::new(super::super::types::ErrorKind::SerdeError, message.into())
+        JsonPathError::new(&super::super::types::ErrorKind::SerdeError, message.into())
     }
 }

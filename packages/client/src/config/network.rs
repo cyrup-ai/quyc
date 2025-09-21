@@ -6,20 +6,15 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 /// IP version preference for network connections
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IpVersion {
     /// IPv4 only
     V4,
     /// IPv6 only
     V6,
     /// Dual stack (prefer IPv4)
+    #[default]
     Dual,
-}
-
-impl Default for IpVersion {
-    fn default() -> Self {
-        Self::Dual
-    }
 }
 
 /// Network configuration provider trait

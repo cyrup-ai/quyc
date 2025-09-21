@@ -143,6 +143,9 @@ crc32c = "0.6.8"
 # HTTP date parsing
 httpdate = "1.0.3"
 
+# No-alloc data structures
+heapless = "0.8"
+
 [features]
 default = ["h2", "h3", "__rustls"]
 h2 = []
@@ -150,6 +153,16 @@ h3 = []
 # default-tls feature removed - using rustls universally
 __rustls = []
 __tls = ["__rustls"]
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+js-sys = "0.3"
+web-sys = "0.3"
+env_logger = "0.11"
+quyc = { path = "../api" }
+tokio-test = "0.4"
+axum = { version = "0.8", features = ["macros"] }
+requestbin = { path = "../requestbin" }
 
 [lib]
 name = "quyc_client"

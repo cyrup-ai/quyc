@@ -421,35 +421,25 @@ impl ProtocolConfig for QuicheConfig {
 }
 
 /// IP version preference for network connections
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IpVersion {
     /// IPv4 only
     V4,
     /// IPv6 only  
     V6,
     /// Dual stack (prefer IPv4)
+    #[default]
     Dual,
 }
 
-impl Default for IpVersion {
-    fn default() -> Self {
-        Self::Dual
-    }
-}
-
 /// Congestion control algorithms
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CongestionControl {
     Reno,
+    #[default]
     Cubic,
     Bbr,
     BbrV2,
-}
-
-impl Default for CongestionControl {
-    fn default() -> Self {
-        Self::Cubic
-    }
 }
 
 /// Convert `H3Config` to `quiche::Config` for HTTP/3 connections

@@ -9,6 +9,6 @@ pub mod core;
 pub mod fetch;
 
 // Re-export main types
-pub use core::Client;
+pub use core::WasmClient as Client;
 
-pub use builder::ClientBuilder;
+pub use builder::WasmClientBuilder as ClientBuilder;

@@ -92,19 +92,21 @@ pub use self::{
     state_machine::{JsonStreamState, StreamStateMachine},
     stream_processor::JsonStreamProcessor,
 };
+
+// Note: MessageChunk wrapper structs are defined below and exported automatically
 // Re-export JsonBuffer from telemetry for backward compatibility
 pub use crate::telemetry::jsonpath::JsonBuffer;
 
-use ystream::{AsyncStream, AsyncStreamSender};
-use ystream::prelude::MessageChunk;
+use crate::http::response::{HttpChunk, HttpResponse};
 use serde::de::DeserializeOwned;
-use crate::http::response::{HttpResponse, HttpChunk};
+use ystream::prelude::MessageChunk;
+use ystream::{AsyncStream, AsyncStreamSender};
 
 /// Process an HTTP response through `JSONPath` streaming infrastructure
-/// 
+///
 /// This is the main entry point that coordinates all `JSONPath` components:
 /// - Extracts body stream from `HttpResponse`
-/// - Creates streaming buffer with 8KB initial capacity  
+/// - Creates streaming buffer with 8KB initial capacity
 /// - Initializes state machine for incremental parsing
 /// - Compiles `JSONPath` expression once
 /// - Processes chunks as they arrive
@@ -125,82 +127,126 @@ where
     T: DeserializeOwned + MessageChunk + Default + Send + 'static,
 {
     let jsonpath_expr = jsonpath_expr.to_string();
-    
+    log::debug!("JSONPath process_response called with expression: '{jsonpath_expr}'");
+
     AsyncStream::with_channel(move |sender: AsyncStreamSender<T>| {
         // 1. Extract body stream from response
         let body_stream = response.into_body_stream();
-        
+        log::debug!("JSONPath extracted body stream from response");
+
         // 2. Create JSONPath components with the expression
-        let mut json_array_stream = JsonArrayStream::<T>::new(&jsonpath_expr);
-        
-        // 3. Compile JSONPath expression once
+        let mut json_array_stream = match JsonArrayStream::<T>::new(&jsonpath_expr) {
+            Ok(stream) => {
+                log::debug!("JSONPath created JsonArrayStream for expression: '{jsonpath_expr}'");
+                stream
+            }
+            Err(e) => {
+                log::error!("JSONPath stream creation failed: {e} for expression: {jsonpath_expr}");
+                // Return early on invalid JSONPath
+                return;
+            }
+        };
+
+        // 3. Compile JSONPath expression once (for evaluator)
         let compiled_expr = match JsonPathParser::compile(&jsonpath_expr) {
-            Ok(expr) => expr,
+            Ok(expr) => {
+                log::debug!("JSONPath compilation successful for: '{jsonpath_expr}'");
+                expr
+            }
             Err(e) => {
                 log::error!("JSONPath compilation failed: {e} for expression: {jsonpath_expr}");
                 // Return early on invalid JSONPath
                 return;
             }
         };
-        
+
         // 4. Initialize state machine with compiled expression
         json_array_stream.initialize_state(compiled_expr.clone());
-        
+        log::debug!("JSONPath initialized state machine");
+
         // 5. Create evaluator for matching
         let evaluator = match CoreJsonPathEvaluator::new(&jsonpath_expr) {
-            Ok(eval) => eval,
+            Ok(eval) => {
+                log::debug!("JSONPath evaluator created successfully");
+                eval
+            }
             Err(e) => {
                 log::error!("Failed to create JSONPath evaluator: {e}");
                 return;
             }
         };
-        
+
         // 6. Process each body chunk through the infrastructure
         let mut total_bytes_processed = 0usize;
-        
+        log::debug!("JSONPath starting chunk processing");
+
         for body_chunk in body_stream {
             // Get the data from the body chunk
             let chunk_data = body_chunk.data;
             let chunk_len = chunk_data.len();
-            
+            log::debug!("JSONPath processing chunk of {chunk_len} bytes");
+
             // Feed chunk to buffer
-            json_array_stream.append_chunk(&chunk_data);
-            
+            if let Err(e) = json_array_stream.append_chunk(&chunk_data) {
+                log::error!("Failed to append chunk to buffer: {e}");
+                return;
+            }
+
             // Get current buffer content as a Vec to avoid borrowing conflicts
             let buffer_bytes_vec = json_array_stream.buffer_as_bytes().to_vec();
-            
-            // Process through state machine to find object boundaries
-            let boundaries = json_array_stream.process_bytes(
-                &buffer_bytes_vec,
-                total_bytes_processed
+            log::debug!(
+                "JSONPath buffer now contains {} bytes",
+                buffer_bytes_vec.len()
             );
-            
+
+            // Process through state machine to find object boundaries
+            let boundaries =
+                json_array_stream.process_bytes(&buffer_bytes_vec, total_bytes_processed);
+            log::debug!(
+                "JSONPath found {} object boundaries in chunk",
+                boundaries.len()
+            );
+
             total_bytes_processed += chunk_len;
-            
+
             // For each complete object found
             for boundary in boundaries {
                 // Extract object bytes from buffer
                 let object_bytes = &buffer_bytes_vec[boundary.start..boundary.end];
-                
+                log::debug!(
+                    "JSONPath processing object boundary: {}..{} ({} bytes)",
+                    boundary.start,
+                    boundary.end,
+                    object_bytes.len()
+                );
+
                 // Try to parse as JSON value
                 match serde_json::from_slice::<serde_json::Value>(object_bytes) {
                     Ok(json_value) => {
+                        log::debug!("JSONPath successfully parsed JSON object");
                         // Evaluate JSONPath against this object
                         match evaluator.evaluate(&json_value) {
                             Ok(matches) => {
+                                log::debug!("JSONPath evaluation found {} matches", matches.len());
                                 // Process each matching value
                                 for matched_value in matches {
                                     // Deserialize to target type
                                     match serde_json::from_value::<T>(matched_value) {
                                         Ok(typed_obj) => {
+                                            log::debug!(
+                                                "JSONPath successfully deserialized match to target type"
+                                            );
                                             // Emit through AsyncStream
                                             if sender.send(typed_obj).is_err() {
                                                 // Stream closed by consumer
+                                                log::debug!("JSONPath stream closed by consumer");
                                                 return;
                                             }
                                         }
                                         Err(e) => {
-                                            log::debug!("Failed to deserialize matched object: {e}");
+                                            log::debug!(
+                                                "Failed to deserialize matched object: {e}"
+                                            );
                                         }
                                     }
                                 }
@@ -215,12 +261,15 @@ where
                         // Continue processing - might be incomplete JSON
                     }
                 }
-                
+
                 // Clear processed bytes from buffer
-                json_array_stream.consume_bytes(boundary.end);
+                if let Err(e) = json_array_stream.consume_bytes(boundary.end) {
+                    log::error!("Failed to consume bytes during boundary processing: {}", e);
+                    break; // Exit processing loop on buffer error
+                }
             }
         }
-        
+
         // Final check for any remaining complete JSON in buffer
         let remaining_bytes = json_array_stream.buffer_as_bytes();
         if !remaining_bytes.is_empty() {
@@ -242,7 +291,7 @@ where
 }
 
 /// Process an HTTP response for single JSON object deserialization
-/// 
+///
 /// This function handles regular JSON responses (not `JSONPath` streaming) by:
 /// - Extracting the body stream from `HttpResponse`
 /// - Accumulating all chunks into a complete JSON document
@@ -265,12 +314,12 @@ where
         // Extract body stream from response
         let body_stream = response.into_body_stream();
         let mut body_buffer = Vec::new();
-        
+
         // Accumulate all body chunks
         for body_chunk in body_stream {
             body_buffer.extend_from_slice(&body_chunk.data);
         }
-        
+
         // Deserialize complete JSON
         match serde_json::from_slice::<T>(&body_buffer) {
             Ok(deserialized) => {
@@ -289,7 +338,7 @@ where
 }
 
 /// Process an HTTP response for raw chunk streaming
-/// 
+///
 /// This function converts `HttpResponse` body chunks to `HttpChunk` format by:
 /// - Extracting the body stream from `HttpResponse`
 /// - Converting each `HttpBodyChunk` to `HttpChunk::Body`
@@ -305,7 +354,7 @@ pub fn process_raw_response(response: HttpResponse) -> AsyncStream<HttpChunk, 10
     AsyncStream::with_channel(move |sender: AsyncStreamSender<HttpChunk>| {
         // Extract body stream from response
         let body_stream = response.into_body_stream();
-        
+
         // Stream each body chunk as HttpChunk
         for body_chunk in body_stream {
             let http_chunk = HttpChunk::Body(body_chunk.data);
@@ -314,10 +363,125 @@ pub fn process_raw_response(response: HttpResponse) -> AsyncStream<HttpChunk, 10
                 return;
             }
         }
-        
+
         // Emit end marker
         let _ = sender.send(HttpChunk::End);
     })
 }
 
+// ===== MessageChunk Wrapper Structs =====
+//
+// These wrapper structs enable external types like serde_json::Value, String, and i32
+// to be used with JsonArrayStream while respecting Rust's orphan rules.
+// Each wrapper implements MessageChunk + Default + Send + 'static as required.
 
+/// Wrapper for `serde_json::Value` that implements `MessageChunk`
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct JsonValueWrapper {
+    pub data: serde_json::Value,
+}
+
+impl Default for JsonValueWrapper {
+    fn default() -> Self {
+        Self {
+            data: serde_json::Value::Null,
+        }
+    }
+}
+
+impl From<serde_json::Value> for JsonValueWrapper {
+    fn from(value: serde_json::Value) -> Self {
+        Self { data: value }
+    }
+}
+
+impl MessageChunk for JsonValueWrapper {
+    fn bad_chunk(error: String) -> Self {
+        Self {
+            data: serde_json::json!({
+                "error": true,
+                "message": error,
+                "type": "JsonValueWrapper"
+            }),
+        }
+    }
+
+    fn error(&self) -> Option<&str> {
+        // Check if this is an error chunk by looking for error field
+        if let Some(obj) = self.data.as_object()
+            && obj
+                .get("error")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        {
+            return obj.get("message").and_then(|v| v.as_str());
+        }
+        None
+    }
+}
+
+/// Wrapper for String that implements `MessageChunk`
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, Default)]
+pub struct StringWrapper {
+    pub data: String,
+}
+
+impl From<String> for StringWrapper {
+    fn from(value: String) -> Self {
+        Self { data: value }
+    }
+}
+
+impl From<&str> for StringWrapper {
+    fn from(value: &str) -> Self {
+        Self {
+            data: value.to_string(),
+        }
+    }
+}
+
+impl MessageChunk for StringWrapper {
+    fn bad_chunk(error: String) -> Self {
+        Self {
+            data: format!("ERROR: {error}"),
+        }
+    }
+
+    fn error(&self) -> Option<&str> {
+        // Check if this is an error chunk by looking for ERROR prefix
+        if self.data.starts_with("ERROR: ") {
+            Some(&self.data[7..]) // Return the error message without "ERROR: " prefix
+        } else {
+            None
+        }
+    }
+}
+
+/// Wrapper for i32 that implements `MessageChunk`
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, Default)]
+pub struct I32Wrapper {
+    pub data: i32,
+}
+
+impl From<i32> for I32Wrapper {
+    fn from(value: i32) -> Self {
+        Self { data: value }
+    }
+}
+
+impl MessageChunk for I32Wrapper {
+    fn bad_chunk(_error: String) -> Self {
+        Self {
+            data: -1, // Use -1 to indicate error for i32
+        }
+    }
+
+    fn error(&self) -> Option<&str> {
+        // Check if this is an error chunk by checking for -1 value
+        if self.data == -1 {
+            Some("I32Wrapper error chunk") // Return a static error message
+        } else {
+            None
+        }
+    }
+}

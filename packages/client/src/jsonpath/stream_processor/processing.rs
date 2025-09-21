@@ -25,7 +25,7 @@ where
         let should_allow = self.error_recovery.should_allow_request();
         if !should_allow {
             return Err(JsonPathError::new(
-                crate::jsonpath::error::ErrorKind::ProcessingError,
+                &crate::jsonpath::error::ErrorKind::ProcessingError,
                 "Circuit breaker open - failing fast".to_string(),
             ));
         }

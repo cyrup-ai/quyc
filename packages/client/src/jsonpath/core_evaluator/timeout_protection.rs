@@ -73,7 +73,7 @@ impl TimeoutProtectedEvaluator {
                     "JSONPath evaluation timed out after {elapsed:?} - likely deep nesting issue"
                 );
                 Err(JsonPathError::new(
-                    crate::jsonpath::error::ErrorKind::ProcessingError,
+                    &crate::jsonpath::error::ErrorKind::ProcessingError,
                     format!(
                         "Expression '{expression_str_for_error}' timed out after {timeout_ms}ms"
                     ),
@@ -82,7 +82,7 @@ impl TimeoutProtectedEvaluator {
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 log::error!("JSONPath evaluation thread disconnected unexpectedly");
                 Err(JsonPathError::new(
-                    crate::jsonpath::error::ErrorKind::ProcessingError,
+                    &crate::jsonpath::error::ErrorKind::ProcessingError,
                     "Evaluation thread disconnected".to_string(),
                 ))
             }

@@ -262,7 +262,7 @@ fn test_expired_expires_header_not_cached() {
     // Create past timestamp
     let expires_value = "Wed, 21 Oct 2020 07:28:00 GMT"; // Past date
 
-    let headers = vec![create_header("expires", &expires_value)];
+    let headers = vec![create_header("expires", expires_value)];
     let entry = CacheEntry::new(
         StatusCode::OK,
         headers,

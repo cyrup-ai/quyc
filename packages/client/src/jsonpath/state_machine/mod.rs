@@ -39,14 +39,16 @@
 #![allow(dead_code)]
 
 mod engine;
+mod error;
 mod processors;
 mod transitions;
 mod types;
 mod utils;
 
 // Re-export the main types and functionality
+pub use error::ProcessingError;
 // Re-export transition functions for advanced usage
-pub use transitions::{StateType, get_state_type, is_ready_for_processing, is_terminal_state};
+pub use transitions::{StateType, get_state_type, is_ready_for_processing, is_terminal_state, transition_to_complete, transition_to_error};
 pub use types::{
     FrameIdentifier, JsonStreamState, JsonStructureType, ObjectBoundary, ProcessResult, StateStats,
     StreamStateMachine,

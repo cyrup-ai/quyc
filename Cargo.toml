@@ -1,14 +1,53 @@
 [workspace]
-members = ["packages/api", "packages/client"]
+members = ["packages/api", "packages/client", "packages/requestbin"]
 default-members = ["packages/api"]
-resolver = "2"
+resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/fluent-ai/fluent-ai"
 authors = ["Fluent AI Team"]
 
-# The main public API is in packages/api
-# packages/client contains the internal implementation
+[workspace.dependencies]
+rustls = { version = "0.23", features = ["aws-lc-rs"] }
+env_logger = "0.11"
+
+# Root package for examples
+[package]
+name = "quyc-examples"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+quyc = { path = "packages/api" }
+quyc_client = { path = "packages/client" }
+requestbin = { path = "packages/requestbin" }
+examples_support = { path = "examples/support" }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0"
+ystream = { git = "https://github.com/cyrup-ai/ystream.git", branch = "main" }
+rustls = { workspace = true }
+env_logger = { workspace = true }
+log = "0.4"
+indicatif = "0.18"
+tokio-stream = "0.1"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+http = "1"
+
+[features]
+default = ["__rustls"]
+__rustls = []
+
+[dev-dependencies]
+hyper = { version = "1", features = ["client", "http1", "http2"] }
+url = "2.5"
+wasm-bindgen-test = "0.3"
+js-sys = "0.3"
+web-sys = "0.3"
+arrayvec = "0.7"

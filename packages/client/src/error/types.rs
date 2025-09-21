@@ -127,6 +127,18 @@ impl Error {
         }
     }
 
+    pub fn builder<E: std::fmt::Display>(source: E) -> Error {
+        Error::new(Kind::Builder).with(std::io::Error::other(source.to_string()))
+    }
+
+    pub fn redirect<E: std::fmt::Display>(source: E) -> Error {
+        Error::new(Kind::Redirect).with(std::io::Error::other(source.to_string()))
+    }
+
+    pub fn url_error<E: std::fmt::Display>(source: E) -> Error {
+        Error::new(Kind::Request).with(std::io::Error::other(source.to_string()))
+    }
+
     #[must_use = "Error builder methods return a new Error and should be used"]
     pub fn with<E: Into<Box<dyn StdError + Send + Sync>>>(mut self, source: E) -> Error {
         self.inner.source = Some(source.into());
@@ -273,5 +285,11 @@ impl MessageChunk for Error {
 
     fn error(&self) -> Option<&str> {
         Some("HTTP error occurred")
+    }
+}
+
+impl From<Box<dyn StdError + Send + Sync>> for Error {
+    fn from(err: Box<dyn StdError + Send + Sync>) -> Self {
+        Error::new(Kind::Request).with(err)
     }
 }

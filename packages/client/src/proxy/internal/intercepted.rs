@@ -5,7 +5,7 @@
 
 use std::fmt;
 use http::{header::HeaderValue, HeaderMap};
-use super::super::types::Extra;
+use super::super::core::types::Extra;
 use super::proxy_scheme::ProxyScheme;
 
 /// Intercepted connection information
@@ -36,9 +36,9 @@ impl Intercepted {
         // Convert basic auth credentials to HeaderValue with production implementation
         if let Some((username, password)) = self.inner.basic_auth() {
             use base64::Engine;
-            let credentials = format!("{}:{}", username, password);
+            let credentials = format!("{username}:{password}");
             let encoded = base64::engine::general_purpose::STANDARD.encode(credentials.as_bytes());
-            let auth_value = format!("Basic {}", encoded);
+            let auth_value = format!("Basic {encoded}");
             
             match HeaderValue::from_str(&auth_value) {
                 Ok(header_value) => {

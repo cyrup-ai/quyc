@@ -1,6 +1,6 @@
 //! Core DNS types and traits for resolution
 //!
-//! Defines fundamental types like Name, DnsResult, and the Resolve trait
+//! Defines fundamental types like `Name`, `DnsResult`, and the `Resolve` trait
 //! used throughout the DNS resolution system.
 
 use std::net::SocketAddr;
@@ -9,6 +9,7 @@ use arrayvec::{ArrayVec, IntoIter as ArrayIntoIter};
 use ystream::{AsyncStream, prelude::MessageChunk};
 
 // Use ArrayVec-based iterator for zero-allocation
+#[allow(dead_code)]
 pub type SocketAddrIter = ArrayIntoIter<SocketAddr, 8>;
 
 /// DNS name representation for hostname resolution.
@@ -17,6 +18,7 @@ pub struct Name(String);
 
 impl Name {
     /// Returns the name as a string slice.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -49,12 +51,14 @@ pub struct DnsResult {
 }
 
 impl DnsResult {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             addrs: ArrayVec::new(),
         }
     }
 
+    #[must_use]
     pub fn from_vec(vec: Vec<SocketAddr>) -> Self {
         let mut addrs = ArrayVec::new();
         for addr in vec.into_iter().take(8) {
@@ -85,6 +89,15 @@ impl MessageChunk for DnsResult {
         } else {
             None
         }
+    }
+}
+
+impl DnsResult {
+    /// Create an error result for DNS resolution failures
+    /// This is a convenience method that delegates to `MessageChunk::bad_chunk`
+    #[must_use]
+    pub fn bad_chunk(error: String) -> Self {
+        <Self as MessageChunk>::bad_chunk(error)
     }
 }
 

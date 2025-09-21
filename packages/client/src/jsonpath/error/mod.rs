@@ -5,12 +5,12 @@
 //! and utilities for error handling.
 
 pub mod constructors;
-mod conversions;
+pub mod conversions;
 mod types;
 
 // Re-export all error types and utilities
 pub use constructors::{
     buffer_error, deserialization_error, invalid_expression_error, json_parse_error, stream_error,
 };
-// pub use conversions::{FromIo, FromSerde}; // These types don't exist
+pub use conversions::JsonPathResultExt;
 pub use types::{ErrorKind, JsonPathError, JsonPathResult};

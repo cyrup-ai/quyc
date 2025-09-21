@@ -45,6 +45,13 @@ impl RangeCapabilities {
     }
 
     /// Test server Range request support using HEAD + small Range test
+    /// Detect server Range request capabilities
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - URL parsing fails
+    /// - HTTP requests fail
+    /// - Network connectivity issues occur
     pub async fn detect_capabilities(client: &HttpClient, url: &str) -> Result<Self, HttpError> {
         let capabilities = Self::new();
         
@@ -63,7 +70,7 @@ impl RangeCapabilities {
         }
         
         // 2. Small Range request test (bytes=0-1023)
-        match capabilities.test_range_request_support(client, url) {
+        match Self::test_range_request_support(client, url) {
             Ok(supports) => {
                 if supports {
                     capabilities.supports_ranges.mark_supported();
@@ -140,7 +147,7 @@ impl RangeCapabilities {
     }
     
     /// Test Range request support with a small byte range
-    fn test_range_request_support(&self, client: &HttpClient, url: &str) -> Result<bool, HttpError> {
+    fn test_range_request_support(client: &HttpClient, url: &str) -> Result<bool, HttpError> {
         // Parse URL
         let parsed_url = url::Url::parse(url)
             .map_err(|e| crate::error::invalid_url(format!("Invalid URL: {e}")))?;
@@ -247,7 +254,7 @@ impl RangeCapabilities {
         
         // Execute all concurrent tests with timeout
         let timeout_duration = std::time::Duration::from_secs(30);
-        let results = if let Ok(results) = timeout(timeout_duration, futures::future::join_all(concurrent_tests)).await { results } else {
+        let Ok(results) = timeout(timeout_duration, futures::future::join_all(concurrent_tests)).await else {
             tracing::warn!("Concurrent Range test timed out for: {}", url);
             self.supports_concurrent.mark_not_supported();
             return Ok(());
@@ -315,17 +322,26 @@ impl Default for RangeCapabilities {
 }
 
 /// Main function for server Range request support detection
+///
+/// # Errors
+/// Returns `HttpError` if capability detection fails due to network or parsing errors
 pub async fn server_supports_ranges(client: &HttpClient, url: &str) -> Result<bool, HttpError> {
     let capabilities = RangeCapabilities::detect_capabilities(client, url).await?;
     Ok(capabilities.supports_ranges().unwrap_or(false))
 }
 
 /// Detect full Range capabilities for a server
+///
+/// # Errors
+/// Returns `HttpError` if capability detection fails due to network or parsing errors
 pub async fn detect_range_capabilities(client: &HttpClient, url: &str) -> Result<RangeCapabilities, HttpError> {
     RangeCapabilities::detect_capabilities(client, url).await
 }
 
 /// Quick check if server supports concurrent Range requests
+///
+/// # Errors
+/// Returns `HttpError` if capability detection fails due to network or parsing errors
 pub async fn server_supports_concurrent_ranges(client: &HttpClient, url: &str) -> Result<bool, HttpError> {
     let capabilities = RangeCapabilities::detect_capabilities(client, url).await?;
     Ok(capabilities.supports_concurrent_ranges().unwrap_or(false))

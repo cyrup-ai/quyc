@@ -6,8 +6,12 @@
 #![allow(dead_code)]
 
 // Decomposed submodules
+pub mod builder;
 pub mod core;
+pub mod internal;
+pub mod into_proxy;
 pub mod matcher;
+pub mod types;
 pub mod url_handling;
 
 // Re-export main types for backward compatibility

@@ -4,7 +4,6 @@
 //! It's designed to work in browser environments and web workers.
 
 use std::convert::TryInto;
-use std::time::Duration;
 
 #[cfg(target_arch = "wasm32")]
 use js_sys::Function;
@@ -183,15 +182,20 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_arch = "wasm32")]
 use url::Url;
 
-use wasm_bindgen::prelude::*;
-use wasm_bindgen::JsValue;
-// Removed JsFuture - using AsyncStream only
-use js_sys::Promise;
 use ystream::prelude::MessageChunk;
+
+// WASM-specific imports only when building for WASM
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::*;
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::JsValue;
+#[cfg(target_arch = "wasm32")]
+use js_sys::Promise;
 
 use crate::error::Error;
 
-// MessageChunk implementation for JsValue
+// MessageChunk implementation for JsValue - only for WASM target
+#[cfg(target_arch = "wasm32")]
 impl MessageChunk for JsValue {
     fn bad_chunk(error: String) -> Self {
         JsValue::from_str(&format!("ERROR: {}", error))
@@ -215,6 +219,7 @@ impl MessageChunk for JsValue {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 impl Default for JsValue {
     fn default() -> Self {
         JsValue::NULL

@@ -310,10 +310,11 @@ impl TlsManager {
     /// - Root certificate store operations fail
     /// - Certificate authority lock acquisition fails
     pub fn create_client_config_sync(&self) -> Result<ClientConfig, TlsError> {
-        // Initialize crypto provider for rustls (required for tests)
-        rustls::crypto::ring::default_provider()
-            .install_default()
-            .map_err(|_| TlsError::Internal("Failed to install default crypto provider".to_string()))?;
+        // Initialize crypto provider for rustls (required for tests) - only once per process
+        static CRYPTO_PROVIDER_INIT: std::sync::Once = std::sync::Once::new();
+        CRYPTO_PROVIDER_INIT.call_once(|| {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        });
         
         // Create root certificate store
         let mut root_store = RootCertStore::empty();

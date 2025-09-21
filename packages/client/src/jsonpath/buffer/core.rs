@@ -48,7 +48,30 @@ impl StreamBuffer {
     /// Create buffer with default capacity optimized for HTTP responses
     #[must_use] 
     pub fn new() -> Self {
-        Self::with_capacity(8192) // 8KB default
+        Self::with_capacity(8192) // 8KB default, now allows up to 10MB by default
+    }
+
+    /// Create buffer optimized for large object streaming (data exports, AI responses)
+    #[must_use]
+    pub fn for_large_objects() -> Self {
+        Self {
+            buffer: BytesMut::with_capacity(32768), // 32KB initial
+            total_processed: 0,
+            last_boundary: 0,
+            capacity_manager: CapacityManager::with_max_capacity(32768, 100 * 1024 * 1024), // 100MB max
+        }
+    }
+
+    /// Create buffer with explicit memory limit for controlled environments
+    #[must_use]
+    pub fn with_memory_limit(initial_capacity: usize, max_memory_mb: usize) -> Self {
+        let max_bytes = max_memory_mb * 1024 * 1024;
+        Self {
+            buffer: BytesMut::with_capacity(initial_capacity),
+            total_processed: 0,
+            last_boundary: 0,
+            capacity_manager: CapacityManager::with_max_capacity(initial_capacity, max_bytes),
+        }
     }
 
     /// Append incoming HTTP chunk to buffer

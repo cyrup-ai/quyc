@@ -33,18 +33,21 @@ pub fn determine_recovery_strategy(
     error: &JsonPathError,
     context: &RecoveryContext,
 ) -> RecoveryStrategy {
-    match error.kind {
-        crate::jsonpath::error::ErrorKind::InvalidJson => {
+    match error {
+        JsonPathError::JsonParseError { .. } => {
             if context.in_array && context.object_count > 0 {
                 RecoveryStrategy::SkipObject
             } else {
                 RecoveryStrategy::Abort
             }
         }
-        crate::jsonpath::error::ErrorKind::InvalidPath | 
-        crate::jsonpath::error::ErrorKind::IoError => RecoveryStrategy::ContinuePartial,
-        crate::jsonpath::error::ErrorKind::ProcessingError => RecoveryStrategy::ResetArray,
-        _ => RecoveryStrategy::Abort,
+        JsonPathError::InvalidExpression { .. } | JsonPathError::UnsupportedFeature { .. } => RecoveryStrategy::ContinuePartial,
+        JsonPathError::ProcessingError { .. } | JsonPathError::BufferError { .. } => RecoveryStrategy::ResetArray,
+        JsonPathError::StreamError { recoverable: true, .. } | JsonPathError::DeserializationError { .. } => RecoveryStrategy::SkipObject,
+        JsonPathError::StreamError { recoverable: false, .. } => RecoveryStrategy::Abort,
+        JsonPathError::RecursionLimitExceeded { .. } => RecoveryStrategy::Abort,
+        JsonPathError::CycleDetected { .. } => RecoveryStrategy::SkipObject,
+        JsonPathError::RecursiveDescentError { .. } => RecoveryStrategy::Abort,
     }
 }
 

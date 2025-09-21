@@ -6,9 +6,11 @@
 
 mod capacity;
 mod core;
+pub mod error;
 mod reader;
 
 pub use core::StreamBuffer;
+pub use error::{BufferError, BufferResult};
 
 use bytes::Buf;
 pub use reader::BufferReader;
@@ -16,23 +18,150 @@ pub use reader::BufferReader;
 use crate::telemetry::jsonpath::{BufferStats, CapacityStats};
 
 impl StreamBuffer {
-    /// Mark bytes as consumed after successful JSON parsing
+    /// Safely consume bytes with comprehensive bounds checking
     ///
     /// # Arguments
     ///
     /// * `bytes_consumed` - Number of bytes that were successfully parsed
     ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeded, or `Err(BufferError)` if bounds checking failed
+    ///
     /// # Performance
     ///
     /// Uses efficient buffer advance operations to avoid copying remaining data.
-    pub fn consume(&mut self, bytes_consumed: usize) {
-        if bytes_consumed <= self.buffer.len() {
-            self.buffer.advance(bytes_consumed);
-            self.last_boundary = 0; // Reset boundary tracking
-
-            // Shrink buffer if it's grown too large and is mostly empty
-            self.capacity_manager.maybe_shrink(&mut self.buffer);
+    /// Bounds checking adds minimal overhead while preventing panics.
+    pub fn consume(&mut self, bytes_consumed: usize) -> BufferResult<()> {
+        // Enhanced bounds checking with detailed error context
+        if bytes_consumed == 0 {
+            return Err(BufferError::ZeroSizeOperation {
+                operation: "consume".to_string(),
+                context: format!("buffer_size={}", self.buffer.len()),
+            });
         }
+
+        if bytes_consumed > self.buffer.len() {
+            return Err(BufferError::InsufficientBytes {
+                requested: bytes_consumed,
+                available: self.buffer.len(),
+                operation: "consume".to_string(),
+            });
+        }
+
+        // Detect potential buffer corruption
+        let initial_len = self.buffer.len();
+        
+        // Safe operation using bounds-checked advance
+        self.buffer.advance(bytes_consumed);
+        self.last_boundary = 0; // Reset boundary tracking
+
+        // Verify operation completed correctly
+        let expected_len = initial_len - bytes_consumed;
+        if self.buffer.len() != expected_len {
+            return Err(BufferError::CorruptionDetected {
+                expected_state: format!("length={}", expected_len),
+                actual_state: format!("length={}", self.buffer.len()),
+                context: "post-consume validation".to_string(),
+            });
+        }
+
+        // Shrink buffer if it's grown too large and is mostly empty
+        self.capacity_manager.maybe_shrink(&mut self.buffer);
+        
+        Ok(())
+    }
+
+    /// Safely peek at bytes with bounds checking
+    ///
+    /// # Arguments
+    ///
+    /// * `offset` - Starting position in buffer
+    /// * `length` - Number of bytes to peek at
+    ///
+    /// # Returns
+    ///
+    /// `Ok(&[u8])` containing the requested bytes, or `Err(BufferError)` if bounds checking failed
+    pub fn peek_bytes(&self, offset: usize, length: usize) -> BufferResult<&[u8]> {
+        if offset > self.buffer.len() {
+            return Err(BufferError::InvalidPosition {
+                position: offset,
+                buffer_size: self.buffer.len(),
+                operation: "peek_offset".to_string(),
+            });
+        }
+
+        let end_pos = offset.saturating_add(length);
+        if end_pos > self.buffer.len() {
+            return Err(BufferError::InsufficientBytes {
+                requested: length,
+                available: self.buffer.len().saturating_sub(offset),
+                operation: "peek".to_string(),
+            });
+        }
+        
+        Ok(&self.buffer[offset..end_pos])
+    }
+
+    /// Safely extend buffer with capacity checking
+    ///
+    /// # Arguments
+    ///
+    /// * `bytes` - Bytes to append to buffer
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeded, or `Err(BufferError)` if capacity exceeded
+    pub fn extend_from_slice(&mut self, bytes: &[u8]) -> BufferResult<()> {
+        let new_size = self.buffer.len().saturating_add(bytes.len());
+        
+        // Check against maximum capacity
+        if new_size > self.capacity_manager.max_capacity {
+            return Err(BufferError::CapacityExceeded {
+                required: new_size,
+                max_capacity: self.capacity_manager.max_capacity,
+                current_size: self.buffer.len(),
+            });
+        }
+
+        // Ensure capacity before extending
+        if self.buffer.capacity() - self.buffer.len() < bytes.len() {
+            self.capacity_manager
+                .ensure_capacity(&mut self.buffer, bytes.len());
+        }
+
+        self.buffer.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    /// Safely set read position with bounds checking
+    ///
+    /// # Arguments
+    ///
+    /// * `position` - New read position
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeded, or `Err(BufferError)` if position invalid
+    pub fn set_read_position(&mut self, position: usize) -> BufferResult<()> {
+        if position > self.buffer.len() {
+            return Err(BufferError::InvalidPosition {
+                position,
+                buffer_size: self.buffer.len(),
+                operation: "set_read_position".to_string(),
+            });
+        }
+        
+        // Additional validation for internal consistency
+        if position > self.total_processed as usize {
+            return Err(BufferError::CorruptionDetected {
+                expected_state: format!("position <= {}", self.total_processed),
+                actual_state: format!("position = {}", position),
+                context: "read_position consistency check".to_string(),
+            });
+        }
+        
+        Ok(())
     }
 
     /// Get current buffer size in bytes

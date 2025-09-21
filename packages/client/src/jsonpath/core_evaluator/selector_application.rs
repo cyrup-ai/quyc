@@ -97,9 +97,10 @@ impl CoreJsonPathEvaluator {
                             if current >= 0 {
                                 // Safe conversion: current >= 0 check ensures non-negative value
                                 if let Ok(current_usize) = usize::try_from(current)
-                                    && current_usize < arr.len() {
-                                        results.push(arr[current_usize].clone());
-                                    }
+                                    && current_usize < arr.len()
+                                {
+                                    results.push(arr[current_usize].clone());
+                                }
                             }
                             current += step_size;
                         }
@@ -123,8 +124,8 @@ impl CoreJsonPathEvaluator {
                 Ok(results)
             }
             JsonSelector::Filter { expression } => {
-                // Filter expression - apply filter to current context
-                self.apply_filter_expression(value, &format!("{expression:?}"))
+                // Filter expression - apply filter to current context using parsed expression
+                self.apply_filter_expression(value, expression)
             }
             JsonSelector::Union { selectors } => {
                 // Union of multiple selectors

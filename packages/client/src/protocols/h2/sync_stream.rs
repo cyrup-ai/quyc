@@ -23,6 +23,9 @@ pub struct SyncTcpStreamWrapper {
 
 impl SyncTcpStreamWrapper {
     /// Create new wrapper from `std::net::TcpStream`
+    ///
+    /// # Errors
+    /// Returns `io::Error` if setting the stream to non-blocking mode fails
     pub fn new(stream: std::net::TcpStream) -> io::Result<Self> {
         // Ensure stream is non-blocking for cooperative polling
         stream.set_nonblocking(true)?;

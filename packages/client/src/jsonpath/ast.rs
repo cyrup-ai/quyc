@@ -116,7 +116,7 @@ pub enum FilterExpression {
 }
 
 /// Filter expression literal values
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum FilterValue {
     /// String literal value
     String(String),

@@ -33,7 +33,10 @@ impl JsonPathParser {
     /// Expression compilation is performed once at construction time. Runtime evaluation
     /// uses pre-compiled selectors for maximum performance.
     pub fn compile(expression: &str) -> JsonPathResult<JsonPathExpression> {
+        log::debug!("JSONPath compilation starting for expression: '{expression}'");
+        
         if expression.is_empty() {
+            log::debug!("JSONPath compilation failed: empty expression");
             return Err(invalid_expression_error(
                 expression,
                 "empty expression not allowed",
@@ -134,6 +137,9 @@ impl JsonPathParser {
             )
         });
 
+        log::debug!("JSONPath compilation successful for expression: '{}', selectors: {}, is_array_stream: {}", 
+                   expression, selectors.len(), is_array_stream);
+        
         Ok(JsonPathExpression::new(
             selectors,
             expression.to_string(),

@@ -87,6 +87,7 @@ impl StreamingJsonPathState {
 /// Combines `JSONPath` expression evaluation with incremental JSON parsing to extract
 /// individual array elements from nested JSON structures during HTTP streaming.
 /// Supports full `JSONPath` specification including recursive descent (..) operators.
+#[derive(Debug)]
 pub struct JsonPathDeserializer<'a, T> {
     /// `JSONPath` expression for navigation and filtering
     pub path_expression: &'a JsonPathExpression,
@@ -207,5 +208,17 @@ where
     /// Update internal statistics based on buffer state changes
     pub fn update_processing_metrics(&mut self, bytes_consumed: usize) {
         self.streaming_state.handle_buffer_consumption(bytes_consumed);
+    }
+
+    /// Estimate current memory usage in bytes for monitoring and debugging
+    #[must_use] 
+    pub fn estimated_memory_usage(&self) -> usize {
+        let base_size = std::mem::size_of::<Self>();
+        let buffer_usage = self.buffer.capacity();
+        let object_buffer_usage = self.object_buffer.capacity();
+        let state_usage = self.streaming_state.path_breadcrumbs.capacity() * std::mem::size_of::<super::state::PathNavigationFrame>();
+        let selector_usage = self.streaming_state.selectors.capacity() * 64; // Rough estimate for selector size
+        
+        base_size + buffer_usage + object_buffer_usage + state_usage + selector_usage
     }
 }

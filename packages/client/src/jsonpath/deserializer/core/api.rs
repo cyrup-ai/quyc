@@ -22,8 +22,17 @@ where
     ///
     /// Iterator over deserialized values matching the `JSONPath` expression
     pub fn process_chunk(&mut self, chunk: &[u8]) -> JsonPathIterator<'_, 'a, T> {
-        self.buffer
-            .append_chunk(&bytes::Bytes::copy_from_slice(chunk));
+        if let Err(buffer_err) = self
+            .buffer
+            .extend_from_slice(&bytes::Bytes::copy_from_slice(chunk))
+        {
+            let jsonpath_error: crate::jsonpath::error::JsonPathError = buffer_err.into();
+            log::error!(
+                "Buffer operation failed in deserializer: {}",
+                jsonpath_error
+            );
+            // Continue with iterator creation - maintain existing behavior
+        }
         JsonPathIterator::new(self)
     }
 }

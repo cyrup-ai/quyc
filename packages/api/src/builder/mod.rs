@@ -5,9 +5,12 @@
 
 pub mod auth;
 pub mod body;
+pub mod body_data;
 pub mod core;
+pub mod form_data;
 pub mod headers;
 pub mod intelligent_headers;
+pub mod json_data;
 pub mod methods;
 
 // Re-export all public types for convenience

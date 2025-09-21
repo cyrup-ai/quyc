@@ -1,19 +1,20 @@
 //! DNS resolution via the [hickory-resolver](https://github.com/hickory-dns/hickory-dns) crate
 
+#![allow(dead_code)]
+
 use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::thread;
 
 use ystream::{AsyncStream, emit};
 use hickory_resolver::{
-    Resolver, ResolveError, config::{ResolverConfig, ResolverOpts, LookupIpStrategy}, 
+    ResolveError,
     lookup_ip::LookupIpIntoIter,
+    TokioResolver,
 };
 use once_cell::sync::OnceCell;
 
-use super::{Addrs, Name, Resolve, DnsResult};
-use crate::prelude::*;
+use super::{Name, Resolve, DnsResult};
 
 /// Iterator wrapper for hickory DNS results
 pub struct SocketAddrs {
@@ -24,20 +25,18 @@ impl Iterator for SocketAddrs {
     type Item = SocketAddr;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.iter.next()
+        self.iter.next().map(|ip_addr| SocketAddr::new(ip_addr, 0))
     }
 }
 
-/// Wrapper around a synchronous `Resolver`, which implements the `Resolve` trait.
+/// Wrapper around a `TokioResolver`, which implements the `Resolve` trait.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct HickoryDnsResolver {
-    /// Since we use synchronous Resolver, we delay the actual construction.
-    state: Arc<OnceCell<Resolver>>,
+    /// Since we use async resolver, we delay the actual construction.
+    state: Arc<OnceCell<TokioResolver>>,
 }
 
-struct SocketAddrs {
-    iter: LookupIpIntoIter,
-}
+
 
 #[derive(Debug)]
 struct HickoryDnsSystemConfError(ResolveError);
@@ -48,19 +47,19 @@ impl Resolve for HickoryDnsResolver {
         let hostname = name.as_str().to_string();
 
         AsyncStream::with_channel(move |sender| {
-            thread::spawn(move || {
+            tokio::spawn(async move {
                 // Initialize resolver if needed
                 let resolver_instance = match resolver.state.get_or_try_init(new_resolver) {
                     Ok(resolver) => resolver,
                     Err(e) => {
-                        let error_msg = format!("Failed to initialize resolver: {}", e);
+                        let error_msg = format!("Failed to initialize resolver: {e}");
                         emit!(sender, DnsResult::bad_chunk(error_msg));
                         return;
                     }
                 };
 
-                // Perform synchronous DNS lookup
-                match resolver_instance.lookup_ip(hostname.as_str()) {
+                // Perform async DNS lookup
+                match resolver_instance.lookup_ip(hostname.as_str()).await {
                     Ok(lookup) => {
                         let socket_addrs: Vec<SocketAddr> = lookup.into_iter()
                             .map(|ip_addr| SocketAddr::new(ip_addr, 0))
@@ -69,7 +68,7 @@ impl Resolve for HickoryDnsResolver {
                         emit!(sender, dns_result);
                     }
                     Err(e) => {
-                        let error_msg = format!("DNS lookup failed: {}", e);
+                        let error_msg = format!("DNS lookup failed: {e}");
                         emit!(sender, DnsResult::bad_chunk(error_msg));
                     }
                 }
@@ -78,24 +77,16 @@ impl Resolve for HickoryDnsResolver {
     }
 }
 
-impl Iterator for SocketAddrs {
-    type Item = SocketAddr;
 
-    fn next(&mut self) -> Option<Self::Item> {
-        self.iter.next().map(|ip_addr| SocketAddr::new(ip_addr, 0))
-    }
-}
 
-/// Create a new synchronous resolver with the default configuration,
+/// Create a new async resolver with the default configuration,
 /// which reads from `/etc/resolve.conf`. The options are
 /// overridden to look up for both IPv4 and IPv6 addresses
 /// to work with "happy eyeballs" algorithm.
-fn new_resolver() -> Result<Resolver, HickoryDnsSystemConfError> {
-    let config = ResolverConfig::default();
-    let mut opts = ResolverOpts::default();
-    opts.ip_strategy = LookupIpStrategy::Ipv4AndIpv6;
-    
-    Resolver::new(config, opts).map_err(HickoryDnsSystemConfError)
+fn new_resolver() -> Result<TokioResolver, HickoryDnsSystemConfError> {
+    let builder = TokioResolver::builder_tokio()
+        .map_err(HickoryDnsSystemConfError)?;
+    Ok(builder.build())
 }
 
 impl fmt::Display for HickoryDnsSystemConfError {

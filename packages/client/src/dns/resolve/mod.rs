@@ -12,15 +12,10 @@ pub mod types;
 pub mod utilities;
 
 // Re-export core types and traits for public API
-pub use resolvers::DynResolver as Resolver;
-pub use resolvers::{DnsResolverWithOverrides, DynResolver, GaiResolver};
-pub use traits::{Addrs, Resolve, Resolving};
+pub use resolvers::{DynResolver, GaiResolver};
+pub use traits::Resolve;
 // Legacy compatibility exports to maintain existing API
-pub use types::Name as NameType;
-pub use types::{DnsResult, HyperName, Name};
-pub use utilities::{
-    DnsResolverWithOverridesImpl, is_ip_address, resolve_host_to_addrs,
-    socket_addr_from_ip_literal, sort_addresses_by_preference, validate_hostname,
-};
+pub use types::{Addrs, DnsResult, Name, Resolving, HyperName};
+// Export utilities for testing (already available as module)
 
 

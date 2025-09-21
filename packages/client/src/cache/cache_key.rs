@@ -313,8 +313,8 @@ mod rfc9111_tests {
         let result1 = CacheKey::normalize_accept_header("application/json, text/plain, */*");
         let result2 = CacheKey::normalize_accept_header("application/json");
         
-        println!("Complex Accept result: {}", result1);
-        println!("Simple Accept result: {}", result2);
+        println!("Complex Accept result: {result1}");
+        println!("Simple Accept result: {result2}");
         
         // For now, let's test that the normalization is deterministic
         assert_eq!(

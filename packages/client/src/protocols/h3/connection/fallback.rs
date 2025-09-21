@@ -11,7 +11,12 @@ use crate::protocols::core::TimeoutConfig;
 
 impl H3Connection {
     /// Create an error connection when normal connection fails
-    #[must_use]
+    ///
+    /// # Errors
+    /// Returns `H3Error` if:
+    /// - QUIC configuration creation fails
+    /// - Connection establishment fails
+    /// - QUIC subsystem is completely unavailable
     pub fn create_error_connection() -> Result<Self, H3Error> {
         tracing::debug!(
             target: "quyc::protocols::h3",

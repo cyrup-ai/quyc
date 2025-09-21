@@ -120,6 +120,18 @@ pub struct StreamStateMachine {
     pub(super) path_expression: Option<JsonPathExpression>,
     /// Stack tracking nested JSON structures
     pub(super) depth_stack: VecDeque<FrameIdentifier>,
+    /// Current recursion depth for infinite loop protection
+    pub(super) recursion_depth: usize,
+    /// Maximum allowed recursion depth
+    pub(super) max_recursion_depth: usize,
+    /// Processing start time for timeout protection
+    pub(super) processing_start_time: Option<std::time::Instant>,
+    /// Maximum allowed processing duration
+    pub(super) max_processing_duration: std::time::Duration,
+    /// Set of visited object hashes for cycle detection
+    pub(super) visited_objects: hashbrown::HashSet<u64>,
+    /// Whether cycle detection is enabled
+    pub(super) cycle_detection_enabled: bool,
 }
 
 /// Result of processing a single byte

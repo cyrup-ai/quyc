@@ -3,6 +3,8 @@
 //! Contains helper functions for hostname resolution, address sorting,
 //! and DNS override implementations.
 
+#![allow(dead_code)]
+
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
@@ -49,12 +51,16 @@ impl Resolve for DnsResolverWithOverridesImpl {
 
 /// Resolve a hostname to socket addresses with port and preference handling.
 /// Zero-allocation implementation using arrayvec for bounded address storage.
+/// 
+/// # Errors
+/// 
+/// Returns an error if the hostname cannot be resolved or no addresses are found.
 pub fn resolve_host_to_addrs(
     hostname: &str,
     port: u16,
     prefer_ipv6: bool,
 ) -> Result<arrayvec::ArrayVec<SocketAddr, 8>, String> {
-    let host_with_port = format!("{}:{}", hostname, port);
+    let host_with_port = format!("{hostname}:{port}");
 
     let socket_addrs: Result<arrayvec::ArrayVec<SocketAddr, 8>, std::io::Error> =
         host_with_port.to_socket_addrs().map(|iter| {
@@ -78,12 +84,12 @@ pub fn resolve_host_to_addrs(
     match socket_addrs {
         Ok(addrs) => {
             if addrs.is_empty() {
-                Err(format!("No addresses found for hostname: {}", hostname))
+                Err(format!("No addresses found for hostname: {hostname}"))
             } else {
                 Ok(addrs)
             }
         }
-        Err(e) => Err(format!("DNS resolution failed for {}: {}", hostname, e)),
+        Err(e) => Err(format!("DNS resolution failed for {hostname}: {e}")),
     }
 }
 
@@ -108,21 +114,30 @@ pub fn sort_addresses_by_preference(
 
 /// Check if a hostname is a valid IP address.
 /// Used for optimization to skip DNS resolution for IP literals.
+#[must_use]
 pub fn is_ip_address(hostname: &str) -> bool {
     hostname.parse::<IpAddr>().is_ok()
 }
 
 /// Create socket address from IP literal and port.
 /// Zero-allocation helper for IP address parsing.
+/// 
+/// # Errors
+/// 
+/// Returns an error if the IP literal cannot be parsed as a valid IP address.
 pub fn socket_addr_from_ip_literal(ip_literal: &str, port: u16) -> Result<SocketAddr, String> {
     match ip_literal.parse::<IpAddr>() {
         Ok(ip) => Ok(SocketAddr::new(ip, port)),
-        Err(e) => Err(format!("Invalid IP address {}: {}", ip_literal, e)),
+        Err(e) => Err(format!("Invalid IP address {ip_literal}: {e}")),
     }
 }
 
 /// Validate hostname format according to RFC standards.
 /// Basic validation for security and correctness.
+/// 
+/// # Errors
+/// 
+/// Returns an error if the hostname is invalid (empty, too long, contains invalid characters, etc.).
 pub fn validate_hostname(hostname: &str) -> Result<(), String> {
     if hostname.is_empty() {
         return Err("Hostname cannot be empty".to_string());

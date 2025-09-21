@@ -26,6 +26,14 @@ impl ResumeDetector {
     }
     
     /// Check if download can be resumed (based on trauma's pattern)
+    /// Check if download can be resumed
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - URL parsing fails
+    /// - HTTP requests fail
+    /// - File metadata cannot be read
+    /// - Server validation fails
     pub async fn can_resume(&self, url: &str, metadata_path: &Path) -> Result<bool, HttpError> {
         // 1. Check if metadata file exists
         if !metadata_path.exists() {
@@ -33,9 +41,8 @@ impl ResumeDetector {
         }
         
         // 2. Try to load and validate metadata
-        let metadata = match DownloadMetadata::load_from_file(metadata_path).await {
-            Ok(meta) => meta,
-            Err(_) => return Ok(false), // Invalid metadata, can't resume
+        let Ok(metadata) = DownloadMetadata::load_from_file(metadata_path).await else {
+            return Ok(false); // Invalid metadata, can't resume
         };
         
         // 3. Verify URL matches
@@ -50,7 +57,7 @@ impl ResumeDetector {
         }
         
         // 5. Verify .part files exist and are valid
-        self.validate_part_files(&metadata)
+        Self::validate_part_files(&metadata)
     }
     
     /// Validate server hasn't changed the file (ETag/Last-Modified check)
@@ -88,7 +95,7 @@ impl ResumeDetector {
     }
     
     /// Validate .part files exist and match expected sizes
-    fn validate_part_files(&self, metadata: &DownloadMetadata) -> Result<bool, HttpError> {
+    fn validate_part_files(metadata: &DownloadMetadata) -> Result<bool, HttpError> {
         for partition in &metadata.partitions {
             if partition.file_path.exists() {
                 let file_size = partition.file_path.metadata()
@@ -110,6 +117,10 @@ impl ResumeDetector {
     }
     
     /// Calculate resume offsets for each partition
+    /// Calculate resume offsets for each partition
+    ///
+    /// # Errors
+    /// Returns `HttpError` if file metadata cannot be read
     pub fn calculate_resume_offsets(&self, metadata: &DownloadMetadata) -> Result<Vec<ResumeInfo>, HttpError> {
         let mut resume_info = Vec::new();
         

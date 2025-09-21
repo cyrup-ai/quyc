@@ -4,7 +4,6 @@
 //! and the Action types that control what happens next in the redirect chain.
 
 use std::error::Error as StdError;
-use std::fmt;
 
 use http::StatusCode;
 
@@ -32,23 +31,27 @@ pub(crate) enum ActionKind {
     Error(Box<dyn StdError + Send + Sync>),
 }
 
-impl<'a> Attempt<'a> {
+impl Attempt<'_> {
     /// Get the type of redirect.
+    #[must_use]
     pub fn status(&self) -> StatusCode {
         self.status
     }
 
     /// Get the next URL to redirect to.
+    #[must_use]
     pub fn url(&self) -> &Url {
         self.next
     }
 
     /// Get the list of previous URLs that have already been requested in this chain.
+    #[must_use]
     pub fn previous(&self) -> &[Url] {
         self.previous
     }
 
     /// Returns an action meaning http3 should follow the next URL.
+    #[must_use]
     pub fn follow(self) -> Action {
         Action {
             inner: ActionKind::Follow,
@@ -58,6 +61,7 @@ impl<'a> Attempt<'a> {
     /// Returns an action meaning http3 should not follow the next URL.
     ///
     /// The 30x response will be returned as the `Ok` result.
+    #[must_use]
     pub fn stop(self) -> Action {
         Action {
             inner: ActionKind::Stop,

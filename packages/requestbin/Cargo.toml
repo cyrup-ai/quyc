@@ -1,16 +1,19 @@
 [package]
 name = "requestbin"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
-axum = "0.7"
-tokio = { version = "1.0", features = ["full"] }
-serde = { version = "1.0", features = ["derive"] }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["time"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
-indicatif = "0.17"
-bytes = "1.0"
-http = "1.0"
-
-[dev-dependencies]
+indicatif = "0.18"
+bytes = "1"
+http = "1"
+chrono = { version = "0.4", features = ["serde"] }
+ystream = { git = "https://github.com/cyrup-ai/ystream.git", branch = "main" }
 quyc = { path = "../api" }
+reqwest = { version = "0.12", features = ["json"] }
+tracing = "0.1"

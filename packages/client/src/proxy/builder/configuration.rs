@@ -5,7 +5,7 @@
 
 use http::{header::HeaderValue, HeaderMap};
 use super::types::Proxy;
-use super::super::matcher::NoProxy;
+use super::super::core::types::NoProxy;
 
 impl Proxy {
     /// Set the `Proxy-Authorization` header using Basic auth.
@@ -21,6 +21,7 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
+    #[must_use]
     pub fn basic_auth(mut self, username: &str, password: &str) -> Proxy {
         self.extra = self.extra.with_auth(encode_basic_auth(username, password));
         self
@@ -39,6 +40,7 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
+    #[must_use]
     pub fn custom_http_auth(mut self, header_value: HeaderValue) -> Proxy {
         self.extra = self.extra.with_auth(header_value);
         self
@@ -60,6 +62,7 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
+    #[must_use]
     pub fn custom_headers(mut self, headers: HeaderMap) -> Proxy {
         self.extra = self.extra.with_headers(headers);
         self
@@ -78,8 +81,9 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
+    #[must_use]
     pub fn no_proxy<S: Into<String>>(mut self, no_proxy: S) -> Proxy {
-        self.exclusions = Some(NoProxy::new(no_proxy.into()));
+        self.exclusions = NoProxy::from_string(&no_proxy.into());
         self
     }
 }
@@ -87,9 +91,9 @@ impl Proxy {
 /// Encode basic authentication credentials
 fn encode_basic_auth(username: &str, password: &str) -> HeaderValue {
     use base64::Engine;
-    let credentials = format!("{}:{}", username, password);
+    let credentials = format!("{username}:{password}");
     let encoded = base64::engine::general_purpose::STANDARD.encode(credentials.as_bytes());
-    let auth_value = format!("Basic {}", encoded);
+    let auth_value = format!("Basic {encoded}");
     
     HeaderValue::from_str(&auth_value)
         .unwrap_or_else(|_| HeaderValue::from_static("Basic invalid"))

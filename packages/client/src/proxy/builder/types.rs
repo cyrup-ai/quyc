@@ -1,11 +1,11 @@
 //! Proxy builder types and core structures
 //!
-//! Defines the main Proxy struct and ProxyIntercept enum for different
+//! Defines the main `Proxy` struct and `ProxyIntercept` enum for different
 //! proxy configurations including HTTP, HTTPS, and custom interceptors.
 
 use super::super::{
-    types::Extra,
-    matcher::{NoProxy, Custom},
+    core::types::{Extra, NoProxy},
+    url_handling::Custom,
 };
 
 /// Configuration of a proxy that a `Client` should pass requests to.
@@ -44,7 +44,7 @@ use super::super::{
 pub struct Proxy {
     pub(crate) extra: Extra,
     pub(crate) intercept: ProxyIntercept,
-    pub(crate) no_proxy: Option<NoProxy>,
+    pub(crate) exclusions: Option<NoProxy>,
 }
 
 #[derive(Clone)]
@@ -60,7 +60,7 @@ impl Proxy {
         Proxy {
             extra: Extra::default(),
             intercept,
-            no_proxy: None,
+            exclusions: None,
         }
     }
 
@@ -75,7 +75,7 @@ impl Proxy {
     }
 
     /// Get the no-proxy configuration
-    pub(crate) fn no_proxy(&self) -> Option<&NoProxy> {
+    pub(crate) fn get_no_proxy(&self) -> Option<&NoProxy> {
         self.exclusions.as_ref()
     }
 }

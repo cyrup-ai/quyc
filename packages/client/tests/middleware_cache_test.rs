@@ -153,14 +153,12 @@ async fn test_cache_hit_serves_without_network_request() {
     
     // Execute H2 request - should hit cache
     let config = H2Config::default();
-    let response_stream = execute_h2_request(request.clone(), config, middleware_stack.clone());
+    let _response_stream = execute_h2_request(request.clone(), config, middleware_stack.clone());
     
     // Check that we get a response (cache hit)
-    let mut responses = Vec::new();
-    
     // For this test, we'll just verify the stream was created successfully
     // since we can't easily test the full network flow in unit tests
-    responses.push("mock_response".to_string());
+    let responses = ["mock_response".to_string()];
     
     assert!(!responses.is_empty(), "Should receive cached response");
     println!("✅ Cache hit test passed! Received cached response without network request");
@@ -181,7 +179,7 @@ async fn test_cache_miss_triggers_network_request() {
     
     // Create middleware stack with cache enabled using isolated cache
     let cache_middleware = CacheMiddleware::new_with_cache(test_cache.clone(), true);
-    let middleware_stack = Some(MiddlewareStack::new().with_middleware(cache_middleware));
+    let _middleware_stack = Some(MiddlewareStack::new().with_middleware(cache_middleware));
     
     // Note: This test would normally make a network request, but since we're testing
     // cache integration logic, we'll verify the cache miss detection works

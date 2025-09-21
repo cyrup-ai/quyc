@@ -46,6 +46,13 @@ pub struct StreamingAssembler {
 
 impl StreamingAssembler {
     /// Create new streaming assembler with temp .download file
+    /// Create a new streaming assembler
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Temp file creation fails
+    /// - File pre-allocation fails
+    /// - File system permissions are insufficient
     pub async fn new(
         target_path: impl AsRef<Path>, 
         total_size: Option<u64>
@@ -86,6 +93,14 @@ impl StreamingAssembler {
     /// 
     /// Calculates global offset from `partition_id` and local offset,
     /// seeks to position, and writes data immediately without buffering.
+    /// Write data chunk to correct file position
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Partition is not registered
+    /// - Write exceeds partition bounds
+    /// - File lock timeout occurs
+    /// - File seek or write operations fail
     pub async fn write_chunk(
         &self, 
         partition_id: u8, 
@@ -141,6 +156,14 @@ impl StreamingAssembler {
     /// 
     /// Syncs all pending writes, performs atomic rename from .download to final name,
     /// and cleans up all temporary files.
+    /// Atomically finalize the download
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - Any partition is not complete
+    /// - File sync operations fail
+    /// - Atomic rename fails
+    /// - File system operations fail
     pub async fn finalize(&self) -> Result<(), HttpError> {
         // Verify all partitions are complete
         for partition in &self.partition_states {
@@ -171,7 +194,7 @@ impl StreamingAssembler {
             let part_file = self.target_path.with_extension(format!("part{}", partition.partition_id));
             if part_file.exists()
                 && let Err(e) = tokio::fs::remove_file(&part_file).await {
-                    eprintln!("Warning: Failed to clean up part file {part_file:?}: {e}");
+                    eprintln!("Warning: Failed to clean up part file {}: {e}", part_file.display());
                 }
         }
         
@@ -179,7 +202,7 @@ impl StreamingAssembler {
         let metadata_file = self.temp_path.with_extension("download.json");
         if metadata_file.exists()
             && let Err(e) = tokio::fs::remove_file(&metadata_file).await {
-                eprintln!("Warning: Failed to clean up metadata file {metadata_file:?}: {e}");
+                eprintln!("Warning: Failed to clean up metadata file {}: {e}", metadata_file.display());
             }
         
         Ok(())
@@ -204,13 +227,19 @@ impl StreamingAssembler {
             .sum();
             
         if let Some(total_size) = self.total_size {
-            total_written as f64 / total_size as f64
+            // Precision loss is acceptable for percentage calculations
+            #[allow(clippy::cast_precision_loss)]
+            let result = total_written as f64 / total_size as f64;
+            result
         } else {
             // Calculate from partition ranges
             let total_expected: u64 = self.partition_states.iter()
                 .map(|entry| entry.range.end - entry.range.start + 1)
                 .sum();
-            total_written as f64 / total_expected as f64
+            // Precision loss is acceptable for percentage calculations
+            #[allow(clippy::cast_precision_loss)]
+            let result = total_written as f64 / total_expected as f64;
+            result
         }
     }
 }

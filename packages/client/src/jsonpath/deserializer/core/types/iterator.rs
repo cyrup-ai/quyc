@@ -89,7 +89,12 @@ where
                                 Ok(deserialized_obj) => {
                                     // Success! Update buffer state and return object
                                     let consumed = matched_value.end_offset;
-                                    self.deserializer.buffer.consume(consumed);
+                                    if let Err(_) = self.deserializer.buffer.consume(consumed) {
+                                        return Some(Err(JsonPathError::ProcessingError {
+                                            message: "Failed to consume buffer bytes".to_string(),
+                                            context: Some("iterator deserialization".to_string()),
+                                        }));
+                                    }
                                     self.deserializer.buffer_position = 0;
                                     
                                     // Update streaming statistics
@@ -123,7 +128,12 @@ where
             if process_end >= self.deserializer.buffer_position {
                 let consumed = process_end - buffer_start;
                 if consumed > 0 {
-                    self.deserializer.buffer.consume(consumed);
+                    if let Err(_) = self.deserializer.buffer.consume(consumed) {
+                        return Some(Err(JsonPathError::ProcessingError {
+                            message: "Failed to consume buffer bytes".to_string(),
+                            context: Some("iterator buffer management".to_string()),
+                        }));
+                    }
                     self.deserializer.buffer_position = 0;
                 }
             }

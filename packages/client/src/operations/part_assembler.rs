@@ -63,8 +63,8 @@ impl PartAssembler {
             
             if !partition.file_path.exists() {
                 return Err(crate::error::request(format!(
-                    "Part file not found: {:?}", 
-                    partition.file_path
+                    "Part file not found: {}", 
+                    partition.file_path.display()
                 )));
             }
             

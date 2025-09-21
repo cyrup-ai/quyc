@@ -82,6 +82,13 @@ impl ResumeValidator {
     }
     
     /// Validate if resume is safe for the given download metadata
+    /// Validate if download can be resumed
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - URL parsing fails
+    /// - HTTP requests fail
+    /// - Network connectivity issues occur
     pub fn validate_resume_capability(
         &self, 
         metadata: &DownloadMetadata
@@ -99,7 +106,7 @@ impl ResumeValidator {
         
         // Check ETag consistency (primary validation)
         if let Some(original_etag) = &metadata.etag
-            && let Some(validation_result) = self.validate_etag(original_etag, &current_headers)
+            && let Some(validation_result) = Self::validate_etag(original_etag, &current_headers)
                 && !matches!(validation_result, ResumeValidationResult::Valid) {
                     return Ok(validation_result);
                 }
@@ -108,14 +115,14 @@ impl ResumeValidator {
         if let Some(original_last_modified) = &metadata.last_modified {
             // Parse the stored Last-Modified string into SystemTime
             if let Ok(original_time) = httpdate::parse_http_date(original_last_modified)
-                && let Some(validation_result) = self.validate_last_modified(original_time, &current_headers)
+                && let Some(validation_result) = Self::validate_last_modified(original_time, &current_headers)
                     && !matches!(validation_result, ResumeValidationResult::Valid) {
                         return Ok(validation_result);
                     }
         }
         
         // Check Content-Length consistency (tertiary validation)
-        if let Some(validation_result) = self.validate_content_length(metadata.total_size, &current_headers)
+        if let Some(validation_result) = Self::validate_content_length(metadata.total_size, &current_headers)
             && !matches!(validation_result, ResumeValidationResult::Valid) {
                 return Ok(validation_result);
             }
@@ -158,15 +165,15 @@ impl ResumeValidator {
     }
     
     /// Validate `ETag` consistency
-    fn validate_etag(&self, original_etag: &str, current_headers: &HeaderMap) -> Option<ResumeValidationResult> {
+    fn validate_etag(original_etag: &str, current_headers: &HeaderMap) -> Option<ResumeValidationResult> {
         // Extract current ETag from headers
         let current_etag = current_headers.iter()
             .find(|header| header.0.as_str().to_lowercase() == "etag")
             .and_then(|header| header.1.to_str().ok())?;
         
         // Normalize ETags (remove quotes if present)
-        let normalized_original = self.normalize_etag(original_etag);
-        let normalized_current = self.normalize_etag(current_etag);
+        let normalized_original = Self::normalize_etag(original_etag);
+        let normalized_current = Self::normalize_etag(current_etag);
         
         if normalized_original == normalized_current {
             Some(ResumeValidationResult::Valid)
@@ -182,21 +189,18 @@ impl ResumeValidator {
     }
     
     /// Validate Last-Modified consistency
-    fn validate_last_modified(&self, original_time: SystemTime, current_headers: &HeaderMap) -> Option<ResumeValidationResult> {
+    fn validate_last_modified(original_time: SystemTime, current_headers: &HeaderMap) -> Option<ResumeValidationResult> {
         // Extract current Last-Modified from headers
         let last_modified_str = current_headers.iter()
             .find(|header| header.0.as_str().to_lowercase() == "last-modified")
             .and_then(|header| header.1.to_str().ok())?;
         
         // Parse Last-Modified header (RFC 2822 format)
-        let current_time = match httpdate::parse_http_date(last_modified_str) {
-            Ok(time) => time,
-            Err(_) => {
-                return Some(ResumeValidationResult::Unknown {
-                    reason: "Invalid Last-Modified header format".to_string(),
-                    recommended_action: ResumeAction::RetryValidation,
-                });
-            }
+        let Ok(current_time) = httpdate::parse_http_date(last_modified_str) else {
+            return Some(ResumeValidationResult::Unknown {
+                reason: "Invalid Last-Modified header format".to_string(),
+                recommended_action: ResumeAction::RetryValidation,
+            });
         };
         
         // Allow small time differences (up to 2 seconds) for clock skew
@@ -218,20 +222,17 @@ impl ResumeValidator {
     }
     
     /// Validate Content-Length consistency
-    fn validate_content_length(&self, original_size: u64, current_headers: &HeaderMap) -> Option<ResumeValidationResult> {
+    fn validate_content_length(original_size: u64, current_headers: &HeaderMap) -> Option<ResumeValidationResult> {
         // Extract current Content-Length from headers
         let content_length_str = current_headers.iter()
             .find(|header| header.0.as_str().to_lowercase() == "content-length")
             .and_then(|header| header.1.to_str().ok())?;
         
-        let current_size = match content_length_str.parse::<u64>() {
-            Ok(size) => size,
-            Err(_) => {
-                return Some(ResumeValidationResult::Unknown {
-                    reason: "Invalid Content-Length header".to_string(),
-                    recommended_action: ResumeAction::RetryValidation,
-                });
-            }
+        let Ok(current_size) = content_length_str.parse::<u64>() else {
+            return Some(ResumeValidationResult::Unknown {
+                reason: "Invalid Content-Length header".to_string(),
+                recommended_action: ResumeAction::RetryValidation,
+            });
         };
         
         if current_size == original_size {
@@ -248,7 +249,7 @@ impl ResumeValidator {
     }
     
     /// Normalize `ETag` by removing quotes and whitespace
-    fn normalize_etag(&self, etag: &str) -> String {
+    fn normalize_etag(etag: &str) -> String {
         etag.trim()
             .trim_matches('"')
             .trim_matches('\'')
@@ -256,6 +257,13 @@ impl ResumeValidator {
     }
     
     /// Validate individual partition resume capability
+    /// Validate individual partition resume capability
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - URL parsing fails
+    /// - HTTP requests fail
+    /// - Header creation fails
     pub fn validate_partition_resume(
         &self,
         url: &str,
@@ -302,7 +310,7 @@ impl ResumeValidator {
                     header_map.insert(header.name.clone(), header.value.clone());
                 }
                 
-                if let Some(validation_result) = self.validate_etag(original_etag, &header_map) {
+                if let Some(validation_result) = Self::validate_etag(original_etag, &header_map) {
                         return Ok(validation_result);
                     }
                 }
@@ -337,6 +345,9 @@ impl ResumeValidator {
 }
 
 /// Convenience function for validating resume capability
+///
+/// # Errors
+/// Returns `HttpError` if validation requests fail
 pub fn validate_resume_capability(
     client: &HttpClient,
     metadata: &DownloadMetadata,
@@ -346,6 +357,9 @@ pub fn validate_resume_capability(
 }
 
 /// Quick check if download can be safely resumed
+///
+/// # Errors
+/// Returns `HttpError` if validation requests fail
 pub fn can_resume_download(
     client: &HttpClient,
     metadata: &DownloadMetadata,
@@ -355,6 +369,9 @@ pub fn can_resume_download(
 }
 
 /// Check if partition can be safely resumed
+///
+/// # Errors
+/// Returns `HttpError` if validation requests fail
 pub fn can_resume_partition(
     client: &HttpClient,
     url: &str,
@@ -379,7 +396,7 @@ impl ResumeValidationResult {
     pub fn recommended_action(&self) -> ResumeAction {
         match self {
             ResumeValidationResult::Valid => ResumeAction::Resume,
-            ResumeValidationResult::Invalid { recommended_action, .. } => recommended_action.clone(),
+            ResumeValidationResult::Invalid { recommended_action, .. } | 
             ResumeValidationResult::Unknown { recommended_action, .. } => recommended_action.clone(),
         }
     }

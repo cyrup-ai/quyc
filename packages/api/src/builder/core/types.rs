@@ -12,7 +12,7 @@ pub use quyc_client::{HttpChunk, HttpClient, HttpError, HttpRequest};
 pub type HttpChunkHandler = Arc<dyn Fn(Result<HttpChunk, HttpError>) -> HttpChunk + Send + Sync + 'static>;
 
 /// Content type enumeration for elegant API
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContentType {
     /// application/json content type
     ApplicationJson,

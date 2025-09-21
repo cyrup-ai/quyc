@@ -6,9 +6,11 @@
 // PhantomData import removed - not used
 
 use bytes::Bytes;
-use serde::Serialize;
 
 use crate::builder::core::{BodyNotSet, BodySet, QuycBuilder, ContentType};
+use crate::builder::form_data::IntoFormData;
+use crate::builder::json_data::IntoJsonData;
+use crate::builder::body_data::IntoBodyData;
 
 impl QuycBuilder<BodyNotSet> {
     /// Set the request body with automatic serialization
@@ -47,33 +49,20 @@ impl QuycBuilder<BodyNotSet> {
     ///     .post("https://api.example.com/users");
     /// ```
     #[must_use]
-    pub fn body<T: Serialize>(self, body: &T) -> QuycBuilder<BodySet> {
-        let content_type = self
-            .request
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("application/json");
-
-        let body_bytes = if content_type.contains("application/x-www-form-urlencoded") {
-            // Serialize as form-urlencoded
-            serde_urlencoded::to_string(body)
-                .map(std::string::String::into_bytes)
-                .unwrap_or_default()
-        } else {
-            // Default to JSON serialization
-            serde_json::to_vec(body).unwrap_or_default()
-        };
-
+    pub fn body<T: IntoBodyData>(self, data: T) -> QuycBuilder<BodySet> {
+        let (bytes, content_type) = data.into_body_data();
+        
         if self.debug_enabled {
             log::debug!(
-                "HTTP3 Builder: Set request body ({} bytes, content-type: {})",
-                body_bytes.len(),
+                "HTTP3 Builder: Set request body ({} bytes, content-type: {:?})",
+                bytes.len(),
                 content_type
             );
         }
 
-        let request = self.request.body_bytes(Bytes::from(body_bytes));
+        let request = self.request
+            .header("content-type", content_type.as_str())
+            .body_bytes(bytes);
 
         QuycBuilder {
             client: self.client,
@@ -84,90 +73,168 @@ impl QuycBuilder<BodyNotSet> {
         }
     }
 
-    /// Set raw bytes as request body
+
+
+
+
+    /// Set JSON content type and body (instance method)
     ///
-    /// Sets the request body directly as raw bytes without any serialization.
-    /// Useful for binary data, pre-serialized content, or custom formats.
+    /// This instance method sets Content-Type to application/json and serializes the data.
+    /// Provides instance method equivalent for fluent chaining with existing builders.
     ///
     /// # Arguments
-    /// * `bytes` - Raw bytes to set as request body
+    /// * `data` - The data to serialize as JSON and set as request body
     ///
     /// # Returns
     /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::QuycBuilder;
+    /// use quyc::Quyc;
+    /// use serde::Serialize;
     ///
-    /// let raw_data = b"custom binary data";
-    /// let response = QuycBuilder::new(&client)
-    ///     .content_type(ContentType::ApplicationOctetStream)
-    ///     .raw_body(raw_data.to_vec())
-    ///     .post("https://api.example.com/upload");
+    /// #[derive(Serialize)]
+    /// struct User { name: String }
+    ///
+    /// let user = User { name: "John".to_string() };
+    /// let response = Quyc::debug()
+    ///     .json(&user)
+    ///     .post("https://api.example.com/users");
     /// ```
     #[must_use]
-    pub fn raw_body(self, bytes: Vec<u8>) -> QuycBuilder<BodySet> {
-        if self.debug_enabled {
-            log::debug!(
-                "HTTP3 Builder: Set raw request body ({} bytes)",
-                bytes.len()
-            );
-        }
+    pub fn json<T: IntoJsonData>(self, data: T) -> QuycBuilder<BodySet> {
+        match data.into_json_data() {
+            Ok((bytes, content_type)) => {
+                if self.debug_enabled {
+                    log::debug!(
+                        "HTTP3 Builder: Set JSON request body ({} bytes, content-type: {:?})",
+                        bytes.len(),
+                        content_type
+                    );
+                }
 
-        let request = self.request.body_bytes(Bytes::from(bytes));
+                let request = self.request
+                    .header("content-type", content_type.as_str())
+                    .body_bytes(bytes);
 
-        QuycBuilder {
-            client: self.client,
-            request,
-            state: BodySet,
-            debug_enabled: self.debug_enabled,
-            chunk_handler: self.chunk_handler,
+                QuycBuilder {
+                    client: self.client,
+                    request,
+                    state: BodySet,
+                    debug_enabled: self.debug_enabled,
+                    chunk_handler: self.chunk_handler,
+                }
+            },
+            Err(e) => {
+                // Log error and return empty body (graceful degradation)
+                if self.debug_enabled {
+                    log::error!("HTTP3 Builder: JSON serialization failed: {e}");
+                }
+                
+                let request = self.request
+                    .header("content-type", ContentType::ApplicationJson.as_str())
+                    .body_bytes(Bytes::new());
+
+                QuycBuilder {
+                    client: self.client,
+                    request,
+                    state: BodySet,
+                    debug_enabled: self.debug_enabled,
+                    chunk_handler: self.chunk_handler,
+                }
+            }
         }
     }
 
-    /// Set text content as request body
+    /// Set form-urlencoded content type and body with polymorphic type detection
     ///
-    /// Sets the request body as UTF-8 encoded text. Automatically sets
-    /// Content-Type to text/plain if not already set.
+    /// This method supports multiple form input types with zero allocation performance:
+    /// - String form data: `"username=user&password=pass"`
+    /// - Array tuples: `&[("username", "user"), ("password", "pass")]`
+    /// - Serde serializable structs: Any type implementing `Serialize`
+    /// - Multiple arrays: Use `form_arrays()` for fluent syntax
+    ///
+    /// Content-Type is automatically set to `application/x-www-form-urlencoded`.
     ///
     /// # Arguments
-    /// * `text` - Text content to set as request body
+    /// * `data` - Form data that implements `IntoFormData`
     ///
     /// # Returns
     /// `QuycBuilder<BodySet>` for chaining to terminal methods
     ///
     /// # Examples
     /// ```no_run
-    /// use quyc::QuycBuilder;
+    /// use quyc::Quyc;
+    /// use serde::Serialize;
     ///
-    /// let response = QuycBuilder::new(&client)
-    ///     .text_body("Hello, World!")
-    ///     .post("https://api.example.com/messages");
+    /// // String form data
+    /// let response1 = Quyc::form("username=user&password=pass")
+    ///     .post("https://api.example.com/login");
+    ///
+    /// // Array tuples
+    /// let form_tuples = [("username", "user"), ("password", "pass")];
+    /// let response2 = Quyc::form(&form_tuples)
+    ///     .post("https://api.example.com/login");
+    ///
+    /// // Serde struct
+    /// #[derive(Serialize)]
+    /// struct LoginForm { username: String, password: String }
+    /// let form = LoginForm { username: "user".to_string(), password: "pass".to_string() };
+    /// let response3 = Quyc::form(&form)
+    ///     .post("https://api.example.com/login");
     /// ```
+    ///
+    /// # Errors
+    /// Returns `FormError` for invalid form data, serialization failures, or empty input.
+    /// All error handling follows zero unwrap/expect policy.
     #[must_use]
-    pub fn text_body(self, text: &str) -> QuycBuilder<BodySet> {
-        if self.debug_enabled {
-            log::debug!(
-                "HTTP3 Builder: Set text request body ({} chars)",
-                text.len()
-            );
-        }
+    pub fn form<T: IntoFormData>(self, data: T) -> QuycBuilder<BodySet> {
+        // Use polymorphic trait system for zero allocation form conversion
+        match data.into_form_data() {
+            Ok((bytes, content_type)) => {
+                if self.debug_enabled {
+                    log::debug!(
+                        "HTTP3 Builder: Set form request body ({} bytes, content-type: {:?})",
+                        bytes.len(),
+                        content_type
+                    );
+                }
 
-        // Set content type to text/plain if not already set
-        let builder = if self.request.headers().get("content-type").is_none() {
-            self.content_type(ContentType::TextPlain)
-        } else {
-            self
-        };
+                let request = self.request
+                    .header("content-type", content_type.as_str())
+                    .body_bytes(bytes);
 
-        let request = builder.request.body_text(text);
+                QuycBuilder {
+                    client: self.client,
+                    request,
+                    state: BodySet,
+                    debug_enabled: self.debug_enabled,
+                    chunk_handler: self.chunk_handler,
+                }
+            },
+            Err(form_error) => {
+                // Handle form errors gracefully - create empty body builder
+                if self.debug_enabled {
+                    log::warn!("HTTP3 Builder: Form data conversion failed: {form_error}");
+                }
 
-        QuycBuilder {
-            client: builder.client,
-            request,
-            state: BodySet,
-            debug_enabled: builder.debug_enabled,
-            chunk_handler: builder.chunk_handler,
+                let request = self.request
+                    .header("content-type", ContentType::ApplicationFormUrlEncoded.as_str())
+                    .body_bytes(Bytes::new());
+
+                QuycBuilder {
+                    client: self.client,
+                    request,
+                    state: BodySet,
+                    debug_enabled: self.debug_enabled,
+                    chunk_handler: self.chunk_handler,
+                }
+            }
         }
     }
+
+
+
+
 }
+

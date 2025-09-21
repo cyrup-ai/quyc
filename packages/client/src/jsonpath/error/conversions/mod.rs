@@ -7,8 +7,10 @@
 
 mod helper_traits;
 mod helpers;
+mod result_extensions;
 mod std_conversions;
 
 // Re-export all conversion functionality for public API compatibility
-// Only use helpers to avoid duplicate IntoJsonPathError trait
+pub use helpers::IntoJsonPathError;
+pub use result_extensions::JsonPathResultExt;
 

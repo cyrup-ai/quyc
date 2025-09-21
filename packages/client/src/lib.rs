@@ -90,6 +90,7 @@ pub mod config;
 pub mod connect;
 pub mod cookie;
 pub mod crypto;
+pub mod dns;
 pub mod error;
 pub mod http;
 pub mod jsonpath;
@@ -97,11 +98,14 @@ pub mod middleware;
 pub mod operations;
 pub mod protocols;
 pub mod proxy;
+pub mod redirect;
 pub mod retry;
 pub mod security;
 pub mod telemetry;
 pub mod tls;
 pub mod utils;
+#[cfg(target_family = "wasm")]
+pub mod wasm;
 
 
 // Prelude with canonical types

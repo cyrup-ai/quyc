@@ -219,13 +219,33 @@ impl QuycBuilder<BodyNotSet> {
             use quyc_client::http::response::HttpDownloadChunk;
             
             let body_stream = response.into_body_stream();
+            let mut total_downloaded = 0u64;
+            
             for chunk in body_stream {
+                // Update cumulative download counter
+                total_downloaded += chunk.data.len() as u64;
+                
                 let download_chunk = if chunk.is_final {
+                    // Final chunk - emit data first if present, then complete
+                    if !chunk.data.is_empty() {
+                        ystream::emit!(sender, HttpDownloadChunk::Data {
+                            chunk: chunk.data.to_vec(),
+                            downloaded: total_downloaded,
+                            total_size: content_length,
+                        });
+                    }
                     HttpDownloadChunk::Complete 
-                } else { 
+                } else if !chunk.data.is_empty() {
+                    // Regular data chunk
                     HttpDownloadChunk::Data {
                         chunk: chunk.data.to_vec(),
-                        downloaded: chunk.offset + chunk.data.len() as u64,
+                        downloaded: total_downloaded,
+                        total_size: content_length,
+                    }
+                } else {
+                    // Empty non-final chunk - emit progress only
+                    HttpDownloadChunk::Progress {
+                        downloaded: total_downloaded,
                         total_size: content_length,
                     }
                 };

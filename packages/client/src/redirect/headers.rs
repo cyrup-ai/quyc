@@ -3,10 +3,12 @@
 //! Functions for handling sensitive headers during redirects and
 //! creating appropriate referer headers.
 
+#![allow(dead_code)]
+
 use http::{HeaderMap, HeaderValue};
 
 use crate::Url;
-use http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, REFERER, WWW_AUTHENTICATE};
+use http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, WWW_AUTHENTICATE};
 
 /// Remove sensitive headers when redirecting across different hosts/ports
 pub(crate) fn remove_sensitive_headers(headers: &mut HeaderMap, next: &Url, previous: &[Url]) {

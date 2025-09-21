@@ -40,13 +40,10 @@ impl From<quiche::Error> for H3Error {
 impl From<H3Error> for crate::error::HttpError {
     fn from(err: H3Error) -> Self {
         match err {
-            H3Error::Network(msg) => crate::error::HttpError::new(crate::error::Kind::Connect).with(msg),
+            H3Error::Network(msg) | H3Error::QuicSubsystemFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Connect).with(msg),
             H3Error::Timeout(msg) => crate::error::HttpError::new(crate::error::Kind::Timeout).with(msg),
-            H3Error::Configuration(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
+            H3Error::Configuration(msg) | H3Error::QuicConfigUnavailable(msg) | H3Error::QuicInitializationFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
             H3Error::Internal(msg) => crate::error::HttpError::new(crate::error::Kind::Stream).with(msg),
-            H3Error::QuicConfigUnavailable(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
-            H3Error::QuicSubsystemFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Connect).with(msg),
-            H3Error::QuicInitializationFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
             _ => crate::error::HttpError::new(crate::error::Kind::Request).with(err.to_string()),
         }
     }

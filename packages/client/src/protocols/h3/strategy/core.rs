@@ -258,7 +258,7 @@ impl ProtocolStrategy for H3Strategy {
         });
         
         // Use existing response converter infrastructure
-        convert_http_chunks_to_response(chunk_stream, NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst))
+        convert_http_chunks_to_response(chunk_stream, NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst), http::Version::HTTP_3)
     }
     
     fn protocol_name(&self) -> &'static str {

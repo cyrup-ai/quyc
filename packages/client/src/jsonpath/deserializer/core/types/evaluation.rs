@@ -26,7 +26,7 @@ impl StreamingJsonPathState {
     ) -> Result<(), JsonPathError> {
         if self.current_depth > self.max_depth {
             return Err(JsonPathError::new(
-                crate::jsonpath::error::ErrorKind::ProcessingError,
+                &crate::jsonpath::error::ErrorKind::ProcessingError,
                 format!("Max depth {} exceeded at depth {}", self.max_depth, self.current_depth)
             ));
         }

@@ -191,7 +191,7 @@ pub fn execute_h3_request(
     ) {
         // 🎯 CACHE HIT: Convert chunk stream to HttpResponse
         let stream_id = STREAM_ID_COUNTER.fetch_add(2, Ordering::SeqCst);
-        return Ok(convert_http_chunks_to_response(cached_chunks, stream_id));
+        return Ok(convert_http_chunks_to_response(cached_chunks, stream_id, http::Version::HTTP_3));
     }
     
     // 🌐 CACHE MISS: Proceed with existing network logic
@@ -205,10 +205,16 @@ pub fn execute_h3_request(
     let stream_id = STREAM_ID_COUNTER.fetch_add(2, Ordering::SeqCst);
     
     // Launch request processing task
-    launch_request_task(
-        &processed_request, config, h3_connection, stream_id,
-        headers_tx, body_tx, trailers_tx, middleware_stack, context
-    );
+    let params = RequestTaskParams {
+        h3_connection,
+        stream_id,
+        headers_tx,
+        body_tx,
+        trailers_tx,
+        middleware_stack,
+        context,
+    };
+    launch_request_task(&processed_request, config, params);
     
     // Create and return response
     Ok(create_h3_response(headers_rx, body_rx, trailers_rx, stream_id))
@@ -241,10 +247,8 @@ fn setup_h3_connection(request: &HttpRequest, config: &H3Config) -> Result<H3Con
     Ok(H3Connection::new(quiche_connection, timeout_config))
 }
 
-/// Launch the background task for request processing
-fn launch_request_task(
-    request: &HttpRequest,
-    config: &H3Config,
+/// Parameters for request processing task
+struct RequestTaskParams {
     h3_connection: H3Connection,
     stream_id: u64,
     headers_tx: AsyncStreamSender<crate::http::response::HttpHeader, 256>,
@@ -252,6 +256,13 @@ fn launch_request_task(
     trailers_tx: AsyncStreamSender<crate::http::response::HttpHeader, 64>,
     middleware_stack: Option<MiddlewareStack>,
     context: RequestContext,
+}
+
+/// Launch the background task for request processing
+fn launch_request_task(
+    request: &HttpRequest,
+    config: &H3Config,
+    params: RequestTaskParams,
 ) {
     let method = request.method().clone();
     let url = request.url().clone();
@@ -268,7 +279,7 @@ fn launch_request_task(
         ) {
             Ok(req) => req,
             Err(error_msg) => {
-                send_error_chunk(&body_tx, error_msg);
+                send_error_chunk(&params.body_tx, error_msg);
                 return;
             }
         };
@@ -276,14 +287,20 @@ fn launch_request_task(
         let serialized_request = match serialize_http_request(&request_for_serialization, &config_clone) {
             Ok(req) => req,
             Err(e) => {
-                send_error_chunk(&body_tx, format!("Request serialization failed: {e}"));
+                send_error_chunk(&params.body_tx, format!("Request serialization failed: {e}"));
                 return;
             }
         };
         
+        let response_params = ResponseStreamParams {
+            headers_tx: &params.headers_tx,
+            body_tx: &params.body_tx,
+            trailers_tx: &params.trailers_tx,
+            middleware_stack: &params.middleware_stack,
+            context: &params.context,
+        };
         process_response_stream(
-            &h3_connection, &serialized_request, stream_id, &config_clone,
-            &headers_tx, &body_tx, &trailers_tx, &middleware_stack, &context
+            &params.h3_connection, &serialized_request, params.stream_id, &config_clone, &response_params
         );
     });
 }
@@ -312,26 +329,31 @@ fn send_error_chunk(
     let _ = body_tx.try_send(error_chunk);
 }
 
+/// Parameters for response stream processing
+struct ResponseStreamParams<'a> {
+    headers_tx: &'a AsyncStreamSender<crate::http::response::HttpHeader, 256>,
+    body_tx: &'a AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
+    trailers_tx: &'a AsyncStreamSender<crate::http::response::HttpHeader, 64>,
+    middleware_stack: &'a Option<MiddlewareStack>,
+    context: &'a RequestContext,
+}
+
 /// Process the response stream and forward chunks to appropriate channels
 fn process_response_stream(
     h3_connection: &H3Connection,
     serialized_request: &[u8],
     stream_id: u64,
     config: &H3Config,
-    headers_tx: &AsyncStreamSender<crate::http::response::HttpHeader, 256>,
-    body_tx: &AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
-    trailers_tx: &AsyncStreamSender<crate::http::response::HttpHeader, 64>,
-    middleware_stack: &Option<MiddlewareStack>,
-    context: &RequestContext,
+    params: &ResponseStreamParams,
 ) {
     let response_stream = h3_connection.send_request(serialized_request, stream_id);
     let mut response_headers = http::HeaderMap::new();
     let mut compression_algorithm = None;
     
-    for chunk in response_stream.collect() {
+    for chunk in response_stream {
         // Process chunk through middleware before forwarding
-        let should_process = if let Some(middleware) = middleware_stack {
-            match middleware.process_chunk(&chunk, context) {
+        let should_process = if let Some(middleware) = params.middleware_stack {
+            match middleware.process_chunk(&chunk, params.context) {
                 Ok(ChunkProcessResult::Continue) => true,
                 Ok(ChunkProcessResult::Suppress) => {
                     // Middleware handled this chunk (304 case) - don't forward to channels
@@ -351,23 +373,23 @@ fn process_response_stream(
         if should_process {
             match chunk {
                 HttpChunk::Headers(status, headers_map) => {
-                    process_headers_chunk(status, &headers_map, headers_tx, &mut response_headers, &mut compression_algorithm, config);
+                    process_headers_chunk(status, &headers_map, params.headers_tx, &mut response_headers, &mut compression_algorithm, config);
                 }
                 HttpChunk::Data(data) => {
-                    process_data_chunk(data, compression_algorithm, body_tx);
+                    process_data_chunk(data, compression_algorithm, params.body_tx);
                 }
                 HttpChunk::Trailers(trailers) => {
-                    process_trailers_chunk(&trailers, trailers_tx);
+                    process_trailers_chunk(&trailers, params.trailers_tx);
                 }
                 HttpChunk::End => {
-                    process_end_chunk(body_tx);
-                    if let Some(middleware) = middleware_stack {
-                        let _ = middleware.on_request_complete(context, true);
+                    process_end_chunk(params.body_tx);
+                    if let Some(middleware) = params.middleware_stack {
+                        let _ = middleware.on_request_complete(params.context, true);
                     }
                 }
                 HttpChunk::Error(_) => {
-                    if let Some(middleware) = middleware_stack {
-                        let _ = middleware.on_request_complete(context, false);
+                    if let Some(middleware) = params.middleware_stack {
+                        let _ = middleware.on_request_complete(params.context, false);
                     }
                 }
                 _ => {} // Handle other chunk types as needed

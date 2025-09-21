@@ -1,7 +1,9 @@
 //! Tower integration for redirect handling
 //!
-//! Provides TowerRedirectPolicy for integrating redirect handling
+//! Provides `TowerRedirectPolicy` for integrating redirect handling
 //! with Tower-based HTTP clients and middleware.
+
+#![allow(dead_code)]
 
 use std::sync::Arc;
 
@@ -49,12 +51,11 @@ impl TowerRedirectPolicy {
     ) -> Result<ActionKind, crate::Error> {
         let previous_url = match Url::parse(&previous.to_string()) {
             Ok(url) => url,
-            Err(e) => return Err(crate::HttpError::builder(e.to_string())),
+            Err(e) => return Err(crate::Error::builder(e.to_string())),
         };
 
-        let next_url = match location.to_str().ok().and_then(|s| Url::parse(s).ok()) {
-            Some(url) => url,
-            None => return Err(crate::HttpError::builder("Invalid redirect location")),
+        let Some(next_url) = location.to_str().ok().and_then(|s| Url::parse(s).ok()) else {
+            return Err(crate::Error::builder("Invalid redirect location"));
         };
 
         self.urls.push(previous_url.clone());
@@ -62,23 +63,21 @@ impl TowerRedirectPolicy {
         match self.policy.check(status, &next_url, &self.urls) {
             ActionKind::Follow => {
                 if next_url.scheme() != "http" && next_url.scheme() != "https" {
-                    return Err(crate::HttpError::url(format!(
-                        "Bad scheme in URL: {}",
-                        next_url
+                    return Err(crate::Error::url_error(format!(
+                        "Bad scheme in URL: {next_url}"
                     )));
                 }
 
                 if self.https_only && next_url.scheme() != "https" {
-                    return Err(crate::HttpError::redirect(format!(
-                        "HTTPS required but got: {}",
-                        next_url
+                    return Err(crate::Error::redirect(format!(
+                        "HTTPS required but got: {next_url}"
                     )));
                 }
                 Ok(ActionKind::Follow)
             }
             ActionKind::Stop => Ok(ActionKind::Stop),
             ActionKind::Error(e) => {
-                Err(crate::HttpError::redirect(format!("Redirect error: {}", e)))
+                Err(crate::Error::redirect(format!("Redirect error: {e}")))
             }
         }
     }
@@ -89,12 +88,10 @@ impl TowerRedirectPolicy {
 
         if let Ok(next_url) = Url::parse(&uri.to_string()) {
             remove_sensitive_headers(headers, &next_url, &self.urls);
-            if self.referer {
-                if let Some(previous_url) = self.urls.last() {
-                    if let Some(v) = make_referer(&next_url, previous_url) {
-                        headers.insert(REFERER, v);
-                    }
-                }
+            if self.referer
+                && let Some(previous_url) = self.urls.last()
+                && let Some(v) = make_referer(&next_url, previous_url) {
+                headers.insert(REFERER, v);
             }
         }
     }

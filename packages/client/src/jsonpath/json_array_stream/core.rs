@@ -7,8 +7,12 @@ use std::marker::PhantomData;
 
 use serde::de::DeserializeOwned;
 
-use crate::jsonpath::{JsonPathExpression, JsonPathParser, StreamBuffer, StreamStateMachine};
+use crate::jsonpath::error::JsonPathError;
+use crate::jsonpath::error::conversions::JsonPathResultExt;
 use crate::jsonpath::state_machine::ObjectBoundary;
+use crate::jsonpath::{
+    JsonPathExpression, JsonPathParser, JsonPathResult, StreamBuffer, StreamStateMachine,
+};
 
 /// Zero-allocation `JSONPath` streaming processor
 ///
@@ -44,8 +48,8 @@ where
     /// # Performance
     ///
     /// `JSONPath` compilation is performed once during construction for optimal runtime performance.
-    #[must_use] 
-    pub fn new(jsonpath: &str) -> Self {
+    #[must_use]
+    pub fn new(jsonpath: &str) -> JsonPathResult<Self> {
         Self::new_typed(jsonpath)
     }
 
@@ -63,25 +67,50 @@ where
     /// # Performance
     ///
     /// `JSONPath` compilation is performed once during construction for optimal runtime performance.
-    #[must_use] 
-    pub fn new_typed(jsonpath: &str) -> Self {
-        let path_expression = match JsonPathParser::compile(jsonpath) {
-            Ok(expr) => expr,
-            Err(e) => {
-                log::error!("JSONPath compilation failed: {e:?}");
-                // Return empty expression that matches nothing, allowing processing to continue
-                JsonPathExpression::new(Vec::new(), jsonpath.to_string(), false)
-            }
-        };
-        let buffer = StreamBuffer::with_capacity(8192); // 8KB initial capacity
+    #[must_use]
+    pub fn new_typed(jsonpath: &str) -> JsonPathResult<Self> {
+        log::debug!("JsonArrayStream compilation starting for: '{jsonpath}'");
+
+        let path_expression = JsonPathParser::compile(jsonpath).map_err(|e| {
+            log::debug!("JsonArrayStream compilation failed for: '{jsonpath}' - {e}");
+            e
+        })?;
+
+        log::debug!("JsonArrayStream compilation successful for: '{jsonpath}'");
+
+        let buffer = StreamBuffer::with_capacity(8192);
         let state = StreamStateMachine::new();
 
-        Self {
+        Ok(Self {
             path_expression,
             buffer,
             state,
             _phantom: PhantomData,
-        }
+        })
+    }
+
+    /// Create optimized for large object streaming (AI responses, data exports)
+    #[must_use]
+    pub fn for_large_objects(jsonpath: &str) -> JsonPathResult<Self> {
+        let path_expression = JsonPathParser::compile(jsonpath)?;
+        Ok(Self {
+            path_expression,
+            buffer: StreamBuffer::for_large_objects(), // ✅ 100MB limit
+            state: StreamStateMachine::new(),
+            _phantom: PhantomData,
+        })
+    }
+
+    /// Create with explicit memory limit (for resource-constrained environments)
+    #[must_use] 
+    pub fn with_memory_limit(jsonpath: &str, max_memory_mb: usize) -> JsonPathResult<Self> {
+        let path_expression = JsonPathParser::compile(jsonpath)?;
+        Ok(Self {
+            path_expression,
+            buffer: StreamBuffer::with_memory_limit(8192, max_memory_mb),
+            state: StreamStateMachine::new(),
+            _phantom: PhantomData,
+        })
     }
 
     /// Initialize the state machine with a `JSONPath` expression
@@ -89,25 +118,44 @@ where
         self.state.initialize(expression);
     }
 
-    /// Append a chunk to the internal buffer
-    pub fn append_chunk(&mut self, chunk: &bytes::Bytes) {
-        self.buffer.append_chunk(chunk);
+    /// Append a chunk to the internal buffer with bounds checking
+    pub fn append_chunk(&mut self, chunk: &bytes::Bytes) -> Result<(), JsonPathError> {
+        self.buffer
+            .extend_from_slice(chunk)
+            .map_err(JsonPathError::from)
+            .with_buffer_context("append_chunk")
     }
 
     /// Get the current buffer contents as bytes
-    #[must_use] 
+    #[must_use]
     pub fn buffer_as_bytes(&self) -> &[u8] {
         self.buffer.as_bytes()
     }
 
     /// Process bytes through the state machine
     pub fn process_bytes(&mut self, bytes: &[u8], offset: usize) -> Vec<ObjectBoundary> {
-        self.state.process_bytes(bytes, offset)
+        match self.state.process_bytes(bytes, offset) {
+            Ok(boundaries) => boundaries,
+            Err(processing_error) => {
+                log::error!("State machine processing error: {}", processing_error);
+                Vec::new() // Return empty vector on error to maintain compatibility
+            }
+        }
     }
 
-    /// Consume bytes from the buffer
-    pub fn consume_bytes(&mut self, count: usize) {
-        self.buffer.consume(count);
+    /// Safely consume bytes with proper error propagation
+    ///
+    /// # Arguments
+    ///
+    /// * `count` - Number of bytes to consume
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeded, or `Err(JsonPathError)` if bounds checking failed
+    pub fn consume_bytes(&mut self, count: usize) -> Result<(), JsonPathError> {
+        self.buffer.consume(count)
+            .map_err(JsonPathError::from)
+            .with_buffer_context("consume_bytes")
     }
 }
 
@@ -116,8 +164,8 @@ impl JsonArrayStream<serde_json::Value> {
     ///
     /// This is a convenience method for the most common use case of processing JSON
     /// into `serde_json::Value` objects. For custom deserialization types, use `new_typed()`.
-    #[must_use] 
-    pub fn new_value(jsonpath: &str) -> Self {
+    #[must_use]
+    pub fn new_value(jsonpath: &str) -> JsonPathResult<Self> {
         Self::new_typed(jsonpath)
     }
 }

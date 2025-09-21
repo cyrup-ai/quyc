@@ -73,7 +73,7 @@ impl DynResolver {
     pub(crate) fn http_resolve(
         &self,
         target: &http::Uri,
-    ) -> AsyncStream<Box<dyn Iterator<Item = SocketAddr> + Send>> {
+    ) -> AsyncStream<DnsResult, 1024> {
         use super::utilities::resolve_host_to_addrs;
         
         let uri_string = target.to_string();
@@ -92,7 +92,8 @@ impl DynResolver {
         AsyncStream::with_channel(move |sender| {
             thread::spawn(move || {
                 if target_host.is_empty() {
-                    emit!(sender, Box::new(std::iter::empty()) as Box<dyn Iterator<Item = SocketAddr> + Send>);
+                    use ystream::prelude::MessageChunk;
+                    emit!(sender, DnsResult::bad_chunk("Empty hostname provided for DNS resolution".to_string()));
                     return;
                 }
 
@@ -100,9 +101,7 @@ impl DynResolver {
                 if let Some(ref cache_map) = cache {
                     let cache_key = format!("{}:{}", target_host, target_port);
                     if let Some(cached_addrs) = cache_map.get(&cache_key) {
-                        let iter: Box<dyn Iterator<Item = SocketAddr> + Send> = 
-                            Box::new(cached_addrs.clone().into_iter());
-                        emit!(sender, iter);
+                        emit!(sender, DnsResult { addrs: cached_addrs.clone() });
                         return;
                     }
                 }
@@ -110,12 +109,11 @@ impl DynResolver {
                 // Perform DNS resolution
                 match resolve_host_to_addrs(&target_host, target_port, prefer_ipv6) {
                     Ok(socket_addrs) => {
-                        let iter: Box<dyn Iterator<Item = SocketAddr> + Send> = 
-                            Box::new(socket_addrs.into_iter());
-                        emit!(sender, iter);
+                        emit!(sender, DnsResult { addrs: socket_addrs });
                     }
-                    Err(_e) => {
-                        emit!(sender, Box::new(std::iter::empty()) as Box<dyn Iterator<Item = SocketAddr> + Send>);
+                    Err(e) => {
+                        use ystream::prelude::MessageChunk;
+                        emit!(sender, DnsResult::bad_chunk(format!("DNS resolution failed: {}", e)));
                     }
                 }
             });

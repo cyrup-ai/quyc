@@ -128,7 +128,7 @@ impl JsonPathExpression {
             JsonSelector::Union { selectors } => {
                 // Union matches if any selector matches at this depth
                 for union_selector in selectors {
-                    if Self::evaluate_single_selector_at_depth(union_selector, current_depth) {
+                    if evaluate_single_selector_at_depth_impl(union_selector, current_depth) {
                         return self.evaluate_selectors_at_depth(current_depth, selector_index + 1);
                     }
                 }
@@ -138,24 +138,59 @@ impl JsonPathExpression {
     }
 
     /// Evaluate a single selector at specific depth
+    ///
+    /// Determines if a given selector would match at the specified JSON nesting depth.
+    /// Used during streaming evaluation to test selector compatibility.
+    ///
+    /// # Arguments
+    ///
+    /// * `selector` - The `JsonSelector` to evaluate
+    /// * `depth` - JSON nesting depth (0 = root level)
+    ///
+    /// # Returns
+    ///
+    /// `true` if the selector matches at the given depth.
     #[inline]
-    pub(super) fn evaluate_single_selector_at_depth(
+    #[must_use]
+    pub fn evaluate_single_selector_at_depth(
+        &self,
         selector: &JsonSelector,
         depth: usize,
     ) -> bool {
-        match selector {
-            JsonSelector::Root => depth == 0,
-            JsonSelector::RecursiveDescent => true, // Always matches
-            JsonSelector::Child { .. }
-            | JsonSelector::Index { .. }
-            | JsonSelector::Slice { .. }
-            | JsonSelector::Wildcard
-            | JsonSelector::Filter { .. } => depth > 0,
-            JsonSelector::Union { selectors } => selectors
-                .iter()
-                .any(|s| Self::evaluate_single_selector_at_depth(s, depth)),
-        }
+        evaluate_single_selector_at_depth_impl(selector, depth)
     }
 }
 
+/// Helper function to evaluate a single selector at specific depth
+    ///
+    /// Determines if a given selector would match at the specified JSON nesting depth.
+    /// Used during streaming evaluation to test selector compatibility.
+    ///
+    /// # Arguments
+    ///
+    /// * `selector` - The `JsonSelector` to evaluate
+    /// * `depth` - JSON nesting depth (0 = root level)
+    ///
+    /// # Returns
+    ///
+    /// `true` if the selector matches at the given depth.
+    #[inline]
+    #[must_use]
+    fn evaluate_single_selector_at_depth_impl(
+    selector: &JsonSelector,
+    depth: usize,
+) -> bool {
+    match selector {
+        JsonSelector::Root => depth == 0,
+        JsonSelector::RecursiveDescent => true, // Always matches
+        JsonSelector::Child { .. }
+        | JsonSelector::Index { .. }
+        | JsonSelector::Slice { .. }
+        | JsonSelector::Wildcard
+        | JsonSelector::Filter { .. } => depth > 0,
+        JsonSelector::Union { selectors } => selectors
+            .iter()
+            .any(|s| evaluate_single_selector_at_depth_impl(s, depth)),
+    }
+}
 

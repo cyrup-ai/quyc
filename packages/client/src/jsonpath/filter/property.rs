@@ -20,7 +20,7 @@ pub struct PropertyResolver;
 
 impl PropertyResolver {
     /// Check if property path exists and is truthy in filter context
-    /// This is the correct semantics for [?@.property] filters  
+    /// This is the correct semantics for [?@.property] filters
     ///
     /// # Errors
     /// Returns `JsonPathError` if:
@@ -131,9 +131,51 @@ impl PropertyResolver {
         Ok(Self::json_value_to_filter_value(current))
     }
 
+    /// Enhanced current node property resolution with array/object support
+    /// Handles complex patterns like @.nested.array[0].property
+    #[inline]
+    pub fn resolve_current_node_path(
+        context: &serde_json::Value,
+        path: &[String],
+        array_indices: &[Option<i64>], // For @.array[0].property patterns
+    ) -> JsonPathResult<FilterValue> {
+        let mut current = context;
+
+        for (i, property) in path.iter().enumerate() {
+            if let Some(obj) = current.as_object() {
+                if let Some(value) = obj.get(property) {
+                    current = value;
+
+                    // Handle array indexing: @.items[0]
+                    if let Some(Some(index)) = array_indices.get(i) {
+                        if let serde_json::Value::Array(arr) = current {
+                            let resolved_index = if *index < 0 {
+                                (arr.len() as i64) + index
+                            } else {
+                                *index
+                            };
+
+                            if resolved_index >= 0 && (resolved_index as usize) < arr.len() {
+                                current = &arr[resolved_index as usize];
+                            } else {
+                                return Ok(FilterValue::Missing);
+                            }
+                        }
+                    }
+                } else {
+                    return Ok(FilterValue::Missing);
+                }
+            } else {
+                return Ok(FilterValue::Missing);
+            }
+        }
+
+        Ok(Self::json_value_to_filter_value(current))
+    }
+
     /// Convert `serde_json::Value` to `FilterValue`
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn json_value_to_filter_value(value: &serde_json::Value) -> FilterValue {
         match value {
             serde_json::Value::Null => FilterValue::Null,
@@ -150,7 +192,9 @@ impl PropertyResolver {
             serde_json::Value::String(s) => FilterValue::String(s.clone()),
             // Arrays and objects should not convert to null - they're distinct values
             // For comparison purposes, we'll handle them specially in compare_values
-            serde_json::Value::Array(_) | serde_json::Value::Object(_) => FilterValue::Boolean(true), // Arrays and objects are truthy
+            serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
+                FilterValue::Boolean(true)
+            } // Arrays and objects are truthy
         }
     }
 

@@ -11,7 +11,7 @@
 mod comparison;
 mod comparisons;
 mod conversions;
-mod core;
+pub mod core;
 mod properties;
 mod property;
 mod selectors;

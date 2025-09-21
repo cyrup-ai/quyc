@@ -72,11 +72,11 @@ impl<'a> FilterParser<'a> {
                 Ok(())
             }
             Some(token) => Err(crate::jsonpath::error::JsonPathError::new(
-                crate::jsonpath::error::ErrorKind::InvalidPath,
+                &crate::jsonpath::error::ErrorKind::InvalidPath,
                 format!("Expected {expected:?}, found {token:?}"),
             )),
             None => Err(crate::jsonpath::error::JsonPathError::new(
-                crate::jsonpath::error::ErrorKind::InvalidPath,
+                &crate::jsonpath::error::ErrorKind::InvalidPath,
                 format!("Expected {expected:?}, but reached end of input"),
             )),
         }

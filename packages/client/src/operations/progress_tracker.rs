@@ -54,7 +54,10 @@ impl ProgressTracker {
             if total == 0 {
                 100.0
             } else {
+                // Precision loss is acceptable for percentage calculations
+                #[allow(clippy::cast_precision_loss)]
                 let downloaded = self.total_downloaded.load(Ordering::Relaxed) as f64;
+                #[allow(clippy::cast_precision_loss)]
                 let total = total as f64;
                 (downloaded / total) * 100.0
             }
@@ -134,6 +137,8 @@ impl ProgressTracker {
         let elapsed = self.elapsed_time();
         
         if let Some(total) = total_size {
+            // Precision loss is acceptable for percentage calculations
+            #[allow(clippy::cast_precision_loss)]
             let percentage = (downloaded as f64 / total as f64) * 100.0;
             format!(
                 "Progress: {:.1}% ({}/{} bytes) Speed: {}/s Elapsed: {:?}",
@@ -178,6 +183,8 @@ impl Default for ProgressTracker {
 /// Format bytes in human-readable format
 fn format_bytes(bytes: u64) -> String {
     const UNITS: &[&str] = &["B", "KB", "MB", "GB", "TB"];
+    // Precision loss is acceptable for human-readable formatting
+    #[allow(clippy::cast_precision_loss)]
     let mut size = bytes as f64;
     let mut unit_index = 0;
     

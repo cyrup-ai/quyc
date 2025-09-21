@@ -28,6 +28,30 @@ impl JsonPathExpression {
         }
     }
 
+    /// Create root `JSONPath` expression ($)
+    ///
+    /// Returns a compiled expression representing the root selector.
+    /// Primarily used for testing and as a base for more complex expressions.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use quyc_client::jsonpath::expression::core::JsonPathExpression;
+    /// 
+    /// let root_expr = JsonPathExpression::root();
+    /// assert_eq!(root_expr.original(), "$");
+    /// assert!(!root_expr.is_array_stream());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn root() -> Self {
+        Self::new(
+            vec![JsonSelector::Root],
+            "$".to_string(),
+            false,
+        )
+    }
+
     /// Get original `JSONPath` expression string
     #[inline]
     #[must_use] 
@@ -85,6 +109,8 @@ impl JsonPathExpression {
             .iter()
             .find(|selector| !matches!(selector, JsonSelector::Root))
     }
+
+
 }
 
 

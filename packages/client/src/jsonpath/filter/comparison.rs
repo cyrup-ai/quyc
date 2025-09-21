@@ -33,6 +33,59 @@ impl ValueComparator {
         Self::compare_values_with_context(left, op, right, &empty_context)
     }
 
+    /// Enhanced comparison with current node context and RFC 9535 compliance
+    /// Provides smart type coercion for current node comparisons
+    pub fn compare_with_current_node_context(
+        left: &FilterValue,
+        op: ComparisonOp,
+        right: &FilterValue,
+    ) -> JsonPathResult<bool> {
+        // Enhanced type coercion for current node comparisons
+        let (left_normalized, right_normalized) = Self::normalize_for_comparison(left, right)?;
+
+        match (&left_normalized, &right_normalized) {
+            (FilterValue::Missing, _) | (_, FilterValue::Missing) => {
+                // RFC 9535: Missing properties in current node context
+                Ok(match op {
+                    ComparisonOp::NotEqual => true,
+                    _ => false,
+                })
+            }
+            (FilterValue::Number(a), FilterValue::String(b)) => {
+                // Smart type coercion: try parsing string as number
+                if let Ok(b_num) = b.parse::<f64>() {
+                    Ok(Self::compare_numbers(*a, b_num, op))
+                } else {
+                    // Fall back to string comparison
+                    Ok(Self::compare_strings(&a.to_string(), b, op))
+                }
+            }
+            (FilterValue::String(a), FilterValue::Number(b)) => {
+                // Smart type coercion: try parsing string as number
+                if let Ok(a_num) = a.parse::<f64>() {
+                    Ok(Self::compare_numbers(a_num, *b, op))
+                } else {
+                    // Fall back to string comparison
+                    Ok(Self::compare_strings(a, &b.to_string(), op))
+                }
+            }
+            _ => Self::compare_values_with_context(
+                &left_normalized,
+                op,
+                &right_normalized,
+                &HashSet::new(),
+            ),
+        }
+    }
+
+    /// Normalize values for comparison with enhanced type coercion
+    fn normalize_for_comparison(
+        left: &FilterValue,
+        right: &FilterValue,
+    ) -> JsonPathResult<(FilterValue, FilterValue)> {
+        Ok((left.clone(), right.clone()))
+    }
+
     /// Compare two filter values with property existence context
     ///
     /// # Errors
@@ -48,17 +101,27 @@ impl ValueComparator {
         _existing_properties: &HashSet<String>,
     ) -> JsonPathResult<bool> {
         match (left, right) {
-            (FilterValue::Integer(a), FilterValue::Integer(b)) => Ok(Self::compare_integers(*a, *b, op)),
-            (FilterValue::Number(a), FilterValue::Number(b)) => Ok(Self::compare_numbers(*a, *b, op)),
+            (FilterValue::Integer(a), FilterValue::Integer(b)) => {
+                Ok(Self::compare_integers(*a, *b, op))
+            }
+            (FilterValue::Number(a), FilterValue::Number(b)) => {
+                Ok(Self::compare_numbers(*a, *b, op))
+            }
             (FilterValue::String(a), FilterValue::String(b)) => Ok(Self::compare_strings(a, b, op)),
-            (FilterValue::Boolean(a), FilterValue::Boolean(b)) => Ok(Self::compare_booleans(*a, *b, op)),
+            (FilterValue::Boolean(a), FilterValue::Boolean(b)) => {
+                Ok(Self::compare_booleans(*a, *b, op))
+            }
             (FilterValue::Missing, FilterValue::Null) => Self::compare_missing_vs_null(op),
             (FilterValue::Null, FilterValue::Missing) => Self::compare_null_vs_missing(op),
             (FilterValue::Missing, _) | (_, FilterValue::Missing) => Ok(false),
             (FilterValue::Null, FilterValue::Null) => Ok(Self::compare_null_vs_null(op)),
             (FilterValue::Null, _) | (_, FilterValue::Null) => Ok(Self::compare_null_vs_other(op)),
-            (FilterValue::Integer(a), FilterValue::Number(b)) => Self::compare_integer_vs_number(*a, *b, op),
-            (FilterValue::Number(a), FilterValue::Integer(b)) => Self::compare_number_vs_integer(*a, *b, op),
+            (FilterValue::Integer(a), FilterValue::Number(b)) => {
+                Self::compare_integer_vs_number(*a, *b, op)
+            }
+            (FilterValue::Number(a), FilterValue::Integer(b)) => {
+                Self::compare_number_vs_integer(*a, *b, op)
+            }
             _ => Ok(false),
         }
     }

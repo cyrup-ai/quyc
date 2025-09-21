@@ -7,9 +7,19 @@ use super::super::types::JsonPathError;
 /// Helper trait for converting Results to `JsonPathError`
 pub trait IntoJsonPathError<T> {
     /// Converts a Result into `JsonPathError` with context
+    ///
+    /// # Errors
+    ///
+    /// Returns a `JsonPathError` when the original result contains an error,
+    /// enhanced with the provided context information.
     fn into_jsonpath_error(self, context: &str) -> Result<T, JsonPathError>;
 
     /// Converts a Result into `JsonPathError` with custom error mapping
+    ///
+    /// # Errors
+    ///
+    /// Returns a `JsonPathError` when the original result contains an error,
+    /// using the provided closure to generate the specific error variant.
     fn map_jsonpath_error<F>(self, f: F) -> Result<T, JsonPathError>
     where
         F: FnOnce() -> JsonPathError;
@@ -21,16 +31,26 @@ where
 {
     fn into_jsonpath_error(self, context: &str) -> Result<T, JsonPathError> {
         self.map_err(|e| {
-            let mut error = e.into();
+            let error = e.into();
 
-            // Add context information if it's a stream error
-            if error.kind == super::super::types::ErrorKind::ProcessingError
-                && error.message.contains("io_operation")
-            {
-                error.message = format!("{}: {}", context, error.message);
+            // Add context information based on error type
+            match error {
+                JsonPathError::StreamError { message, recoverable, .. } => {
+                    JsonPathError::StreamError {
+                        message,
+                        state: context.to_string(),
+                        recoverable,
+                    }
+                }
+                JsonPathError::ProcessingError { message, context: Some(ctx) } 
+                    if ctx == "IO operation" => {
+                    JsonPathError::ProcessingError {
+                        message: format!("{context}: {message}"),
+                        context: Some(ctx),
+                    }
+                }
+                other => other,
             }
-
-            error
         })
     }
 
@@ -49,22 +69,29 @@ impl JsonPathError {
     pub fn from_serde_with_context(
         error: &serde_json::Error,
         json_fragment: &str,
-        target_type: &'static str,
+        target_type: &str,
     ) -> Self {
-        JsonPathError::new(
-            super::super::types::ErrorKind::SerdeError,
-            format!(
-                "Deserialization error: {error} for fragment '{json_fragment}' to type {target_type}"
-            ),
-        )
+        Self::DeserializationError {
+            message: error.to_string(),
+            target_type: target_type.to_string(),
+            json_fragment: json_fragment.to_string(),
+        }
     }
 
     /// Creates a `JsonPathError` from an IO error with stream context
     #[must_use] 
     pub fn from_io_with_context(error: &std::io::Error, state: &str) -> Self {
-        JsonPathError::new(
-            super::super::types::ErrorKind::IoError,
-            format!("IO error in state '{state}': {error}"),
-        )
+        use std::io::ErrorKind;
+        
+        let recoverable = matches!(
+            error.kind(),
+            ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut
+        );
+        
+        JsonPathError::StreamError {
+            message: format!("IO error in state '{state}': {error}"),
+            state: state.to_string(),
+            recoverable,
+        }
     }
 }

@@ -15,14 +15,21 @@ where
     T: DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
 {
     /// Create new `JsonStreamProcessor` with `JSONPath` expression
-    #[must_use]
-    pub fn new(jsonpath_expr: &str) -> Self {
-        Self {
-            json_array_stream: JsonArrayStream::new_typed(jsonpath_expr),
+    pub fn new(jsonpath_expr: &str) -> Result<Self, JsonPathError> {
+        let json_array_stream = JsonArrayStream::new_typed(jsonpath_expr)
+            .map_err(|e| {
+                JsonPathError::ProcessingError {
+                    message: format!("Failed to initialize JsonStreamProcessor with JSONPath '{jsonpath_expr}': {e}"),
+                    context: Some("JsonStreamProcessor::new".to_string()),
+                }
+            })?;
+
+        Ok(Self {
+            json_array_stream,
             chunk_handlers: Vec::new(),
             stats: ProcessorStats::new(),
             error_recovery: ErrorRecoveryState::new(),
-        }
+        })
     }
 
     /// Get current processing statistics
@@ -62,7 +69,7 @@ where
                             Err(e) => {
                                 self.stats.record_processing_error();
                                 let json_error = JsonPathError::new(
-                                    crate::jsonpath::error::ErrorKind::Deserialization,
+                                    &crate::jsonpath::error::ErrorKind::Deserialization,
                                     format!("Body chunk processing failed: {e}"),
                                 );
                                 let http_error =
@@ -147,7 +154,7 @@ where
                         let error_msg = format!("HTTP body error: {}", e.into());
                         handle_error!(
                             JsonPathError::new(
-                                crate::jsonpath::error::ErrorKind::IoError, 
+                                &crate::jsonpath::error::ErrorKind::IoError, 
                                 error_msg
                             ), 
                             "HTTP body stream error"

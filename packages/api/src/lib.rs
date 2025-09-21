@@ -3,23 +3,35 @@
 //! Zero-allocation HTTP/3 client with fluent builder pattern and streaming-first architecture.
 //! All HTTP operations return streams by default, with `.collect()` available for traditional usage.
 
+#![feature(auto_traits)]
+#![feature(negative_impls)]
+#![feature(allocator_api)]
 #![deny(unsafe_code)]
 #![warn(clippy::all, clippy::pedantic)]
 
 pub mod builder;
 pub mod duration_sugar;
+pub mod auth;
 
 // Re-export all public API components
 pub use builder::*;
 pub use duration_sugar::DurationSugar;
+pub use auth::Auth;
 
 // Re-export important types from client package
 pub use quyc_client::{
     HttpChunk, HttpClient, HttpError, HttpRequest,
-    // Auth types for unified authentication
-    auth::{auth_method::AuthMethod, AuthProvider, BearerToken, ApiKey, BasicAuth},
 };
-pub use quyc_client::builder::fluent::DownloadBuilder;
+
+// Re-export streaming extension trait
+pub use quyc_client::builder::execution::HttpStreamExt;
+
+// Re-export authentication types
+pub use quyc_client::auth::auth_method::AuthMethod;
+
+// Re-export bytes for public API usage
+pub use bytes;
+pub use quyc_client::builder::fluent::{DownloadBuilder, DownloadProgress};
 
 // Re-export download configuration and trait for partitioned downloads
 pub use quyc_client::operations::{
@@ -51,20 +63,50 @@ pub struct Quyc;
 impl Quyc {
     /// Create JSON request with data and set Content-Type to application/json
     #[must_use]
-    pub fn json<T: serde::Serialize>(data: &T) -> QuycBuilder<crate::builder::core::BodySet> {
-        QuycBuilder::json(data)
+    pub fn json<T: crate::builder::json_data::IntoJsonData>(data: T) -> QuycBuilder<crate::builder::core::BodySet> {
+        let client = HttpClient::default();
+        QuycBuilder::new(&client).json(data)
     }
 
-    /// Create form request with data and set Content-Type to application/x-www-form-urlencoded
+    /// Create form request with polymorphic data input and automatic Content-Type detection
+    ///
+    /// This static method provides exact parity with the builder `form()` method, supporting:
+    /// - String form data: `"username=user&password=pass"`
+    /// - Array tuples: `&[("username", "user"), ("password", "pass")]`
+    /// - Serde serializable structs: Any type implementing `Serialize`
+    /// - Multiple arrays: Use `form_arrays()` for fluent syntax
+    ///
+    /// # Arguments
+    /// * `data` - Form data that implements `IntoFormData`
+    ///
+    /// # Returns
+    /// `QuycBuilder<BodySet>` for chaining to terminal methods
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use quyc::Quyc;
+    /// use serde::Serialize;
+    ///
+    /// // String form data
+    /// let response1 = Quyc::form("username=user&password=pass")
+    ///     .post("https://api.example.com/login");
+    ///
+    /// // Array tuples
+    /// let form_tuples = [("username", "user"), ("password", "pass")];
+    /// let response2 = Quyc::form(&form_tuples)
+    ///     .post("https://api.example.com/login");
+    ///
+    /// // Serde struct
+    /// #[derive(Serialize)]
+    /// struct LoginForm { username: String, password: String }
+    /// let form = LoginForm { username: "user".to_string(), password: "pass".to_string() };
+    /// let response3 = Quyc::form(&form)
+    ///     .post("https://api.example.com/login");
+    /// ```
     #[must_use]
-    pub fn form<T: serde::Serialize>(data: &T) -> QuycBuilder<crate::builder::core::BodySet> {
-        QuycBuilder::form(data)
-    }
-
-    /// Create request with intelligent Content-Type detection based on data type
-    #[must_use]
-    pub fn auto<T: serde::Serialize + 'static>(data: &T) -> QuycBuilder<crate::builder::core::BodySet> {
-        QuycBuilder::auto(data)
+    pub fn form<T: crate::builder::form_data::IntoFormData>(data: T) -> QuycBuilder<crate::builder::core::BodySet> {
+        let client = HttpClient::default();
+        QuycBuilder::new(&client).form(data)
     }
 
 
@@ -153,12 +195,12 @@ impl Quyc {
 
     /// Set request body with type inference
     #[must_use]
-    pub fn body<T: serde::Serialize>(body: &T) -> QuycBuilder<crate::builder::core::BodySet> {
+    pub fn body<T: crate::builder::body_data::IntoBodyData>(body: T) -> QuycBuilder<crate::builder::core::BodySet> {
         let client = HttpClient::default();
         QuycBuilder::new(&client).body(body)
     }
 
-    /// Configure JSONPath streaming
+    /// Configure `JSONPath` streaming
     #[must_use]
     pub fn array_stream(jsonpath: &str) -> QuycBuilder<crate::builder::core::JsonPathStreaming> {
         let client = HttpClient::default();
@@ -246,7 +288,7 @@ impl Quyc {
     {
         let client = HttpClient::default();
         // Create empty body to enable POST method
-        QuycBuilder::new(&client).body(&()).post(url)
+        QuycBuilder::new(&client).body(()).post(url)
     }
 
     /// Execute a PUT request with intelligent headers
@@ -281,7 +323,7 @@ impl Quyc {
     {
         let client = HttpClient::default();
         // Create empty body to enable PUT method
-        QuycBuilder::new(&client).body(&()).put(url)
+        QuycBuilder::new(&client).body(()).put(url)
     }
 
     /// Execute a DELETE request
@@ -343,7 +385,7 @@ impl Quyc {
     {
         let client = HttpClient::default();
         // Create empty body to enable PATCH method
-        QuycBuilder::new(&client).body(&()).patch(url)
+        QuycBuilder::new(&client).body(()).patch(url)
     }
 
 

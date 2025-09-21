@@ -18,13 +18,13 @@ pub trait FromSerde {
 
 impl FromIo for JsonPathError {
     fn from_io(error: io::Error) -> JsonPathError {
-        JsonPathError::new(ErrorKind::IoError, error.to_string())
+        JsonPathError::new(&ErrorKind::IoError, error.to_string())
     }
 }
 
 impl FromSerde for JsonPathError {
     fn from_serde(error: serde_json::Error) -> JsonPathError {
-        JsonPathError::new(ErrorKind::SerdeError, error.to_string())
+        JsonPathError::new(&ErrorKind::SerdeError, error.to_string())
     }
 }
 
@@ -45,16 +45,19 @@ where
 {
     fn into_jsonpath_error(self, context: &str) -> Result<T, JsonPathError> {
         self.map_err(|e| {
-            let mut error = e.into();
+            let error = e.into();
 
-            // Add context information if it's a stream error
-            if error.kind == super::super::types::ErrorKind::ProcessingError
-                && error.message.contains("io_operation")
-            {
-                error.message = format!("{}: {}", context, error.message);
+            // Add context information if it's a processing error with IO context
+            match error {
+                JsonPathError::ProcessingError { message, context: Some(ctx) } 
+                    if ctx == "IO operation" => {
+                    JsonPathError::ProcessingError {
+                        message: format!("{context}: {message}"),
+                        context: Some(ctx),
+                    }
+                }
+                other => other,
             }
-
-            error
         })
     }
 

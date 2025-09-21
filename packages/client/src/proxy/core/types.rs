@@ -55,11 +55,40 @@ pub struct NoProxy {
     pub(crate) inner: String,
 }
 
+impl NoProxy {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
 /// Extra configuration for proxy authentication and custom headers
 #[derive(Clone, Default)]
 pub struct Extra {
     pub(crate) auth: Option<HeaderValue>,
     pub(crate) misc: Option<HeaderMap>,
+}
+
+impl Extra {
+    #[must_use]
+    pub fn with_auth(mut self, auth: HeaderValue) -> Self {
+        self.auth = Some(auth);
+        self
+    }
+
+    #[must_use]
+    pub fn with_headers(mut self, headers: HeaderMap) -> Self {
+        self.misc = Some(headers);
+        self
+    }
+
+    pub fn auth(&self) -> Option<&HeaderValue> {
+        self.auth.as_ref()
+    }
+
+    pub fn headers(&self) -> Option<&HeaderMap> {
+        self.misc.as_ref()
+    }
 }
 
 /// Proxy intercept configuration defining which traffic to proxy

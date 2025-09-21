@@ -55,13 +55,7 @@ impl PartitionedDownloadStream {
             let total_size = self.get_content_length().ok();
 
             // Create partitions based on content length
-            let partitions = match self.create_partitions(total_size) {
-                Ok(parts) => parts,
-                Err(e) => {
-                    emit!(sender, HttpBodyChunk::bad_chunk(format!("Failed to create partitions: {e}")));
-                    return;
-                }
-            };
+            let partitions = self.create_partitions(total_size);
 
             // Download each partition concurrently
             for (index, partition) in partitions.into_iter().enumerate() {
@@ -74,14 +68,13 @@ impl PartitionedDownloadStream {
                 // Spawn task for this partition - don't try to join them
                 std::thread::spawn(move || {
                     Self::download_partition(
-                        client,
-                        url,
-                        partition,
+                        &client,
+                        &url,
+                        &partition,
                         u8::try_from(index).unwrap_or(0), // Fallback to 0 if conversion fails
-                        sender_clone,
-                        progress_tracker_clone,
-                        partition_states_clone,
-                        total_size,
+                        &sender_clone,
+                        &progress_tracker_clone,
+                        &partition_states_clone,
                     );
                 });
             }
@@ -93,14 +86,13 @@ impl PartitionedDownloadStream {
 
     /// Download a single partition
     fn download_partition(
-        client: HttpClient,
-        url: String,
-        partition: ByteRange,
+        client: &HttpClient,
+        url: &str,
+        partition: &ByteRange,
         partition_index: u8,
-        sender: ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
-        progress_tracker: Arc<ProgressTracker>,
-        partition_states: Arc<DashMap<u8, u64>>,
-        _total_size: Option<u64>,
+        sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
+        progress_tracker: &Arc<ProgressTracker>,
+        partition_states: &Arc<DashMap<u8, u64>>,
     ) {
         // Create range request for this partition
         let mut headers = http::HeaderMap::new();
@@ -110,7 +102,7 @@ impl PartitionedDownloadStream {
         }
 
         // Create request
-        let parsed_url = match url::Url::parse(&url) {
+        let parsed_url = match url::Url::parse(url) {
             Ok(url) => url,
             Err(e) => {
                 emit!(sender, HttpBodyChunk::bad_chunk(format!("Invalid URL: {e}")));
@@ -154,7 +146,7 @@ impl PartitionedDownloadStream {
                 timestamp: chunk.timestamp,
             };
             
-            if let Err(_) = sender.try_send(body_chunk) {
+            if sender.try_send(body_chunk).is_err() {
                 // Channel closed, stop downloading
                 break;
             }
@@ -199,7 +191,7 @@ impl PartitionedDownloadStream {
     }
 
     /// Create partitions based on content length
-    fn create_partitions(&self, content_length: Option<u64>) -> Result<Vec<ByteRange>, HttpError> {
+    fn create_partitions(&self, content_length: Option<u64>) -> Vec<ByteRange> {
         let partition_count = self.config.resolve_partition_count(content_length);
         let total_size = content_length.unwrap_or(1024 * 1024); // Default size if unknown
         
@@ -218,7 +210,7 @@ impl PartitionedDownloadStream {
             partitions.push(ByteRange { start, end, size });
         }
         
-        Ok(partitions)
+        partitions
     }
 }
 
@@ -296,10 +288,8 @@ impl PartitionedChunk {
     /// Get timestamp when chunk was created
     pub fn timestamp(&self) -> Instant {
         match self {
-            PartitionedChunk::Data { timestamp, .. } => *timestamp,
-            PartitionedChunk::Progress { timestamp, .. } => *timestamp,
-            PartitionedChunk::Complete => Instant::now(),
-            PartitionedChunk::Error(_) => Instant::now(),
+            PartitionedChunk::Data { timestamp, .. } | PartitionedChunk::Progress { timestamp, .. } => *timestamp,
+            PartitionedChunk::Complete | PartitionedChunk::Error(_) => Instant::now(),
         }
     }
 

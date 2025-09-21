@@ -55,9 +55,12 @@ pub mod header {
 impl<S> QuycBuilder<S> {
     /// Add a custom header to the request
     ///
+    /// Accepts both string types and HeaderName/HeaderValue for flexibility.
+    /// This provides parity with the static `Quyc::header()` method.
+    ///
     /// # Arguments
-    /// * `key` - The header name
-    /// * `value` - The header value
+    /// * `key` - The header name (string or `HeaderName`)
+    /// * `value` - The header value (string or `HeaderValue`)
     ///
     /// # Returns
     /// `Self` for method chaining
@@ -67,7 +70,13 @@ impl<S> QuycBuilder<S> {
     /// use quyc::QuycBuilder;
     /// use http::{HeaderName, HeaderValue};
     ///
-    /// let response = QuycBuilder::json()
+    /// // Using strings (matches static method signature)
+    /// let response1 = QuycBuilder::json()
+    ///     .header("x-custom-header", "custom-value")
+    ///     .get("https://api.example.com/data");
+    ///
+    /// // Using HeaderName/HeaderValue
+    /// let response2 = QuycBuilder::json()
     ///     .header(
     ///         HeaderName::from_static("x-custom-header"),
     ///         HeaderValue::from_static("custom-value")
@@ -75,9 +84,23 @@ impl<S> QuycBuilder<S> {
     ///     .get("https://api.example.com/data");
     /// ```
     #[must_use]
-    pub fn header(mut self, key: HeaderName, value: HeaderValue) -> Self {
-        self.request = self.request.header(key, value);
-        self
+    pub fn header<K, V>(mut self, key: K, value: V) -> Self 
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+        K::Error: std::fmt::Debug,
+        V::Error: std::fmt::Debug,
+    {
+        match (key.try_into(), value.try_into()) {
+            (Ok(header_name), Ok(header_value)) => {
+                self.request = self.request.header(header_name, header_value);
+                self
+            }
+            _ => {
+                // Skip invalid headers rather than panic
+                self
+            }
+        }
     }
 
     /// Add multiple headers without overwriting existing ones

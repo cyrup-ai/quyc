@@ -22,6 +22,7 @@ pub use crate::builder::QuycBuilder;
 pub use crate::builder::state_types::{BodySet, BodyNotSet, JsonPathStreaming};
 pub use crate::builder::execution::{HttpStream, HttpStreamExt};
 pub use crate::builder::content_type::ContentType;
+pub use crate::builder::fluent::{DownloadBuilder, DownloadProgress};
 
 // Essential async streaming types
 pub use ystream::{AsyncStream, prelude::MessageChunk};
@@ -34,3 +35,9 @@ pub use url::Url;
 
 // Telemetry types
 pub use crate::telemetry::{ClientStats, ClientStatsSnapshot};
+
+// WASM-specific types (conditionally compiled)
+#[cfg(target_family = "wasm")]
+pub use crate::wasm::body::Body;
+
+

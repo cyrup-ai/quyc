@@ -5,8 +5,8 @@
 
 use std::fmt;
 use http::Uri;
-use super::super::types::{Extra, Via};
-use super::super::matcher::{NoProxy, Custom};
+use super::super::core::types::Extra;
+use super::super::url_handling::Custom;
 use super::super::builder::ProxyIntercept;
 use super::intercepted::Intercepted;
 use super::proxy_scheme::ProxyScheme;
@@ -113,6 +113,6 @@ impl fmt::Debug for Matcher {
         f.debug_struct("Matcher")
             .field("has_http_auth", &self.maybe_has_http_auth)
             .field("has_custom_headers", &self.maybe_has_http_custom_headers)
-            .finish()
+            .finish_non_exhaustive()
     }
 }

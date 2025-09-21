@@ -1,10 +1,10 @@
 //! Redirect policy types and implementations
 //!
-//! Defines the core Policy struct and PolicyKind enum that control
+//! Defines the core Policy struct and `PolicyKind` enum that control
 //! how HTTP redirects are handled, including custom policies and limits.
 
 use std::fmt;
-use std::{error::Error as StdError, sync::Arc};
+use std::error::Error as StdError;
 
 use http::StatusCode;
 
@@ -28,6 +28,7 @@ impl Policy {
     /// Create a `Policy` with a maximum number of redirects.
     ///
     /// An `Error` will be returned if the max is reached.
+    #[must_use]
     pub fn limited(max: usize) -> Self {
         Self {
             inner: PolicyKind::Limit(max),
@@ -35,6 +36,7 @@ impl Policy {
     }
 
     /// Create a `Policy` that does not follow any redirect.
+    #[must_use]
     pub fn none() -> Self {
         Self {
             inner: PolicyKind::None,
@@ -108,6 +110,7 @@ impl Policy {
     /// # Ok(())
     /// # }
     /// ```
+    #[must_use]
     pub fn redirect(&self, attempt: Attempt) -> Action {
         match self.inner {
             PolicyKind::Custom(ref custom) => custom(attempt),
@@ -132,6 +135,7 @@ impl Policy {
         .inner
     }
 
+    #[allow(dead_code)]
     pub(crate) fn is_default(&self) -> bool {
         matches!(self.inner, PolicyKind::Limit(10))
     }

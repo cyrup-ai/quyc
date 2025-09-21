@@ -33,7 +33,7 @@ struct RequestExecutionContext {
 
 /// Connection type for H2 strategy using synchronous wrappers
 enum H2StreamSync {
-    Tls(SyncTlsStreamWrapper<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>),
+    Tls(Box<SyncTlsStreamWrapper<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>>),
     Plain(SyncTcpStreamWrapper),
 }
 
@@ -66,27 +66,29 @@ impl H2Strategy {
         h2_config: H2Config,
         tls_manager: Arc<TlsManager>,
     ) {
+        use ystream::emit;
         let connection_task = spawn_task(move || {
             Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager)
         });
         
         match connection_task.collect() {
             Ok(Ok((status, headers, body_stream))) => {
-                Self::handle_successful_response_static(sender, status, headers, body_stream);
+                tracing::info!("H2 strategy: Successfully received response with status: {}", status);
+                Self::handle_successful_response_async(sender, status, headers, body_stream);
             }
             Ok(Err(e)) => {
-                use ystream::emit;
+                tracing::error!("H2 strategy: Connection execution error: {}", e);
                 emit!(sender, HttpChunk::Error(e));
             }
             Err(e) => {
-                use ystream::emit;
+                tracing::error!("H2 strategy: Connection task error: {:?}", e);
                 emit!(sender, HttpChunk::Error(format!("Connection task error: {e:?}")));
             }
         }
     }
 
-    /// Handle successful HTTP response with streaming
-    fn handle_successful_response_static(
+    /// Handle successful HTTP response with fixed cooperative polling
+    fn handle_successful_response_async(
         sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
         status: http::StatusCode,
         headers: http::HeaderMap,
@@ -94,79 +96,104 @@ impl H2Strategy {
     ) {
         use ystream::emit;
         
+        tracing::info!("H2 strategy: Emitting headers with status: {}", status);
         // Emit headers
         emit!(sender, HttpChunk::Headers(status, headers));
         
-        // Process response body using cooperative polling
-        let waker = futures::task::noop_waker();
-        let mut cx = Context::from_waker(&waker);
-        let backoff = Backoff::new();
-        
-        // Process body stream cooperatively
-        Self::process_body_stream_cooperative(sender, &mut body, &mut cx, &backoff);
-        Self::process_trailers_cooperative(sender, &mut body, &mut cx, &backoff);
+        // Process body stream with improved cooperative polling
+        Self::process_body_stream_fixed(sender, &mut body);
+        Self::process_trailers_fixed(sender, &mut body);
         emit!(sender, HttpChunk::End);
     }
 
-    /// Process body stream data chunks cooperatively
-    fn process_body_stream_cooperative(
+    /// Process body stream with fixed cooperative polling - no async runtime conflicts
+    fn process_body_stream_fixed(
         sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
         body: &mut h2::RecvStream,
-        cx: &mut Context,
-        backoff: &Backoff,
     ) {
         use ystream::emit;
+        use std::time::Duration;
+        
+        const MAX_PENDING_CYCLES: usize = 1000;
+        
+        // Use noop waker but with proper timeout handling
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        
+        let mut consecutive_pending = 0;
         
         loop {
-            match body.poll_data(cx) {
+            match body.poll_data(&mut cx) {
                 Poll::Ready(Some(Ok(chunk))) => {
+                    tracing::debug!("H2 strategy: Received body chunk of {} bytes", chunk.len());
                     emit!(sender, HttpChunk::Data(chunk.clone()));
-                    // Release flow control capacity
+                    // Release flow control capacity as required by h2 crate
                     let _ = body.flow_control().release_capacity(chunk.len());
-                    backoff.reset();
+                    consecutive_pending = 0; // Reset counter on success
                 }
                 Poll::Ready(Some(Err(e))) => {
+                    tracing::error!("H2 strategy: Body stream error: {}", e);
                     emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
                     break;
                 }
                 Poll::Ready(None) => {
-                    backoff.reset();
+                    tracing::debug!("H2 strategy: Body stream completed");
                     break;
                 }
                 Poll::Pending => {
-                    backoff.snooze();
+                    consecutive_pending += 1;
+                    if consecutive_pending >= MAX_PENDING_CYCLES {
+                        tracing::warn!("H2 strategy: Body stream polling timed out after {} cycles", MAX_PENDING_CYCLES);
+                        emit!(sender, HttpChunk::Error("Body stream polling timeout".to_string()));
+                        break;
+                    }
+                    // Use a small sleep instead of busy spinning
+                    std::thread::sleep(Duration::from_millis(1));
                 }
             }
         }
     }
 
-    /// Process response trailers cooperatively
-    fn process_trailers_cooperative(
+    /// Process response trailers with fixed cooperative polling
+    fn process_trailers_fixed(
         sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
         body: &mut h2::RecvStream,
-        cx: &mut Context,
-        backoff: &Backoff,
     ) {
         use ystream::emit;
+        use std::time::Duration;
+        
+        const MAX_PENDING_CYCLES: usize = 100; // Shorter timeout for trailers
+        
+        // Use noop waker but with proper timeout handling
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        
+        let mut consecutive_pending = 0;
         
         loop {
-            match body.poll_trailers(cx) {
+            match body.poll_trailers(&mut cx) {
                 Poll::Ready(Ok(Some(trailers))) => {
+                    tracing::debug!("H2 strategy: Received trailers");
                     emit!(sender, HttpChunk::Trailers(trailers));
-                    backoff.reset();
                     break;
                 }
                 Poll::Ready(Ok(None)) => {
-                    backoff.reset();
+                    tracing::debug!("H2 strategy: No trailers (normal)");
                     break;
                 }
                 Poll::Ready(Err(e)) => {
+                    tracing::error!("H2 strategy: Trailers error: {}", e);
                     emit!(sender, HttpChunk::Error(format!("Trailers error: {e}")));
-                    backoff.reset();
                     break;
                 }
                 Poll::Pending => {
-                    backoff.snooze();
+                    consecutive_pending += 1;
+                    if consecutive_pending >= MAX_PENDING_CYCLES {
+                        tracing::debug!("H2 strategy: No trailers available after polling");
+                        break; // Trailers are optional, so don't error
+                    }
+                    // Use a small sleep instead of busy spinning
+                    std::thread::sleep(Duration::from_millis(1));
                 }
             }
         }
@@ -195,7 +222,7 @@ impl H2Strategy {
             let tls_stream = Self::create_enterprise_tls_connection(context, tls_manager)?;
             let wrapper = SyncTlsStreamWrapper::new(tls_stream);
             
-            Ok(H2StreamSync::Tls(wrapper))
+            Ok(H2StreamSync::Tls(Box::new(wrapper)))
         } else {
             // Use blocking TCP connection for plain HTTP/2
             let tcp_addr = format!("{}:{}", context.host, context.port);
@@ -294,7 +321,7 @@ impl H2Strategy {
                 client
             }
             H2StreamSync::Tls(tls_wrapper) => {
-                let mut handshake_future = Box::pin(h2_builder.handshake(tls_wrapper));
+                let mut handshake_future = Box::pin(h2_builder.handshake(*tls_wrapper));
                 
                 let (client, conn) = loop {
                     match handshake_future.as_mut().poll(&mut cx) {
@@ -341,22 +368,15 @@ impl H2Strategy {
             .send_request(http_request, body_bytes.is_none())
             .map_err(|e| format!("Send request error: {e}"))?;
         
-        // Send body if present
-        if let Some(body) = body_bytes {
-            if body.is_empty() {
-                request_stream
-                    .send_data(Bytes::new(), true)
-                    .map_err(|e| format!("Send empty body error: {e}"))?;
-            } else {
+        // Send body if present and not already ended in send_request
+        if let Some(body) = body_bytes
+            && !body.is_empty() {
                 request_stream
                     .send_data(body, true)
                     .map_err(|e| format!("Send body error: {e}"))?;
             }
-        } else {
-            request_stream
-                .send_data(Bytes::new(), true)
-                .map_err(|e| format!("Send no body error: {e}"))?;
-        }
+            // Note: If body is empty, we already ended the stream in send_request() with end_of_stream=true
+        // Note: If body_bytes is None, we already ended the stream in send_request() with end_of_stream=true
         
         // Get response cooperatively
         let mut response_future = response_future;
@@ -382,11 +402,7 @@ impl H2Strategy {
 
         loop {
             match Pin::new(&mut connection).poll(&mut cx) {
-                Poll::Ready(Ok(())) => {
-                    backoff.reset();
-                    break;
-                }
-                Poll::Ready(Err(_)) => {
+                Poll::Ready(Ok(()) | Err(_)) => {
                     backoff.reset();
                     break;
                 }
@@ -403,11 +419,7 @@ impl H2Strategy {
 
         loop {
             match Pin::new(&mut connection).poll(&mut cx) {
-                Poll::Ready(Ok(())) => {
-                    backoff.reset();
-                    break;
-                }
-                Poll::Ready(Err(_)) => {
+                Poll::Ready(Ok(()) | Err(_)) => {
                     backoff.reset();
                     break;
                 }
@@ -478,7 +490,7 @@ impl ProtocolStrategy for H2Strategy {
             Self::execute_request_in_thread_static(&sender, context, h2_config, tls_manager_clone);
         });
         
-        convert_http_chunks_to_response(chunk_stream, 1)
+        convert_http_chunks_to_response(chunk_stream, 1, http::Version::HTTP_2)
     }
     
     fn protocol_name(&self) -> &'static str {

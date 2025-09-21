@@ -11,6 +11,7 @@ mod proxy_scheme;
 
 
 // Re-export the main types for public API compatibility
-pub(crate) use matcher::{Matcher, MatcherInner};
+#[allow(unused_imports)]
+pub(crate) use matcher::Matcher;
 pub use intercepted::Intercepted;
 pub use proxy_scheme::ProxyScheme;

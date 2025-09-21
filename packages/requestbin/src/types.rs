@@ -1,23 +1,53 @@
-//! Request and response types for testing HTTP client functionality
+//! Request and response types for requestbin server with complete MessageChunk implementations
 
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use ystream::prelude::MessageChunk;
+use quyc::BadChunk;
 
-/// Basic JSON request type for testing
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SerdeRequestType {
     pub message: String,
     pub data: Vec<String>,
 }
 
-/// Basic JSON response type for testing
-#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+// Manual implementation for JSON serialization support
+
+
+#[derive(Deserialize, Serialize, Debug, Default)]
 pub struct SerdeResponseType {
     pub result: String,
     pub count: u32,
 }
 
-/// Complex JSON request for advanced testing
+impl From<BadChunk> for SerdeResponseType {
+    fn from(_bad_chunk: BadChunk) -> Self {
+        SerdeResponseType {
+            result: "error".to_string(),
+            count: 0,
+        }
+    }
+}
+
+impl MessageChunk for SerdeResponseType {
+    fn bad_chunk(_error: String) -> Self {
+        Self {
+            result: "error".to_string(),
+            count: 0,
+        }
+    }
+    
+    fn error(&self) -> Option<&str> {
+        if self.result == "error" {
+            Some(&self.result)
+        } else {
+            None
+        }
+    }
+}
+
+// JSON request/response types
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct JsonRequest {
     pub user_id: u64,
@@ -26,8 +56,10 @@ pub struct JsonRequest {
     pub metadata: HashMap<String, String>,
 }
 
-/// Complex JSON response for advanced testing
-#[derive(Serialize, Deserialize, Debug, Default, Clone)]
+// Manual implementation for JSON serialization support
+
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct JsonResponse {
     pub success: bool,
     pub user_id: u64,
@@ -36,8 +68,41 @@ pub struct JsonResponse {
     pub settings: HashMap<String, i32>,
 }
 
-/// Form request type for form-urlencoded testing
+impl From<BadChunk> for JsonResponse {
+    fn from(_bad_chunk: BadChunk) -> Self {
+        JsonResponse {
+            success: false,
+            user_id: 0,
+            created_at: String::new(),
+            roles: Vec::new(),
+            settings: HashMap::new(),
+        }
+    }
+}
+
+impl MessageChunk for JsonResponse {
+    fn bad_chunk(_error: String) -> Self {
+        Self {
+            success: false,
+            user_id: 0,
+            created_at: String::new(),
+            roles: Vec::new(),
+            settings: HashMap::new(),
+        }
+    }
+    
+    fn error(&self) -> Option<&str> {
+        if !self.success {
+            Some("Request failed")
+        } else {
+            None
+        }
+    }
+}
+
+// Form request/response types
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[allow(dead_code)]
 pub struct FormRequest {
     pub product_id: String,
     pub quantity: i32,
@@ -45,7 +110,9 @@ pub struct FormRequest {
     pub category: String,
 }
 
-/// Form response type for form-urlencoded testing
+// Manual implementation for JSON serialization support
+
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct FormResponse {
     pub order_id: String,
@@ -55,7 +122,39 @@ pub struct FormResponse {
     pub discount_applied: bool,
 }
 
-/// Binary request type for binary data testing
+impl From<BadChunk> for FormResponse {
+    fn from(_bad_chunk: BadChunk) -> Self {
+        FormResponse {
+            order_id: String::new(),
+            total_cost: 0.0,
+            estimated_delivery: String::new(),
+            items: Vec::new(),
+            discount_applied: false,
+        }
+    }
+}
+
+impl MessageChunk for FormResponse {
+    fn bad_chunk(_error: String) -> Self {
+        Self {
+            order_id: String::new(),
+            total_cost: 0.0,
+            estimated_delivery: String::new(),
+            items: Vec::new(),
+            discount_applied: false,
+        }
+    }
+    
+    fn error(&self) -> Option<&str> {
+        if self.order_id.is_empty() {
+            Some("Order processing failed")
+        } else {
+            None
+        }
+    }
+}
+
+// Binary/Text request/response types
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct BinaryRequest {
     pub file_name: String,
@@ -64,11 +163,43 @@ pub struct BinaryRequest {
     pub mime_type: String,
 }
 
-/// Binary response type for binary data testing
-#[derive(Serialize, Deserialize, Debug, Default, Clone)]
+// Manual implementation for JSON serialization support
+
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct BinaryResponse {
     pub upload_id: String,
     pub status: String,
     pub bytes_processed: u64,
     pub validation_result: bool,
+}
+
+impl From<BadChunk> for BinaryResponse {
+    fn from(_bad_chunk: BadChunk) -> Self {
+        BinaryResponse {
+            upload_id: String::new(),
+            status: "error".to_string(),
+            bytes_processed: 0,
+            validation_result: false,
+        }
+    }
+}
+
+impl MessageChunk for BinaryResponse {
+    fn bad_chunk(_error: String) -> Self {
+        Self {
+            upload_id: String::new(),
+            status: "error".to_string(),
+            bytes_processed: 0,
+            validation_result: false,
+        }
+    }
+    
+    fn error(&self) -> Option<&str> {
+        if self.status == "error" {
+            Some(&self.status)
+        } else {
+            None
+        }
+    }
 }

@@ -4,16 +4,11 @@ use ystream::prelude::MessageChunk;
 // prelude import removed - not used
 
 // H2 Connection Chunk - TOKIO-FREE IMPLEMENTATION
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum H2ConnectionChunk {
+    #[default]
     Ready,
     ConnectionError { message: Arc<str> },
-}
-
-impl Default for H2ConnectionChunk {
-    fn default() -> Self {
-        Self::Ready
-    }
 }
 
 impl MessageChunk for H2ConnectionChunk {
@@ -92,17 +87,12 @@ impl H2RequestChunk {
 }
 
 // H2 Data Chunk
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum H2DataChunk {
     Data { bytes: bytes::Bytes },
+    #[default]
     StreamComplete,
     DataError { message: Arc<str> },
-}
-
-impl Default for H2DataChunk {
-    fn default() -> Self {
-        Self::StreamComplete
-    }
 }
 
 impl MessageChunk for H2DataChunk {
@@ -141,17 +131,12 @@ impl H2DataChunk {
 }
 
 // H2 Send Result
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum H2SendResult {
     DataSent,
+    #[default]
     SendComplete,
     SendError { message: String },
-}
-
-impl Default for H2SendResult {
-    fn default() -> Self {
-        Self::SendComplete
-    }
 }
 
 impl MessageChunk for H2SendResult {

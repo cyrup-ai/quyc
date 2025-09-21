@@ -8,6 +8,7 @@ use crate::{
     http::{request::HttpRequest, response::HttpBodyChunk},
     operations::partition_manager::ByteRange,
 };
+
 use http::{HeaderMap, HeaderValue, Method};
 use tokio::{sync::mpsc, io::AsyncWriteExt};
 use std::path::Path;
@@ -37,138 +38,190 @@ pub async fn stream_partition(
     chunk_sender: mpsc::Sender<PartitionChunk>,
 ) -> Result<(), String> {
     let part_path = part_file_path.as_ref().to_path_buf();
-        // Check existing .part file size for resume capability
-        let existing_size = if tokio::fs::try_exists(&part_path).await.unwrap_or(false) {
-            match tokio::fs::metadata(&part_path).await {
-                Ok(metadata) => metadata.len(),
-                Err(e) => {
-                    let _ = chunk_sender.try_send(PartitionChunk::Error {
-                        partition_id,
-                        error: format!("Failed to read part file metadata: {e}"),
-                    });
-                    return Err(e.to_string());
-                }
-            }
-        } else {
-            0
-        };
-        
-        // Adjust range for resume
-        let adjusted_start = range.start + existing_size;
-        if adjusted_start > range.end {
-            // Part file is already complete
-            let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
-            return Ok(());
-        }
-        
-        // Create Range header for this partition
-        let mut headers = HeaderMap::new();
-        let range_header = format!("bytes={}-{}", adjusted_start, range.end);
-        if let Ok(header_value) = HeaderValue::from_str(&range_header) {
-            headers.insert(http::header::RANGE, header_value);
-        } else {
-            let _ = chunk_sender.try_send(PartitionChunk::Error {
-                partition_id,
-                error: "Invalid range header".to_string(),
-            });
-            return Err("Invalid range header".to_string());
-        }
-        
-        // Create HTTP request
-        let parsed_url = match Url::parse(&url) {
-            Ok(url) => url,
-            Err(e) => {
-                let _ = chunk_sender.try_send(PartitionChunk::Error {
-                    partition_id,
-                    error: format!("Invalid URL: {e}"),
-                });
-                return Err(format!("Invalid URL: {e}"));
-            }
-        };
-        
-        let request = HttpRequest::new(
-            Method::GET,
-            parsed_url,
-            Some(headers),
-            None,
-            Some(std::time::Duration::from_secs(30)),
-        );
-        
-        // Execute request and process stream immediately
-        let response = client.execute(request);
-        let stream = response.into_body_stream();
-        
-        // Process stream directly in this async function
-        let mut bytes_written = 0u64;
-        let total_expected = range.end - adjusted_start + 1;
-        
-        // Open file for writing
-        let mut file = match tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&part_path)
-            .await
-        {
-            Ok(f) => f,
-            Err(e) => {
-                let _ = chunk_sender.try_send(PartitionChunk::Error {
-                    partition_id,
-                    error: format!("Failed to open part file: {e}"),
-                });
-                return Err(e.to_string());
-            }
-        };
+    
+    // Check existing file and calculate adjusted range
+    let Some(adjusted_start) = check_existing_file(&part_path, &range, partition_id, &chunk_sender).await? else {
+        return Ok(()); // Already complete
+    };
+    
+    // Create HTTP request with range headers
+    let request = create_range_request(&url, adjusted_start, range.end, partition_id, &chunk_sender)?;
+    
+    // Execute request and get stream
+    let response = client.execute(request);
+    let stream = response.into_body_stream();
+    
+    // Open file for writing
+    let mut file = open_part_file(&part_path, partition_id, &chunk_sender).await?;
+    
+    // Process the stream
+    process_partition_stream(
+        stream,
+        &mut file,
+        adjusted_start,
+        range.end,
+        partition_id,
+        &chunk_sender,
+    ).await
+}
 
-        // Use streaming processing
-        
-        while let Some(chunk) = stream.next().await {
-            let chunk_data = chunk.data.clone();
-            let chunk_size = chunk_data.len() as u64;
-            
-            // Write chunk to .part file incrementally
-            if let Err(e) = file.write_all(&chunk_data).await {
+/// Check existing .part file and calculate adjusted start position
+async fn check_existing_file(
+    part_path: &Path,
+    range: &ByteRange,
+    partition_id: u8,
+    chunk_sender: &mpsc::Sender<PartitionChunk>,
+) -> Result<Option<u64>, String> {
+    let existing_size = if tokio::fs::try_exists(part_path).await.unwrap_or(false) {
+        match tokio::fs::metadata(part_path).await {
+            Ok(metadata) => metadata.len(),
+            Err(e) => {
                 let _ = chunk_sender.try_send(PartitionChunk::Error {
                     partition_id,
-                    error: format!("Failed to write to part file: {e}"),
+                    error: format!("Failed to read part file metadata: {e}"),
                 });
                 return Err(e.to_string());
             }
-            
-            bytes_written += chunk_size;
-            
-            // Send chunk through channel for processing
-            let partition_chunk = PartitionChunk::Data {
-                partition_id,
-                data: chunk_data,
-                offset: adjusted_start + bytes_written - chunk_size,
-                is_final: bytes_written >= total_expected,
-            };
-            
-            if chunk_sender.try_send(partition_chunk).is_err() {
-                // Channel closed, stop download
-                break;
-            }
-            
-            // Check if partition is complete
-            if bytes_written >= total_expected {
-                let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
-                break;
-            }
         }
-        
-        // Send completion if we got here without reaching total_expected
+    } else {
+        0
+    };
+    
+    let adjusted_start = range.start + existing_size;
+    if adjusted_start > range.end {
+        // Part file is already complete
         let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
-        
-        // Ensure file is flushed
-        if let Err(e) = file.flush().await {
+        return Ok(None);
+    }
+    
+    Ok(Some(adjusted_start))
+}
+
+/// Create HTTP request with range headers
+fn create_range_request(
+    url: &str,
+    start: u64,
+    end: u64,
+    partition_id: u8,
+    chunk_sender: &mpsc::Sender<PartitionChunk>,
+) -> Result<HttpRequest, String> {
+    // Create Range header
+    let mut headers = HeaderMap::new();
+    let range_header = format!("bytes={start}-{end}");
+    if let Ok(header_value) = HeaderValue::from_str(&range_header) {
+        headers.insert(http::header::RANGE, header_value);
+    } else {
+        let _ = chunk_sender.try_send(PartitionChunk::Error {
+            partition_id,
+            error: "Invalid range header".to_string(),
+        });
+        return Err("Invalid range header".to_string());
+    }
+    
+    // Parse URL
+    let parsed_url = match Url::parse(url) {
+        Ok(url) => url,
+        Err(e) => {
             let _ = chunk_sender.try_send(PartitionChunk::Error {
                 partition_id,
-                error: format!("Failed to flush part file: {e}"),
+                error: format!("Invalid URL: {e}"),
+            });
+            return Err(format!("Invalid URL: {e}"));
+        }
+    };
+    
+    Ok(HttpRequest::new(
+        Method::GET,
+        parsed_url,
+        Some(headers),
+        None,
+        Some(std::time::Duration::from_secs(30)),
+    ))
+}
+
+/// Open part file for writing
+async fn open_part_file(
+    part_path: &Path,
+    partition_id: u8,
+    chunk_sender: &mpsc::Sender<PartitionChunk>,
+) -> Result<tokio::fs::File, String> {
+    match tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(part_path)
+        .await
+    {
+        Ok(file) => Ok(file),
+        Err(e) => {
+            let _ = chunk_sender.try_send(PartitionChunk::Error {
+                partition_id,
+                error: format!("Failed to open part file: {e}"),
+            });
+            Err(e.to_string())
+        }
+    }
+}
+
+/// Process the partition stream and write to file
+async fn process_partition_stream(
+    stream: ystream::AsyncStream<HttpBodyChunk>,
+    file: &mut tokio::fs::File,
+    adjusted_start: u64,
+    range_end: u64,
+    partition_id: u8,
+    chunk_sender: &mpsc::Sender<PartitionChunk>,
+) -> Result<(), String> {
+    let mut bytes_written = 0u64;
+    let total_expected = range_end - adjusted_start + 1;
+    
+    while let Some(chunk) = stream.next().await {
+        let chunk_data = chunk.data.clone();
+        let chunk_size = chunk_data.len() as u64;
+        
+        // Write chunk to .part file incrementally
+        if let Err(e) = file.write_all(&chunk_data).await {
+            let _ = chunk_sender.try_send(PartitionChunk::Error {
+                partition_id,
+                error: format!("Failed to write to part file: {e}"),
             });
             return Err(e.to_string());
         }
         
-        Ok(())
+        bytes_written += chunk_size;
+        
+        // Send chunk through channel for processing
+        let partition_chunk = PartitionChunk::Data {
+            partition_id,
+            data: chunk_data,
+            offset: adjusted_start + bytes_written - chunk_size,
+            is_final: bytes_written >= total_expected,
+        };
+        
+        if chunk_sender.try_send(partition_chunk).is_err() {
+            // Channel closed, stop download
+            break;
+        }
+        
+        // Check if partition is complete
+        if bytes_written >= total_expected {
+            let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
+            break;
+        }
+    }
+    
+    // Send completion if we got here without reaching total_expected
+    let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
+    
+    // Ensure file is flushed
+    if let Err(e) = file.flush().await {
+        let _ = chunk_sender.try_send(PartitionChunk::Error {
+            partition_id,
+            error: format!("Failed to flush part file: {e}"),
+        });
+        return Err(e.to_string());
+    }
+    
+    Ok(())
 }
 
 /// Partition chunk data for streaming through channels
