@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::super::error::JsonPathError;
 use super::super::parser::{FilterExpression, JsonSelector};
 use super::array_operations::ArrayOperations;
-use super::engine::CoreJsonPathEvaluator;
+
 use super::filter_support::FilterSupport;
 use crate::jsonpath::FilterEvaluator;
 
@@ -35,21 +35,14 @@ impl SelectorEngine {
             }
             JsonSelector::Child { name, .. } => {
                 if let Value::Object(obj) = value
-                    && let Some(child_value) = obj.get(name) {
-                        results.push(child_value.clone());
-                    }
+                    && let Some(child_value) = obj.get(name)
+                {
+                    results.push(child_value.clone());
+                }
             }
             JsonSelector::RecursiveDescent => {
-                // Collect all descendants
-                match CoreJsonPathEvaluator::new("$..") {
-                    Ok(evaluator) => {
-                        let descendants = evaluator.collect_descendants(value);
-                        results.extend(descendants);
-                    }
-                    Err(e) => {
-                        return Err(e);
-                    }
-                }
+                // Collect all descendants using static method to avoid recursion
+                Self::collect_all_descendants(value, &mut results);
             }
             JsonSelector::Index { index, from_end } => {
                 if let Value::Array(arr) = value {
@@ -95,6 +88,29 @@ impl SelectorEngine {
                 }
             }
             _ => {} // Primitives have no children
+        }
+    }
+
+    /// Collect all descendants recursively
+    fn collect_all_descendants(value: &Value, results: &mut Vec<Value>) {
+        // Add the current value
+        results.push(value.clone());
+
+        // Recurse into children
+        match value {
+            Value::Object(obj) => {
+                for child_value in obj.values() {
+                    Self::collect_all_descendants(child_value, results);
+                }
+            }
+            Value::Array(arr) => {
+                for child_value in arr {
+                    Self::collect_all_descendants(child_value, results);
+                }
+            }
+            _ => {
+                // Leaf values have no descendants beyond themselves
+            }
         }
     }
 
@@ -192,13 +208,20 @@ impl SelectorEngine {
     }
 
     /// Check if a selector is potentially expensive
-    #[must_use] 
+    #[must_use]
     pub fn is_expensive_selector(selector: &JsonSelector) -> bool {
-        matches!(selector, JsonSelector::RecursiveDescent | JsonSelector::Wildcard | JsonSelector::Filter { .. } | JsonSelector::Slice { .. } | JsonSelector::Union { .. })
+        matches!(
+            selector,
+            JsonSelector::RecursiveDescent
+                | JsonSelector::Wildcard
+                | JsonSelector::Filter { .. }
+                | JsonSelector::Slice { .. }
+                | JsonSelector::Union { .. }
+        )
     }
 
     /// Estimate the complexity of a selector
-    #[must_use] 
+    #[must_use]
     pub fn selector_complexity(selector: &JsonSelector) -> u32 {
         match selector {
             JsonSelector::Root | JsonSelector::Child { .. } | JsonSelector::Index { .. } => 1,
@@ -207,14 +230,8 @@ impl SelectorEngine {
             JsonSelector::Filter { .. } => 20,
             JsonSelector::RecursiveDescent => 50,
             JsonSelector::Union { selectors } => {
-                selectors
-                    .iter()
-                    .map(Self::selector_complexity)
-                    .sum::<u32>()
-                    + 5
+                selectors.iter().map(Self::selector_complexity).sum::<u32>() + 5
             }
         }
     }
 }
-
-

@@ -54,6 +54,8 @@ pub struct CrlCacheEntry {
     pub revoked_serials: HashSet<Vec<u8>>,
     pub cached_at: SystemTime,
     pub next_update: Option<SystemTime>,
+    /// Raw CRL DER data for rustls verifier integration
+    pub crl_der: Vec<u8>,
 }
 
 /// CRL download and validation cache

@@ -31,7 +31,7 @@ pub async fn handle_get_json() -> ResponseJson<SerdeResponseType> {
 pub async fn handle_post(
     headers: HeaderMap,
     Json(payload): Json<SerdeRequestType>,
-) -> ResponseJson<Vec<SerdeResponseType>> {
+) -> ResponseJson<SerdeResponseType> {
     println!("🚀 Server received payload: {:#?}", payload);
     println!("📋 Server received headers:");
     for (name, value) in headers.iter() {
@@ -49,7 +49,7 @@ pub async fn handle_post(
     };
 
     println!("📤 Server responding with: {:#?}", response);
-    ResponseJson(vec![response])
+    ResponseJson(response)
 }
 
 // Handler for CSV download
@@ -59,11 +59,29 @@ pub async fn handle_csv_download() -> Response<String> {
     Response::builder()
         .header("content-type", "text/csv")
         .header("content-disposition", "attachment; filename=\"test.csv\"")
+        .header("content-length", csv_data.len().to_string())
         .body(csv_data.to_string())
         .unwrap_or_else(|_| {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body("Error building response".to_string())
+                .unwrap()
+        })
+}
+
+// HEAD handler for CSV download - same headers as GET but no body
+pub async fn handle_csv_download_head() -> Response<String> {
+    let csv_data = "name,age,city\nJohn,30,NYC\nJane,25,LA\nBob,35,Chicago";
+
+    Response::builder()
+        .header("content-type", "text/csv")
+        .header("content-disposition", "attachment; filename=\"test.csv\"")
+        .header("content-length", csv_data.len().to_string())
+        .body("".to_string()) // Empty body for HEAD request
+        .unwrap_or_else(|_| {
+            Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body("".to_string())
                 .unwrap()
         })
 }
@@ -89,6 +107,23 @@ pub async fn handle_large_file_download() -> Response<Body> {
         .header("content-length", total_size.to_string())
         .header("content-disposition", "attachment; filename=\"large-file.bin\"")
         .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| {
+            Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(Body::empty())
+                .unwrap()
+        })
+}
+
+// HEAD handler for large file download - same headers as GET but no body
+pub async fn handle_large_file_download_head() -> Response<Body> {
+    let total_size = 2 * 1024 * 1024; // 2MB
+    
+    Response::builder()
+        .header("content-type", "application/octet-stream")
+        .header("content-length", total_size.to_string())
+        .header("content-disposition", "attachment; filename=\"large-file.bin\"")
+        .body(Body::empty()) // Empty body for HEAD request
         .unwrap_or_else(|_| {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
@@ -179,5 +214,90 @@ pub async fn handle_put_binary(
 
     println!("📤 PUT Binary responding: {:#?}", response);
     Ok(ResponseJson(vec![response]))
+}
+
+// PUT handler for raw body content (any content type) - used by body.rs example
+pub async fn handle_put_body(
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ResponseJson<JsonResponse> {
+    let content_type = headers
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("unknown");
+    
+    println!("🔄 PUT Body received: {} bytes", body.len());
+    println!("📋 Content-Type: {}", content_type);
+    println!("📋 Headers ({} total):", headers.len());
+    for (name, value) in headers.iter() {
+        if let Ok(value_str) = value.to_str() {
+            println!("   {}: {}", name, value_str);
+        } else {
+            println!("   {}: <binary_data>", name);
+        }
+    }
+    
+    // Show body preview (first 100 bytes)
+    let preview = if body.len() > 100 {
+        format!("{}... ({} more bytes)", 
+                String::from_utf8_lossy(&body[..100]), 
+                body.len() - 100)
+    } else {
+        String::from_utf8_lossy(&body).to_string()
+    };
+    println!("📤 Body preview: {}", preview);
+    println!();
+
+    // Return a generic success response
+    let mut settings = std::collections::HashMap::new();
+    settings.insert("content_type".to_string(), if content_type.contains("text") { 1 } else { 0 });
+    settings.insert("body_size".to_string(), body.len() as i32);
+
+    let response = JsonResponse {
+        success: true,
+        user_id: 12345,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        roles: vec!["body_handler".to_string()],
+        settings,
+    };
+
+    println!("📤 PUT Body responding: {:#?}", response);
+    ResponseJson(response)
+}
+
+// DELETE handler for resource deletion - returns SerdeResponseType
+pub async fn handle_delete(
+    headers: HeaderMap,
+) -> ResponseJson<SerdeResponseType> {
+    println!("🗑️ DELETE request received");
+    println!("📋 Headers ({} total):", headers.len());
+    for (name, value) in headers.iter() {
+        if let Ok(value_str) = value.to_str() {
+            println!("   {}: {}", name, value_str);
+        } else {
+            println!("   {}: <binary_data>", name);
+        }
+    }
+    println!();
+
+    // Extract resource info from headers if present
+    let resource_id = headers
+        .get("x-resource-id")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("unknown");
+    
+    let resource_type = headers
+        .get("x-resource-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("resource");
+
+    // Simulate successful deletion
+    let response = SerdeResponseType {
+        result: format!("deleted_{}_{}", resource_type, resource_id),
+        count: 1,
+    };
+
+    println!("📤 DELETE responding: {:#?}", response);
+    ResponseJson(response)
 }
 

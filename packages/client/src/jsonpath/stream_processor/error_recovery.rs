@@ -43,11 +43,8 @@ pub fn determine_recovery_strategy(
         }
         JsonPathError::InvalidExpression { .. } | JsonPathError::UnsupportedFeature { .. } => RecoveryStrategy::ContinuePartial,
         JsonPathError::ProcessingError { .. } | JsonPathError::BufferError { .. } => RecoveryStrategy::ResetArray,
-        JsonPathError::StreamError { recoverable: true, .. } | JsonPathError::DeserializationError { .. } => RecoveryStrategy::SkipObject,
-        JsonPathError::StreamError { recoverable: false, .. } => RecoveryStrategy::Abort,
-        JsonPathError::RecursionLimitExceeded { .. } => RecoveryStrategy::Abort,
-        JsonPathError::CycleDetected { .. } => RecoveryStrategy::SkipObject,
-        JsonPathError::RecursiveDescentError { .. } => RecoveryStrategy::Abort,
+        JsonPathError::StreamError { recoverable: true, .. } | JsonPathError::DeserializationError { .. } | JsonPathError::CycleDetected { .. } => RecoveryStrategy::SkipObject,
+        JsonPathError::StreamError { recoverable: false, .. } | JsonPathError::RecursionLimitExceeded { .. } | JsonPathError::RecursiveDescentError { .. } => RecoveryStrategy::Abort,
     }
 }
 

@@ -118,9 +118,11 @@ impl CoreJsonPathEvaluator {
                     let mut next_results = Vec::new();
 
                     for current_value in &current_results {
-                        // Apply child segment to every descendant node
-                        let recursive_results = temp_evaluator
-                            .apply_selectors_recursively(current_value, remaining_selectors)?;
+                        // Apply remaining selectors to every descendant node
+                        let recursive_results = Self::apply_selectors_to_all_descendants(
+                            current_value, 
+                            remaining_selectors
+                        )?;
                         next_results.extend(recursive_results);
                     }
                     return Ok(next_results);
@@ -137,6 +139,71 @@ impl CoreJsonPathEvaluator {
             }
 
             // Early exit if no matches
+            if current_results.is_empty() {
+                return Ok(vec![]);
+            }
+        }
+
+        Ok(current_results)
+    }
+
+    /// Apply selectors to all descendants of a JSON value
+    fn apply_selectors_to_all_descendants(
+        json: &Value,
+        selectors: &[JsonSelector],
+    ) -> JsonPathResult<Vec<Value>> {
+        let mut results = Vec::new();
+
+        // Try to apply selectors at current level
+        if selectors.is_empty() {
+            // No selectors remaining, add current value
+            results.push(json.clone());
+        } else if let Ok(matches) = Self::apply_selectors_sequential(json, selectors) {
+            results.extend(matches);
+        }
+
+        // Recursively descend into children
+        match json {
+            Value::Object(obj) => {
+                for value in obj.values() {
+                    let descendant_results = Self::apply_selectors_to_all_descendants(value, selectors)?;
+                    results.extend(descendant_results);
+                }
+            }
+            Value::Array(arr) => {
+                for value in arr {
+                    let descendant_results = Self::apply_selectors_to_all_descendants(value, selectors)?;
+                    results.extend(descendant_results);
+                }
+            }
+            _ => {
+                // Leaf nodes have no children to descend into
+            }
+        }
+
+        Ok(results)
+    }
+
+    /// Apply selectors sequentially without recursive descent
+    fn apply_selectors_sequential(
+        json: &Value,
+        selectors: &[JsonSelector],
+    ) -> JsonPathResult<Vec<Value>> {
+        // Create a temporary evaluator for selector application
+        let temp_evaluator = CoreJsonPathEvaluator {
+            selectors: selectors.to_vec(),
+            expression: String::new(), // Not needed for this operation
+        };
+
+        let mut current_results = vec![json.clone()];
+
+        for selector in selectors {
+            let mut next_results = Vec::new();
+            for value in &current_results {
+                let selector_results = temp_evaluator.apply_selector_to_value(value, selector)?;
+                next_results.extend(selector_results);
+            }
+            current_results = next_results;
             if current_results.is_empty() {
                 return Ok(vec![]);
             }

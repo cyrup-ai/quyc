@@ -125,7 +125,7 @@ impl CoreJsonPathEvaluator {
             }
             JsonSelector::Filter { expression } => {
                 // Filter expression - apply filter to current context using parsed expression
-                self.apply_filter_expression(value, expression)
+                Self::apply_filter_expression(value, expression)
             }
             JsonSelector::Union { selectors } => {
                 // Union of multiple selectors

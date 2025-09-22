@@ -33,11 +33,13 @@ impl StreamStateMachine {
     }
 
     /// Configure protection limits (builder pattern)
+    #[must_use] 
     pub fn with_recursion_limit(mut self, limit: usize) -> Self {
         self.max_recursion_depth = limit;
         self
     }
     
+    #[must_use] 
     pub fn with_timeout(mut self, duration: std::time::Duration) -> Self {
         self.max_processing_duration = duration;
         self
@@ -84,13 +86,17 @@ impl StreamStateMachine {
     /// # Returns
     ///
     /// Result containing vector of byte ranges where complete JSON objects were found,
-    /// or ProcessingError if timeout, recursion limit, or cycle is detected.
+    /// or `ProcessingError` if timeout, recursion limit, or cycle is detected.
     ///
     /// # Performance
     ///
     /// Uses single-pass parsing with minimal allocations. State transitions
     /// are inlined for maximum performance in hot paths. Adds protection overhead
     /// of ~1-2ns per call for timeout/recursion checks and ~10-15ns for cycle detection.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ProcessingError` if processing times out, recursion limit is exceeded, or JSON parsing fails.
     pub fn process_bytes(&mut self, data: &[u8], offset: usize) -> Result<Vec<ObjectBoundary>, super::super::error::ProcessingError> {
         // Timeout protection (adapted from timeout_protection.rs pattern)
         if self.processing_start_time.is_none() {
@@ -102,8 +108,8 @@ impl StreamStateMachine {
             if elapsed > self.max_processing_duration {
                 self.reset_processing_state();
                 return Err(super::super::error::ProcessingError::TimeoutExceeded {
-                    duration_ms: elapsed.as_millis() as u64,
-                    max_allowed_ms: self.max_processing_duration.as_millis() as u64,
+                    duration_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+                    max_allowed_ms: u64::try_from(self.max_processing_duration.as_millis()).unwrap_or(u64::MAX),
                 });
             }
         }

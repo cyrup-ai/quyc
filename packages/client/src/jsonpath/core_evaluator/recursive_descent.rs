@@ -44,6 +44,7 @@ pub struct RecursiveDescentEngine;
 
 impl RecursiveDescentProcessor {
     /// Create a new processor with default settings
+    #[must_use]
     pub fn new() -> Self {
         Self {
             max_depth: 100,
@@ -54,12 +55,14 @@ impl RecursiveDescentProcessor {
     }
 
     /// Enable cycle detection
+    #[must_use]
     pub fn with_cycle_detection(mut self) -> Self {
         self.cycle_detection_enabled = true;
         self
     }
 
     /// Set maximum recursion depth
+    #[must_use]
     pub fn with_max_depth(mut self, max_depth: usize) -> Self {
         self.max_depth = max_depth;
         self
@@ -72,7 +75,7 @@ impl RecursiveDescentProcessor {
         let mut hasher = DefaultHasher::new();
         
         // Hash the value structure
-        self.hash_value(value, &mut hasher);
+        RecursiveDescentProcessor::hash_value(value, &mut hasher);
         let content_hash = hasher.finish();
         
         // Generate type tag
@@ -93,21 +96,21 @@ impl RecursiveDescentProcessor {
     }
 
     /// Helper method to hash a value recursively
-    fn hash_value(&self, value: &Value, hasher: &mut std::collections::hash_map::DefaultHasher) {
+    fn hash_value(value: &Value, hasher: &mut std::collections::hash_map::DefaultHasher) {
         match value {
             Value::Object(obj) => {
                 "object".hash(hasher);
                 obj.len().hash(hasher);
                 for (k, v) in obj {
                     k.hash(hasher);
-                    self.hash_value(v, hasher);
+                    Self::hash_value(v, hasher);
                 }
             }
             Value::Array(arr) => {
                 "array".hash(hasher);
                 arr.len().hash(hasher);
                 for v in arr {
-                    self.hash_value(v, hasher);
+                    Self::hash_value(v, hasher);
                 }
             }
             Value::String(s) => {
@@ -129,6 +132,11 @@ impl RecursiveDescentProcessor {
     }
 
     /// Protected recursive descent implementation with cycle detection
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError::RecursionLimitExceeded` if recursion depth exceeds maximum limit.
+    /// Returns `JsonPathError::CycleDetected` if a cycle is detected in the value structure.
     pub fn recursive_descent_impl(
         &mut self,
         current: &Value,

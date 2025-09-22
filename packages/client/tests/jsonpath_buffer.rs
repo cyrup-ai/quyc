@@ -36,7 +36,7 @@ mod buffer_tests {
         let mut buffer = StreamBuffer::new();
         buffer.append_chunk(&Bytes::from("hello world"));
 
-        buffer.consume(5);
+        buffer.consume(5).expect("Buffer consume should succeed");
         assert_eq!(buffer.current_size(), 6);
 
         // Verify remaining data

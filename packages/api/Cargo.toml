@@ -50,6 +50,8 @@ tokio = { version = "1", features = ["full"] }
 # Fluent interface patterns
 cyrup_sugars = { git = "https://github.com/cyrup-ai/cyrup-sugars", branch = "main", package = "cyrup_sugars", features = ["all"] }
 uuid = { version = "1.18.1", features = ["v4"] }
+env_logger = "0.11"
+crossbeam-utils = "0.8"
 
 [dev-dependencies]
 requestbin = { path = "../requestbin" }
@@ -63,6 +65,8 @@ chrono = "0.4"
 env_logger = "0.11"
 indicatif = "0.18"
 tokio-stream = "0.1"
+serde = "1"
+serde_json = "1"
 
 
 

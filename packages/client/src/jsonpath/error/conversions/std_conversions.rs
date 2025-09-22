@@ -126,8 +126,7 @@ impl From<crate::jsonpath::buffer::error::BufferError> for JsonPathError {
                 operation,
             } => JsonPathError::BufferError {
                 message: format!(
-                    "requested {} bytes, only {} available",
-                    requested, available
+                    "requested {requested} bytes, only {available} available"
                 ),
                 operation,
             },
@@ -137,8 +136,7 @@ impl From<crate::jsonpath::buffer::error::BufferError> for JsonPathError {
                 operation,
             } => JsonPathError::BufferError {
                 message: format!(
-                    "position {} invalid for buffer size {}",
-                    position, buffer_size
+                    "position {position} invalid for buffer size {buffer_size}"
                 ),
                 operation,
             },
@@ -148,8 +146,7 @@ impl From<crate::jsonpath::buffer::error::BufferError> for JsonPathError {
                 current_size,
             } => JsonPathError::BufferError {
                 message: format!(
-                    "capacity exceeded: need {} bytes, max {} (current: {})",
-                    required, max_capacity, current_size
+                    "capacity exceeded: need {required} bytes, max {max_capacity} (current: {current_size})"
                 ),
                 operation: "buffer_expansion".to_string(),
             },
@@ -159,13 +156,12 @@ impl From<crate::jsonpath::buffer::error::BufferError> for JsonPathError {
                 context,
             } => JsonPathError::BufferError {
                 message: format!(
-                    "corruption detected: expected '{}', found '{}'",
-                    expected_state, actual_state
+                    "corruption detected: expected '{expected_state}', found '{actual_state}'"
                 ),
                 operation: context,
             },
             BufferError::ZeroSizeOperation { operation, context } => JsonPathError::BufferError {
-                message: format!("zero-size operation in context: {}", context),
+                message: format!("zero-size operation in context: {context}"),
                 operation,
             },
         }

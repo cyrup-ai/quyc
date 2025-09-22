@@ -85,6 +85,7 @@ impl StreamBuffer {
     /// Uses zero-copy techniques when possible. Automatically manages buffer
     /// capacity and growth to minimize reallocations.
     pub fn append_chunk(&mut self, chunk: &Bytes) {
+        log::debug!("Buffer: append_chunk called with {} bytes", chunk.len());
         self.total_processed += chunk.len() as u64;
 
         // Check if we need to grow the buffer

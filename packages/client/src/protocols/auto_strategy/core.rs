@@ -65,9 +65,16 @@ impl AutoStrategy {
     
     /// Choose strategy based on protocol
     pub(super) fn get_strategy(&self, protocol: HttpVersion) -> &dyn ProtocolStrategy {
+        tracing::info!("AutoStrategy: get_strategy called for protocol: {:?}", protocol);
         match protocol {
-            HttpVersion::Http3 => &self.h3_strategy,
-            HttpVersion::Http2 => &self.h2_strategy,
+            HttpVersion::Http3 => {
+                tracing::info!("AutoStrategy: Returning H3 strategy");
+                &self.h3_strategy
+            },
+            HttpVersion::Http2 => {
+                tracing::info!("AutoStrategy: Returning H2 strategy");
+                &self.h2_strategy
+            },
         }
     }
     
@@ -142,7 +149,9 @@ impl AutoStrategy {
         
         // Only try fallback if intelligence suggests we should
         if self.intelligence.should_retry_protocol(&domain, fallback_protocol) {
+            tracing::info!("AutoStrategy: Trying fallback protocol {:?} for domain {}", fallback_protocol, domain);
             let fallback_strategy = self.get_strategy(fallback_protocol);
+            tracing::info!("AutoStrategy: Executing fallback strategy");
             let fallback_response = fallback_strategy.execute(request);
             
             if self.connection_manager.verify_connection_success(&fallback_response) {

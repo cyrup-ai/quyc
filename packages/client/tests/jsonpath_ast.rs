@@ -347,13 +347,25 @@ mod ast_segment_tests {
             }
         }"#;
 
-        let mut child_stream = JsonArrayStream::<String>::new("$.level1['target']").expect("Valid JSONPath expression should compile successfully");
-        let mut descendant_stream = JsonArrayStream::<String>::new("$..['target']").expect("Valid JSONPath expression should compile successfully");
+        println!("=== Debug JSONPath Processing ===");
+        println!("JSON data: {}", json_data);
+
+        let expr1 = "$.level1['target']";
+        let expr2 = "$..['target']";
+        
+        println!("Testing expressions: {} and {}", expr1, expr2);
+
+        let mut child_stream = JsonArrayStream::<String>::new(expr1).expect("Valid JSONPath expression should compile successfully");
+        let mut descendant_stream = JsonArrayStream::<String>::new(expr2).expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
+        println!("Processing chunk of {} bytes", chunk.len());
 
         let childresults: Vec<_> = child_stream.process_chunk_sync(&chunk);
         let descendantresults: Vec<_> = descendant_stream.process_chunk_sync(&chunk);
+
+        println!("Child results: {:?}", childresults);
+        println!("Descendant results: {:?}", descendantresults);
 
         assert_eq!(
             childresults.len(),

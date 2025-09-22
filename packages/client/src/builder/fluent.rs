@@ -5,10 +5,8 @@
 
 // Pure streams - no futures imports needed
 
-use ystream::prelude::MessageChunk;
 use crate::utils::PathResolver;
-
-
+use ystream::prelude::MessageChunk;
 
 /// Main fluent builder for HTTP requests
 ///
@@ -20,7 +18,7 @@ pub struct FluentBuilder {
 
 impl FluentBuilder {
     /// Create a new fluent builder
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {}
     }
@@ -40,6 +38,7 @@ pub struct DownloadBuilder {
     stream: crate::http::response::HttpDownloadStream,
     partition_config: Option<crate::operations::download_config::DownloadConfig>,
     client: crate::client::HttpClient,
+    url: String,
 }
 
 impl DownloadBuilder {
@@ -49,20 +48,68 @@ impl DownloadBuilder {
     /// * `stream` - Download stream from HTTP client
     /// * `config` - Optional partition configuration for advanced downloads
     /// * `client` - HTTP client for download operations
-    #[must_use] 
-    pub fn new(stream: crate::http::response::HttpDownloadStream, config: Option<crate::operations::download_config::DownloadConfig>, client: crate::client::HttpClient) -> Self {
-        Self { 
+    #[must_use]
+    pub fn new(
+        stream: crate::http::response::HttpDownloadStream,
+        config: Option<crate::operations::download_config::DownloadConfig>,
+        client: crate::client::HttpClient,
+        url: String,
+    ) -> Self {
+        Self {
             stream,
             partition_config: config,
             client,
+            url,
         }
+    }
+
+    /// Set the number of partitions for parallel downloading
+    ///
+    /// Configures the download to use multiple concurrent partitions for faster
+    /// downloads of large files. Creates or updates the partition configuration.
+    ///
+    /// # Arguments
+    /// * `count` - Number of partitions to use (must be >= 1)
+    ///
+    /// # Returns
+    /// `Self` - Builder instance for method chaining
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use quyc::Quyc;
+    ///
+    /// let progress = Quyc::new()
+    ///     .download_file("https://example.com/large-file.zip")
+    ///     .partitions(4)
+    ///     .save("/tmp/downloaded-file.zip");
+    /// ```
+    #[must_use]
+    pub fn partitions(mut self, count: usize) -> Self {
+        // Ensure partition count is at least 1
+        let partition_count = count.max(1);
+        
+        // Update or create partition configuration
+        match &mut self.partition_config {
+            Some(config) => {
+                // Update existing configuration
+                config.partition_count = Some(partition_count);
+            }
+            None => {
+                // Create new configuration with URL and partition count
+                let mut config = crate::operations::download_config::DownloadConfig::new(&self.url);
+                config.partition_count = Some(partition_count);
+                self.partition_config = Some(config);
+            }
+        }
+        
+        self
     }
 
     /// Check if this download should use partitioning
     ///
     /// Returns true if partition configuration is present and specifies
     /// more than 1 partition for parallel downloading.
-    #[must_use] 
+    #[must_use]
     pub fn should_partition(&self) -> bool {
         self.partition_config
             .as_ref()
@@ -96,10 +143,74 @@ impl DownloadBuilder {
     ///     println!("Download completed: {:.1}%", percentage);
     /// }
     /// ```
-    #[must_use] 
+    #[must_use]
+    #[allow(clippy::too_many_lines)]
     pub fn save(self, local_path: &str) -> ystream::AsyncStream<DownloadProgress, 1024> {
         let local_path = local_path.to_string();
-        let stream = self.stream;
+        
+        // Check if partition configuration has been set
+        let stream = if let Some(partition_config) = self.partition_config {
+            println!("🔧 DEBUG: DownloadBuilder.save() - Using partition config with {} partitions", 
+                     partition_config.partition_count.unwrap_or(1));
+            
+            // Create a new partitioned download with the updated configuration
+            use crate::operations::download::DownloadOperation;
+            use crate::operations::HttpOperation;
+            
+            let mut download_op = DownloadOperation::new(self.client.clone(), self.url.clone())
+                .with_config(partition_config.clone());
+            
+            // Set up partitions if needed
+            if partition_config.partition_count.unwrap_or(1) > 1 {
+                use std::path::PathBuf;
+                let target_path = PathBuf::from(&local_path);
+                download_op = download_op.with_partitions(target_path);
+            }
+            
+            // Execute the download operation to get the HttpBodyChunk stream
+            let body_stream = download_op.execute();
+            
+            // Convert HttpBodyChunk stream to HttpDownloadChunk stream
+            ystream::AsyncStream::with_channel(move |sender| {
+                use crate::http::response::HttpDownloadChunk;
+
+                let mut total_downloaded = 0u64;
+                let backoff = crossbeam_utils::Backoff::new();
+
+                // Use blocking pattern to avoid Iterator race condition
+                loop {
+                    if let Some(body_chunk) = body_stream.try_next() {
+                        total_downloaded += body_chunk.data.len() as u64;
+
+                        // Convert HttpBodyChunk to HttpDownloadChunk
+                        ystream::emit!(
+                            sender,
+                            HttpDownloadChunk::Data {
+                                chunk: body_chunk.data.to_vec(),
+                                downloaded: total_downloaded,
+                                total_size: None,
+                            }
+                        );
+
+                        if body_chunk.is_final {
+                            ystream::emit!(sender, HttpDownloadChunk::Complete);
+                            break;
+                        }
+                    } else {
+                        // Use backoff pattern for efficient waiting
+                        if backoff.is_completed() {
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                            backoff.reset();
+                        } else {
+                            backoff.snooze();
+                        }
+                    }
+                }
+            })
+        } else {
+            println!("🔧 DEBUG: DownloadBuilder.save() - Using original stream (no partition config)");
+            self.stream
+        };
 
         ystream::AsyncStream::with_channel(move |sender| {
             let mut total_written = 0;
@@ -116,64 +227,90 @@ impl DownloadBuilder {
                 }
             };
 
-            for download_chunk in stream {
-                match download_chunk {
-                    crate::http::response::HttpDownloadChunk::Data { chunk, downloaded, total_size: chunk_total_size } => {
-                        use std::io::Write;
-                        let _bytes_written = match file.write(&chunk) {
-                            Ok(n) => n,
-                            Err(e) => {
-                                let error_msg =
-                                    format!("Failed to write to file {local_path}: {e}");
-                                ystream::emit!(
-                                    sender,
-                                    DownloadProgress::bad_chunk(error_msg)
-                                );
-                                return;
+            // Use blocking pattern to avoid Iterator race condition
+            let backoff = crossbeam_utils::Backoff::new();
+            
+            loop {
+                if let Some(download_chunk) = stream.try_next() {
+                    backoff.reset();
+                    
+                    match download_chunk {
+                        crate::http::response::HttpDownloadChunk::Data {
+                            chunk,
+                            downloaded,
+                            total_size: chunk_total_size,
+                        } => {
+                            use std::io::Write;
+                            let _bytes_written = match file.write(&chunk) {
+                                Ok(n) => n,
+                                Err(e) => {
+                                    let error_msg =
+                                        format!("Failed to write to file {local_path}: {e}");
+                                    ystream::emit!(sender, DownloadProgress::bad_chunk(error_msg));
+                                    return;
+                                }
+                            };
+                            total_written = downloaded;
+                            if let Some(size) = chunk_total_size {
+                                total_size = Some(size);
                             }
-                        };
-                        total_written = downloaded;
-                        if let Some(size) = chunk_total_size {
-                            total_size = Some(size);
+                            chunk_count += 1;
+
+                            // Emit progress update for each chunk
+                            ystream::emit!(
+                                sender,
+                                DownloadProgress {
+                                    chunk_count,
+                                    bytes_written: total_written,
+                                    total_size,
+                                    local_path: local_path.clone(),
+                                    is_complete: false,
+                                    error_message: None,
+                                }
+                            );
                         }
-                        chunk_count += 1;
-                        
-                        // Emit progress update for each chunk
-                        ystream::emit!(sender, DownloadProgress {
-                            chunk_count,
-                            bytes_written: total_written,
-                            total_size,
-                            local_path: local_path.clone(),
-                            is_complete: false,
-                            error_message: None,
-                        });
-                    }
-                    crate::http::response::HttpDownloadChunk::Complete => {
-                        // Download completed successfully
-                        break;
-                    }
-                    crate::http::response::HttpDownloadChunk::Error { message } => {
-                        let error_msg = format!("Download error: {message}");
-                        ystream::emit!(sender, DownloadProgress::bad_chunk(error_msg));
-                        return;
-                    }
-                    crate::http::response::HttpDownloadChunk::Progress { downloaded, total_size: chunk_total_size } => {
-                        // Progress-only updates, no data to write
-                        total_written = downloaded;
-                        if let Some(size) = chunk_total_size {
-                            total_size = Some(size);
+                        crate::http::response::HttpDownloadChunk::Complete => {
+                            // Download completed successfully
+                            break;
                         }
-                        
-                        // Emit progress update for progress-only chunks
-                        ystream::emit!(sender, DownloadProgress {
-                            chunk_count,
-                            bytes_written: total_written,
-                            total_size,
-                            local_path: local_path.clone(),
-                            is_complete: false,
-                            error_message: None,
-                        });
+                        crate::http::response::HttpDownloadChunk::Error { message } => {
+                            let error_msg = format!("Download error: {message}");
+                            ystream::emit!(sender, DownloadProgress::bad_chunk(error_msg));
+                            return;
+                        }
+                        crate::http::response::HttpDownloadChunk::Progress {
+                            downloaded,
+                            total_size: chunk_total_size,
+                        } => {
+                            // Progress-only updates, no data to write
+                            total_written = downloaded;
+                            if let Some(size) = chunk_total_size {
+                                total_size = Some(size);
+                            }
+
+                            // Emit progress update for progress-only chunks
+                            ystream::emit!(
+                                sender,
+                                DownloadProgress {
+                                    chunk_count,
+                                    bytes_written: total_written,
+                                    total_size,
+                                    local_path: local_path.clone(),
+                                    is_complete: false,
+                                    error_message: None,
+                                }
+                            );
+                        }
                     }
+                    continue;
+                }
+                
+                // Use backoff pattern for efficient waiting
+                if backoff.is_completed() {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    backoff.reset();
+                } else {
+                    backoff.snooze();
                 }
             }
 
@@ -207,7 +344,7 @@ impl DownloadBuilder {
     ///     .download_file("https://example.com/file.zip")
     ///     .destination("/downloads/file.zip");
     /// ```
-    #[must_use] 
+    #[must_use]
     pub fn destination(self, path: &str) -> ystream::AsyncStream<DownloadProgress, 1024> {
         self.save(path)
     }
@@ -227,7 +364,7 @@ impl DownloadBuilder {
     ///     .download_file("https://example.com/file.zip")
     ///     .start("/downloads/file.zip");
     /// ```
-    #[must_use] 
+    #[must_use]
     pub fn start(self, local_path: &str) -> ystream::AsyncStream<DownloadProgress, 1024> {
         self.save(local_path)
     }
@@ -236,22 +373,28 @@ impl DownloadBuilder {
     ///
     /// # Errors
     /// Returns path resolution error if URL parsing fails or filename is unsafe
-    fn resolve_target_path(config: &crate::operations::download_config::DownloadConfig) -> Result<std::path::PathBuf, crate::utils::PathResolutionError> {
-        let resolver = PathResolver::new()
-            .with_base_directory(
-                config.download_directory
-                    .clone()
-                    .unwrap_or_else(std::env::temp_dir)
-            );
-        
+    fn resolve_target_path(
+        config: &crate::operations::download_config::DownloadConfig,
+    ) -> Result<std::path::PathBuf, crate::utils::PathResolutionError> {
+        let resolver = PathResolver::new().with_base_directory(
+            config
+                .download_directory
+                .clone()
+                .unwrap_or_else(std::env::temp_dir),
+        );
+
         // Use custom filename if provided, otherwise extract from URL
         let filename = if let Some(custom_name) = &config.custom_filename {
             // For custom filename, we need to sanitize it
             // Since sanitize_filename is private, we'll create a simple validation here
-            if custom_name.contains("..") || custom_name.contains('/') || custom_name.contains('\\') {
-                return Err(crate::utils::PathResolutionError::UnsafeFilename(custom_name.clone()));
+            if custom_name.contains("..") || custom_name.contains('/') || custom_name.contains('\\')
+            {
+                return Err(crate::utils::PathResolutionError::UnsafeFilename(
+                    custom_name.clone(),
+                ));
             }
-            let sanitized: String = custom_name.chars()
+            let sanitized: String = custom_name
+                .chars()
                 .filter(|&c| c != '\0' && c != '\x1f' && c.is_ascii_graphic())
                 .collect();
             if sanitized.is_empty() {
@@ -261,7 +404,7 @@ impl DownloadBuilder {
         } else {
             resolver.resolve_filename_from_url(&config.url)?
         };
-        
+
         Ok(resolver.resolve_download_path(&filename))
     }
 
@@ -278,7 +421,7 @@ impl DownloadBuilder {
     ///     .download_file("https://example.com/large-file.zip")
     ///     .build();
     /// ```
-    #[must_use] 
+    #[must_use]
     pub fn build(self) -> ystream::AsyncStream<crate::http::response::HttpBodyChunk, 1024> {
         // Check if partitioning should be used
         if self.should_partition() {
@@ -291,9 +434,11 @@ impl DownloadBuilder {
     }
 
     /// Build partitioned download stream for multi-partition downloads
-    fn build_partitioned_stream(self) -> ystream::AsyncStream<crate::http::response::HttpBodyChunk, 1024> {
+    fn build_partitioned_stream(
+        self,
+    ) -> ystream::AsyncStream<crate::http::response::HttpBodyChunk, 1024> {
         use crate::operations::partitioned_stream::PartitionedDownloadStream;
-        
+
         // Extract configuration
         if let Some(ref config) = self.partition_config {
             // Resolve target path using intelligent path resolution
@@ -302,33 +447,32 @@ impl DownloadBuilder {
                 Err(e) => {
                     // Return error stream if path resolution fails
                     return ystream::AsyncStream::with_channel(move |sender| {
-                        ystream::emit!(sender, crate::http::response::HttpBodyChunk::bad_chunk(
-                            format!("Path resolution failed: {e}")
-                        ));
+                        ystream::emit!(
+                            sender,
+                            crate::http::response::HttpBodyChunk::bad_chunk(format!(
+                                "Path resolution failed: {e}"
+                            ))
+                        );
                     });
                 }
             };
-            
+
             // Create partition manager with resolved path
             let partition_manager = crate::operations::partition_manager::PartitionManager::new(
-                config.clone(), 
-                &target_path
+                config.clone(),
+                &target_path,
             );
-            
+
             // Use actual stored client instead of dummy
             let client = self.client;
-            
+
             // Extract URL from config
             let url = config.url.clone();
-            
+
             // Create and execute partitioned stream
-            let partitioned_stream = PartitionedDownloadStream::new(
-                client,
-                url,
-                config.clone(),
-                partition_manager,
-            );
-            
+            let partitioned_stream =
+                PartitionedDownloadStream::new(client, url, config.clone(), partition_manager);
+
             partitioned_stream.execute()
         } else {
             // Fallback to single stream if no config
@@ -337,12 +481,16 @@ impl DownloadBuilder {
     }
 
     /// Build single download stream for traditional downloads
-    fn build_single_stream(self) -> ystream::AsyncStream<crate::http::response::HttpBodyChunk, 1024> {
+    fn build_single_stream(
+        self,
+    ) -> ystream::AsyncStream<crate::http::response::HttpBodyChunk, 1024> {
         // Convert HttpDownloadStream to HttpBodyChunk stream
         ystream::AsyncStream::with_channel(move |sender| {
             for download_chunk in self.stream {
                 match download_chunk {
-                    crate::http::response::HttpDownloadChunk::Data { chunk, downloaded, .. } => {
+                    crate::http::response::HttpDownloadChunk::Data {
+                        chunk, downloaded, ..
+                    } => {
                         let chunk_len = chunk.len() as u64;
                         let body_chunk = crate::http::response::HttpBodyChunk {
                             data: bytes::Bytes::from(chunk),
@@ -443,7 +591,7 @@ impl DownloadProgress {
     ///     println!("Download progress: {:.1}%", percentage);
     /// }
     /// ```
-    #[must_use] 
+    #[must_use]
     pub fn progress_percentage(&self) -> Option<f64> {
         self.total_size.map(|total| {
             if total == 0 {
@@ -456,7 +604,7 @@ impl DownloadProgress {
                 let bytes_written = self.bytes_written as f64;
                 #[allow(clippy::cast_precision_loss)]
                 let total_size = total as f64;
-                
+
                 (bytes_written / total_size) * 100.0
             }
         })
@@ -480,7 +628,7 @@ impl DownloadProgress {
     ///     println!("Download completed: {}", progress.local_path);
     /// }
     /// ```
-    #[must_use] 
+    #[must_use]
     pub fn is_finished(&self) -> bool {
         self.is_complete
     }
@@ -501,7 +649,7 @@ impl DownloadProgress {
     /// # };
     /// println!("Status: {}", progress.status_string());
     /// ```
-    #[must_use] 
+    #[must_use]
     pub fn status_string(&self) -> String {
         if self.is_complete {
             format!(

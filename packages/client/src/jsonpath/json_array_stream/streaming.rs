@@ -45,7 +45,7 @@ where
             .map_err(crate::jsonpath::error::JsonPathError::from)
             .with_buffer_context("process_chunk")
         {
-            log::error!("Buffer operation failed in streaming: {}", error);
+            log::error!("Buffer operation failed in streaming: {error}");
             return AsyncStream::with_channel(move |_sender| {});
         }
 

@@ -11,8 +11,12 @@ use quyc::Quyc;
 use requestbin::{RequestbinServer, FormResponse};
 use serde::Serialize;
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
+    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+}
+
+async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize support utilities
     examples_support::init_example();
 

@@ -8,11 +8,22 @@ use crate::jsonpath::error::JsonPathError;
 
 /// Check if current `JSONPath` target is an array for streaming
 pub fn is_target_array(machine: &StreamStateMachine) -> bool {
-    // Simplified check - full implementation would evaluate JSONPath expression
-    machine
+    let result = machine
         .path_expression
         .as_ref()
-        .is_some_and(super::super::expression::core::JsonPathExpression::is_array_stream)
+        .is_some_and(|expr| {
+            let is_stream = expr.is_array_stream();
+            log::debug!("is_target_array check: expression='{}', is_array_stream={}, selectors={:?}", 
+                       expr.original(), is_stream, expr.selectors());
+            is_stream
+        });
+    
+    if machine.path_expression.is_none() {
+        log::warn!("is_target_array: path_expression is None - this may indicate a setup issue");
+    }
+    
+    log::debug!("is_target_array result: {}", result);
+    result
 }
 
 /// Get current error if state machine is in error state

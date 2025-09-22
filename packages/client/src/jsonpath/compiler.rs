@@ -131,14 +131,16 @@ impl JsonPathParser {
 
         // Determine if this is an array streaming expression
         let is_array_stream = selectors.iter().any(|s| {
-            matches!(
+            let matches_stream = matches!(
                 s,
                 JsonSelector::Wildcard | JsonSelector::Slice { .. } | JsonSelector::Filter { .. }
-            )
+            );
+            log::debug!("Selector analysis: {:?} -> stream_eligible: {}", s, matches_stream);
+            matches_stream
         });
 
-        log::debug!("JSONPath compilation successful for expression: '{}', selectors: {}, is_array_stream: {}", 
-                   expression, selectors.len(), is_array_stream);
+        log::debug!("JSONPath compilation successful for expression: '{}', selectors: {:?}, is_array_stream: {}", 
+                   expression, selectors, is_array_stream);
         
         Ok(JsonPathExpression::new(
             selectors,

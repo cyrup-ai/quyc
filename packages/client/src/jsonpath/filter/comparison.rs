@@ -35,21 +35,22 @@ impl ValueComparator {
 
     /// Enhanced comparison with current node context and RFC 9535 compliance
     /// Provides smart type coercion for current node comparisons
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if type normalization fails during comparison processing.
     pub fn compare_with_current_node_context(
         left: &FilterValue,
         op: ComparisonOp,
         right: &FilterValue,
     ) -> JsonPathResult<bool> {
         // Enhanced type coercion for current node comparisons
-        let (left_normalized, right_normalized) = Self::normalize_for_comparison(left, right)?;
+        let (left_normalized, right_normalized) = Self::normalize_for_comparison(left, right);
 
         match (&left_normalized, &right_normalized) {
             (FilterValue::Missing, _) | (_, FilterValue::Missing) => {
                 // RFC 9535: Missing properties in current node context
-                Ok(match op {
-                    ComparisonOp::NotEqual => true,
-                    _ => false,
-                })
+                Ok(matches!(op, ComparisonOp::NotEqual))
             }
             (FilterValue::Number(a), FilterValue::String(b)) => {
                 // Smart type coercion: try parsing string as number
@@ -82,8 +83,8 @@ impl ValueComparator {
     fn normalize_for_comparison(
         left: &FilterValue,
         right: &FilterValue,
-    ) -> JsonPathResult<(FilterValue, FilterValue)> {
-        Ok((left.clone(), right.clone()))
+    ) -> (FilterValue, FilterValue) {
+        (left.clone(), right.clone())
     }
 
     /// Compare two filter values with property existence context
@@ -206,10 +207,7 @@ impl ValueComparator {
         PropertyResolver::with_missing_context(|context_info| {
             if let Some((_, exists_in_context)) = context_info {
                 PropertyResolver::clear_missing_context();
-                Ok(match op {
-                    ComparisonOp::NotEqual => exists_in_context,
-                    _ => false,
-                })
+                Ok(matches!(op, ComparisonOp::NotEqual) && exists_in_context)
             } else {
                 Ok(false)
             }

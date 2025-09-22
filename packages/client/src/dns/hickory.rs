@@ -47,13 +47,15 @@ impl Resolve for HickoryDnsResolver {
         let hostname = name.as_str().to_string();
 
         AsyncStream::with_channel(move |sender| {
-            tokio::spawn(async move {
+            let sender_clone = sender.clone();
+            let sender_error = sender.clone();
+            match crate::runtime::GlobalRuntime::spawn(async move {
                 // Initialize resolver if needed
                 let resolver_instance = match resolver.state.get_or_try_init(new_resolver) {
                     Ok(resolver) => resolver,
                     Err(e) => {
                         let error_msg = format!("Failed to initialize resolver: {e}");
-                        emit!(sender, DnsResult::bad_chunk(error_msg));
+                        emit!(sender_clone, DnsResult::bad_chunk(error_msg));
                         return;
                     }
                 };
@@ -65,14 +67,22 @@ impl Resolve for HickoryDnsResolver {
                             .map(|ip_addr| SocketAddr::new(ip_addr, 0))
                             .collect();
                         let dns_result = DnsResult::from_vec(socket_addrs);
-                        emit!(sender, dns_result);
+                        emit!(sender_clone, dns_result);
                     }
                     Err(e) => {
                         let error_msg = format!("DNS lookup failed: {e}");
-                        emit!(sender, DnsResult::bad_chunk(error_msg));
+                        emit!(sender_clone, DnsResult::bad_chunk(error_msg));
                     }
                 }
-            });
+            }) {
+                Ok(_) => {
+                    // DNS lookup task spawned successfully
+                }
+                Err(error) => {
+                    let error_msg = format!("Failed to spawn DNS lookup task: {}", error);
+                    emit!(sender_error, DnsResult::bad_chunk(error_msg));
+                }
+            }
         })
     }
 }

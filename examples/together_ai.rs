@@ -45,13 +45,18 @@ impl MessageChunk for TogetherModel {
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
+    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+}
+
+async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize example
     examples_support::init_example();
 
-    // Placeholder API key (would normally come from environment)
-    let api_key = std::env::var("TOGETHER_API_KEY").unwrap_or_else(|_| "placeholder-key".to_string());
+    // Get API key from environment
+    let api_key = std::env::var("TOGETHER_API_KEY")
+        .expect("TOGETHER_API_KEY environment variable must be set");
 
     println!("🚀 Together.ai API Real-Time Streaming Examples\n");
     

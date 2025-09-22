@@ -1,10 +1,10 @@
 //! State machine processing errors
 //! 
-//! Extends the existing JsonPathError pattern for state machine-specific errors
+//! Extends the existing `JsonPathError` pattern for state machine-specific errors
 
 use std::fmt;
 
-/// Processing errors specific to StreamStateMachine infinite loop protection
+/// Processing errors specific to `StreamStateMachine` infinite loop protection
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProcessingError {
     /// Processing exceeded maximum allowed time
@@ -35,21 +35,19 @@ impl fmt::Display for ProcessingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ProcessingError::TimeoutExceeded { duration_ms, max_allowed_ms } => {
-                write!(f, "Processing timeout: {}ms exceeded limit of {}ms", 
-                       duration_ms, max_allowed_ms)
+                write!(f, "Processing timeout: {duration_ms}ms exceeded limit of {max_allowed_ms}ms")
             }
             ProcessingError::RecursionLimitExceeded { current_depth, max_depth } => {
-                write!(f, "Recursion limit exceeded: depth {} > max {}", 
-                       current_depth, max_depth)
+                write!(f, "Recursion limit exceeded: depth {current_depth} > max {max_depth}")
             }
             ProcessingError::CycleDetected { offset, hash } => {
-                write!(f, "Cycle detected at offset {} (hash: 0x{:x})", offset, hash)
+                write!(f, "Cycle detected at offset {offset} (hash: 0x{hash:x})")
             }
             ProcessingError::IncompleteObject => {
                 write!(f, "Incomplete object detected, need more data")
             }
             ProcessingError::InvalidState { current, expected } => {
-                write!(f, "Invalid state: current '{}', expected '{}'", current, expected)
+                write!(f, "Invalid state: current '{current}', expected '{expected}'")
             }
         }
     }

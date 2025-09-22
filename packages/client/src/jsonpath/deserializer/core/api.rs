@@ -28,8 +28,7 @@ where
         {
             let jsonpath_error: crate::jsonpath::error::JsonPathError = buffer_err.into();
             log::error!(
-                "Buffer operation failed in deserializer: {}",
-                jsonpath_error
+                "Buffer operation failed in deserializer: {jsonpath_error}"
             );
             // Continue with iterator creation - maintain existing behavior
         }

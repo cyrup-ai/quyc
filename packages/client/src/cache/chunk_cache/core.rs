@@ -55,7 +55,6 @@ impl HttpChunkCache {
         }
     }
 
-    /// Create cache with default configuration
     /// Get cache statistics
     pub fn stats(&self) -> &CacheStats {
         &self.stats
@@ -83,15 +82,15 @@ impl HttpChunkCache {
     }
 
     /// Start background cleanup task using weak reference pattern
-    pub fn start_background_cleanup(self: Arc<Self>) -> tokio::task::JoinHandle<()> {
+    pub fn start_background_cleanup(self: Arc<Self>) -> Result<tokio::task::JoinHandle<()>, &'static str> {
         if !self.config.auto_cleanup {
-            return tokio::spawn(async {}); // No-op task
+            return crate::runtime::GlobalRuntime::spawn(async {}); // No-op task
         }
         
         let cache_weak = std::sync::Arc::downgrade(&self);
         let interval_duration = self.config.cleanup_interval;
         
-        tokio::spawn(async move {
+        crate::runtime::GlobalRuntime::spawn(async move {
             use tokio::time::{interval, MissedTickBehavior};
             
             let mut interval = interval(interval_duration);

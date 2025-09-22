@@ -2,15 +2,13 @@
 //!
 //! Provides TLS-specific constructors and configuration for both native-tls and rustls.
 
-
-
 use hyper_util::client::legacy::connect::HttpConnector;
+use crate::error::BoxError;
 
 #[cfg(feature = "__rustls")]
 use rustls;
 
 use super::types::ConnectorBuilder;
-use crate::error::BoxError;
 
 /// Configuration for TLS connector builder
 ///

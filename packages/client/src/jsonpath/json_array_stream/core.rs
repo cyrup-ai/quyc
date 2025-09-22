@@ -48,7 +48,10 @@ where
     /// # Performance
     ///
     /// `JSONPath` compilation is performed once during construction for optimal runtime performance.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if the `JSONPath` expression is invalid or compilation fails.
     pub fn new(jsonpath: &str) -> JsonPathResult<Self> {
         Self::new_typed(jsonpath)
     }
@@ -59,6 +62,10 @@ where
     ///
     /// * `jsonpath` - `JSONPath` expression (e.g., "$.data[*]", "$.results[?(@.active)]")
     ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if the `JSONPath` expression is invalid or compilation fails.
+    ///
     /// # Error Handling
     ///
     /// Invalid `JSONPath` expressions are handled via async-stream error emission patterns.
@@ -67,7 +74,6 @@ where
     /// # Performance
     ///
     /// `JSONPath` compilation is performed once during construction for optimal runtime performance.
-    #[must_use]
     pub fn new_typed(jsonpath: &str) -> JsonPathResult<Self> {
         log::debug!("JsonArrayStream compilation starting for: '{jsonpath}'");
 
@@ -90,7 +96,10 @@ where
     }
 
     /// Create optimized for large object streaming (AI responses, data exports)
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if the `JSONPath` expression is invalid or compilation fails.
     pub fn for_large_objects(jsonpath: &str) -> JsonPathResult<Self> {
         let path_expression = JsonPathParser::compile(jsonpath)?;
         Ok(Self {
@@ -102,7 +111,10 @@ where
     }
 
     /// Create with explicit memory limit (for resource-constrained environments)
-    #[must_use] 
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if the `JSONPath` expression is invalid or compilation fails.
     pub fn with_memory_limit(jsonpath: &str, max_memory_mb: usize) -> JsonPathResult<Self> {
         let path_expression = JsonPathParser::compile(jsonpath)?;
         Ok(Self {
@@ -119,6 +131,10 @@ where
     }
 
     /// Append a chunk to the internal buffer with bounds checking
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if buffer bounds are exceeded or memory allocation fails.
     pub fn append_chunk(&mut self, chunk: &bytes::Bytes) -> Result<(), JsonPathError> {
         self.buffer
             .extend_from_slice(chunk)
@@ -137,7 +153,7 @@ where
         match self.state.process_bytes(bytes, offset) {
             Ok(boundaries) => boundaries,
             Err(processing_error) => {
-                log::error!("State machine processing error: {}", processing_error);
+                log::error!("State machine processing error: {processing_error}");
                 Vec::new() // Return empty vector on error to maintain compatibility
             }
         }
@@ -148,6 +164,10 @@ where
     /// # Arguments
     ///
     /// * `count` - Number of bytes to consume
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if bounds checking failed (attempting to consume more bytes than available).
     ///
     /// # Returns
     ///
@@ -164,7 +184,10 @@ impl JsonArrayStream<serde_json::Value> {
     ///
     /// This is a convenience method for the most common use case of processing JSON
     /// into `serde_json::Value` objects. For custom deserialization types, use `new_typed()`.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if the `JSONPath` expression is invalid or compilation fails.
     pub fn new_value(jsonpath: &str) -> JsonPathResult<Self> {
         Self::new_typed(jsonpath)
     }

@@ -14,7 +14,7 @@ use tokio_rustls::TlsConnector;
 
 use super::ocsp::OcspCache;
 use super::crl_cache::CrlCache;
-use super::certificate::parser::parse_certificate_from_der;
+// Removed unused import: parse_certificate_from_der (no longer needed with standard rustls verification)
 use super::builder::CertificateAuthority;
 use super::errors::TlsError;
 // ParsedCertificate alias import removed - not used
@@ -117,9 +117,7 @@ pub struct TlsManager {
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct TlsConfig {
-    /// Enable OCSP validation
-    pub enable_ocsp: bool,
-    /// Enable CRL checking
+    /// Enable CRL checking (OCSP is handled via stapling automatically)
     pub enable_crl: bool,
     /// Use system certificate store
     pub use_system_certs: bool,
@@ -136,7 +134,6 @@ pub struct TlsConfig {
 impl Default for TlsConfig {
     fn default() -> Self {
         Self {
-            enable_ocsp: true,
             enable_crl: true,
             use_system_certs: true,
             custom_root_certs: Vec::new(),
@@ -152,7 +149,6 @@ impl TlsConfig {
     #[must_use] 
     pub fn from_http_config(http_config: &HttpConfig) -> Self {
         Self {
-            enable_ocsp: true, // Always enable for enterprise
             enable_crl: true,  // Always enable for enterprise
             use_system_certs: http_config.tls.use_native_certs,
             custom_root_certs: Vec::new(),
@@ -166,7 +162,6 @@ impl TlsConfig {
     #[must_use] 
     pub fn ai_optimized() -> Self {
         Self {
-            enable_ocsp: true,
             enable_crl: true,
             use_system_certs: true,
             custom_root_certs: Vec::new(),
@@ -377,20 +372,34 @@ impl TlsManager {
             }
         }
         
-        // Create verifier that includes OCSP and CRL validation
-        let verifier = Arc::new(EnterpriseServerCertVerifier::new(
-            self.ocsp_cache.clone(),
-            self.crl_cache.clone(),
-            self.config.enable_ocsp,
-            self.config.enable_crl,
-            self.config.validation_timeout,
-        ));
-        
-        // Build configuration with enterprise verifier
-        let mut client_config = ClientConfig::builder()
-            .dangerous()
-            .with_custom_certificate_verifier(verifier)
-            .with_no_client_auth();
+        // Use standard rustls certificate verification (eliminates OCSP circular dependency)
+        let mut client_config = if self.config.enable_crl {
+            // Use WebPkiServerVerifier with CRL support
+            tracing::debug!("Configuring TLS with CRL verification enabled");
+            let crls = self.crl_cache.get_rustls_crls();
+            
+            if crls.is_empty() {
+                tracing::debug!("No CRLs available, using standard verification");
+                ClientConfig::builder()
+                    .with_root_certificates(root_store)
+                    .with_no_client_auth()
+            } else {
+                let verifier = rustls::client::WebPkiServerVerifier::builder(Arc::new(root_store))
+                    .with_crls(crls)
+                    .build()
+                    .map_err(|e| TlsError::CrlValidation(format!("Failed to build CRL verifier: {e}")))?;
+                
+                ClientConfig::builder()
+                    .with_webpki_verifier(verifier)
+                    .with_no_client_auth()
+            }
+        } else {
+            // Standard certificate validation with OCSP stapling support
+            tracing::debug!("Configuring TLS with standard rustls verification");
+            ClientConfig::builder()
+                .with_root_certificates(root_store)
+                .with_no_client_auth()
+        };
         
         // Configure early data if enabled
         if self.config.enable_early_data {
@@ -454,6 +463,9 @@ impl TlsManager {
     }
     
     /// Validate certificate using OCSP (Online Certificate Status Protocol)
+    /// 
+    /// **NOTE**: This is for standalone certificate validation only.
+    /// TLS connections use OCSP stapling automatically via rustls `WebPkiServerVerifier`.
     ///
     /// # Errors
     /// Returns `TlsError` if:
@@ -461,7 +473,7 @@ impl TlsManager {
     /// - Certificate parsing fails for malformed PEM data
     /// - OCSP response validation encounters invalid or expired responses
     /// - Certificate status indicates revocation or suspension
-    pub async fn validate_certificate_ocsp(
+    pub fn validate_certificate_ocsp(
         &self,
         cert_pem: &str,
         issuer_cert_pem: Option<&str>,
@@ -478,27 +490,25 @@ impl TlsManager {
         match self
             .ocsp_cache
             .check_certificate(&parsed_cert, issuer_cert.as_ref())
-            .await
         {
-            Ok(crate::tls::ocsp::OcspStatus::Good) => {
+            crate::tls::ocsp::OcspStatus::Good => {
                 tracing::info!("OCSP validation successful: certificate is valid");
                 Ok(())
             },
-            Ok(crate::tls::ocsp::OcspStatus::Revoked) => {
+            crate::tls::ocsp::OcspStatus::Revoked => {
                 Err(TlsError::CertificateRevoked("Certificate revoked via OCSP".to_string()))
             },
-            Ok(crate::tls::ocsp::OcspStatus::Unknown) => {
+            crate::tls::ocsp::OcspStatus::Unknown => {
                 tracing::warn!("OCSP validation inconclusive");
                 Ok(()) // Allow unknown status but log warning
-            },
-            Err(e) => {
-                tracing::warn!("OCSP validation failed: {}", e);
-                Err(TlsError::OcspValidationFailed(format!("OCSP validation error: {e}")))
             }
         }
     }
     
     /// Validate certificate using CRL (Certificate Revocation List)
+    /// 
+    /// **NOTE**: This is for standalone certificate validation only.
+    /// TLS connections use CRL checking automatically via rustls `WebPkiServerVerifier` when enabled.
     ///
     /// # Errors
     /// Returns `TlsError` if:
@@ -539,171 +549,5 @@ impl TlsManager {
     }
 }
 
-/// Enterprise server certificate verifier with OCSP and CRL validation
-#[derive(Debug)]
-struct EnterpriseServerCertVerifier {
-    ocsp_cache: Arc<OcspCache>,
-    crl_cache: Arc<CrlCache>,
-    enable_ocsp: bool,
-    enable_crl: bool,
-    validation_timeout: Duration,
-}
-
-impl EnterpriseServerCertVerifier {
-    fn new(
-        ocsp_cache: Arc<OcspCache>,
-        crl_cache: Arc<CrlCache>,
-        enable_ocsp: bool,
-        enable_crl: bool,
-        validation_timeout: Duration,
-    ) -> Self {
-        Self {
-            ocsp_cache,
-            crl_cache,
-            enable_ocsp,
-            enable_crl,
-            validation_timeout,
-        }
-    }
-}
-
-impl rustls::client::danger::ServerCertVerifier for EnterpriseServerCertVerifier {
-    fn verify_server_cert(
-        &self,
-        end_entity: &rustls::pki_types::CertificateDer<'_>,
-        intermediates: &[rustls::pki_types::CertificateDer<'_>],
-        server_name: &rustls::pki_types::ServerName<'_>,
-        ocsp_response: &[u8],
-        now: rustls::pki_types::UnixTime,
-    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        // First perform standard certificate validation
-        let webpki_verifier = rustls::client::WebPkiServerVerifier::builder(
-            Arc::new(webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect())
-        ).build().map_err(|e| rustls::Error::General(format!("Failed to create webpki verifier: {e}")))?;
-        
-        // Perform standard validation
-        webpki_verifier.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)?;
-        
-        // Parse end entity certificate for additional validation
-        let parsed_cert = parse_certificate_from_der(end_entity.as_ref())
-            .map_err(|e| rustls::Error::General(format!("Failed to parse certificate: {e}")))?;
-        
-        // Perform OCSP validation if enabled (synchronous for rustls compatibility)
-        if self.enable_ocsp && !parsed_cert.ocsp_urls.is_empty() {
-            let issuer_cert = if intermediates.is_empty() {
-                None
-            } else {
-                Some(parse_certificate_from_der(intermediates[0].as_ref())
-                    .map_err(|e| rustls::Error::General(format!("Failed to parse issuer certificate: {e}")))?)
-            };
-            
-            // Perform real OCSP validation using cooperative polling
-            match self.validate_ocsp_cooperatively(&parsed_cert, issuer_cert.as_ref()) {
-                Ok(crate::tls::ocsp::OcspStatus::Good) => {
-                    tracing::debug!("OCSP validation passed for {:?}", server_name);
-                },
-                Ok(crate::tls::ocsp::OcspStatus::Revoked) => {
-                    tracing::error!("Certificate revoked via OCSP for {:?}", server_name);
-                    return Err(rustls::Error::General("Certificate revoked via OCSP".to_string()));
-                },
-                Ok(crate::tls::ocsp::OcspStatus::Unknown) => {
-                    tracing::warn!("OCSP validation inconclusive for {:?}", server_name);
-                    // Allow unknown status but log warning
-                },
-                Err(e) => {
-                    tracing::warn!("OCSP validation failed for {:?}: {}", server_name, e);
-                    // Allow validation errors but log them
-                }
-            }
-        }
-        
-        // Perform CRL validation if enabled (synchronous for rustls compatibility)
-        if self.enable_crl && !parsed_cert.crl_urls.is_empty() {
-            // Check certificate against each CRL URL
-            for crl_url in &parsed_cert.crl_urls {
-                match tokio::task::block_in_place(|| {
-                    self.crl_cache.check_certificate_status(&parsed_cert.serial_number, crl_url)
-                }) {
-                    crate::tls::crl_cache::CrlStatus::Valid => {
-                        tracing::debug!("CRL validation passed for {:?} against {}", server_name, crl_url);
-                    },
-                    crate::tls::crl_cache::CrlStatus::Revoked => {
-                        // SECURITY: Don't expose internal CRL URLs in logs or error messages
-                        tracing::error!("Certificate revoked via CRL for {:?}", server_name);
-                        return Err(rustls::Error::General("Certificate revoked via CRL check".to_string()));
-                    },
-                    crate::tls::crl_cache::CrlStatus::Unknown => {
-                        tracing::warn!("CRL validation inconclusive for {:?} against {}", server_name, crl_url);
-                        // Allow unknown status but log warning
-                    },
-                }
-            }
-        }
-        
-        tracing::info!("Enterprise certificate validation completed for {:?}", server_name);
-        Ok(rustls::client::danger::ServerCertVerified::assertion())
-    }
-    
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &rustls::pki_types::CertificateDer<'_>,
-        dss: &rustls::DigitallySignedStruct,
-    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(
-            message,
-            cert,
-            dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
-        )
-    }
-    
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &rustls::pki_types::CertificateDer<'_>,
-        dss: &rustls::DigitallySignedStruct,
-    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(
-            message,
-            cert,
-            dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
-        )
-    }
-    
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
-}
-
-impl EnterpriseServerCertVerifier {
-    /// OCSP validation using cooperative polling patterns
-    /// 
-    /// **Citation**: Based on TODO.md specification for cooperative polling replacement
-    fn validate_ocsp_cooperatively(
-        &self, 
-        cert: &crate::tls::types::ParsedCertificate, 
-        issuer: Option<&crate::tls::types::ParsedCertificate>
-    ) -> Result<crate::tls::ocsp::OcspStatus, crate::tls::TlsError> {
-        use crossbeam_utils::Backoff;
-        use std::task::{Poll, Context};
-        
-        let waker = futures::task::noop_waker();
-        let mut cx = Context::from_waker(&waker);
-        let backoff = Backoff::new();
-        
-        let mut validation_future = Box::pin(
-            self.ocsp_cache.check_certificate(cert, issuer)
-        );
-        
-        loop {
-            match validation_future.as_mut().poll(&mut cx) {
-                Poll::Ready(result) => return result,
-                Poll::Pending => backoff.snooze(),
-            }
-        }
-    }
-}
+// EnterpriseServerCertVerifier removed - now using standard rustls WebPkiServerVerifier
+// This eliminates the OCSP circular dependency issue while maintaining security

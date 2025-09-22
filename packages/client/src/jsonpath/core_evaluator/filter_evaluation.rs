@@ -10,9 +10,8 @@ use crate::jsonpath::ast::FilterExpression;
 use crate::jsonpath::filter::FilterEvaluator;
 
 impl CoreJsonPathEvaluator {
-    /// Apply filter expression to a value using parsed FilterExpression
+    /// Apply filter expression to a value using parsed `FilterExpression`
     pub(crate) fn apply_filter_expression(
-        &self,
         value: &Value,
         filter_expr: &FilterExpression,
     ) -> JsonPathResult<Vec<Value>> {
@@ -21,7 +20,7 @@ impl CoreJsonPathEvaluator {
             Value::Array(arr) => {
                 let mut results = Vec::new();
                 let empty_context = HashSet::new();
-                for item in arr.iter() {
+                for item in arr {
                     // Use FilterEvaluator with proper current element context for @
                     if FilterEvaluator::evaluate_predicate_with_context(
                         item,

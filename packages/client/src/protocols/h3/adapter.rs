@@ -1,7 +1,7 @@
 //! HTTP/3 protocol adapter - Infrastructure Bridge
 //!
 //! Bridges `H3Connection` to canonical `HttpResponse` using existing streaming infrastructure.
-//! Leverages `H3Connection` and `response_converter` for real response data.
+//! Leverages `H3Connection` for real response data with H3-specific conversion.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -20,7 +20,6 @@ use crate::protocols::core::TimeoutConfig;
 use crate::http::response::{HttpResponse, HttpBodyChunk};
 use crate::middleware::{MiddlewareStack, RequestContext, Protocol, ChunkProcessResult};
 use crate::cache::{CacheKey, chunk_cache::core::GLOBAL_CACHE};
-use crate::protocols::response_converter::convert_http_chunks_to_response;
 use crate::http::response::types::HttpChunk;
 
 static STREAM_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -191,7 +190,7 @@ pub fn execute_h3_request(
     ) {
         // 🎯 CACHE HIT: Convert chunk stream to HttpResponse
         let stream_id = STREAM_ID_COUNTER.fetch_add(2, Ordering::SeqCst);
-        return Ok(convert_http_chunks_to_response(cached_chunks, stream_id, http::Version::HTTP_3));
+        return Ok(convert_h3_chunks_to_response(cached_chunks, stream_id));
     }
     
     // 🌐 CACHE MISS: Proceed with existing network logic
@@ -756,4 +755,86 @@ fn convert_streaming_body_to_bytes_lock_free(
 ) -> Bytes {
     tracing::debug!(target: "quyc::h3", "Converting streaming body to bytes using production-grade implementation");
     serialize_streaming_body_bridge(stream, config)
+}
+
+/// Convert HttpChunk stream to HttpResponse for H3 adapter
+/// 
+/// H3-specific response conversion that processes HttpChunk streams
+/// and converts them to HttpResponse with proper HTTP/3 semantics.
+fn convert_h3_chunks_to_response(
+    chunk_stream: AsyncStream<HttpChunk, 1024>,
+    stream_id: u64,
+) -> HttpResponse {
+    use crate::http::response::{HttpHeader, HttpBodyChunk};
+    
+    // Create response streams
+    let (headers_tx, headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
+    let (body_tx, body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
+    let (trailers_tx, trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
+    
+    // Process HttpChunk stream into response components
+    spawn_task(move || {
+        let mut offset = 0u64;
+        
+        for chunk in chunk_stream {
+            match chunk {
+                HttpChunk::Headers(status, headers) => {
+                    // Send status as special header first
+                    use http::{HeaderName, HeaderValue};
+                    let status_name = HeaderName::from_static("x-http-status");
+                    if let Ok(status_value) = HeaderValue::from_str(&status.as_u16().to_string()) {
+                        let status_header = HttpHeader::new(status_name, status_value);
+                        if headers_tx.send(status_header).is_err() {
+                            return; // Receiver dropped
+                        }
+                    }
+                    
+                    // Convert headers to HttpHeader format
+                    for (name, value) in &headers {
+                        let header = HttpHeader::new(name.clone(), value.clone());
+                        if headers_tx.send(header).is_err() {
+                            return; // Receiver dropped
+                        }
+                    }
+                }
+                HttpChunk::Data(data) | HttpChunk::Body(data) | HttpChunk::Chunk(data) => {
+                    // Convert data to HttpBodyChunk
+                    let body_chunk = HttpBodyChunk::new(data, offset, false);
+                    offset = offset.saturating_add(body_chunk.data.len() as u64);
+                    
+                    if body_tx.send(body_chunk).is_err() {
+                        return; // Receiver dropped
+                    }
+                }
+                HttpChunk::Trailers(trailer_headers) => {
+                    // Convert trailers to HttpHeader format
+                    for (name, value) in &trailer_headers {
+                        let trailer = HttpHeader::new(name.clone(), value.clone());
+                        if trailers_tx.send(trailer).is_err() {
+                            return; // Receiver dropped
+                        }
+                    }
+                }
+                HttpChunk::End => {
+                    // End of stream
+                    break;
+                }
+                HttpChunk::Error(error_msg) => {
+                    // Convert error to final body chunk
+                    let error_data = format!("HTTP/3 stream error: {}", error_msg).into_bytes();
+                    let error_chunk = HttpBodyChunk::new(error_data.into(), offset, true);
+                    drop(body_tx.send(error_chunk));
+                    break;
+                }
+            }
+        }
+    });
+    
+    HttpResponse::new(
+        headers_stream,
+        body_stream,
+        trailers_stream,
+        http::Version::HTTP_3,
+        stream_id,
+    )
 }

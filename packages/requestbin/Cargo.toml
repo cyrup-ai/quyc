@@ -17,3 +17,4 @@ ystream = { git = "https://github.com/cyrup-ai/ystream.git", branch = "main" }
 quyc = { path = "../api" }
 reqwest = { version = "0.12", features = ["json"] }
 tracing = "0.1"
+quyc_client = { version = "0.1.0", path = "../client" }

@@ -28,6 +28,12 @@ impl StreamBuffer {
     ///
     /// `Ok(())` if the operation succeeded, or `Err(BufferError)` if bounds checking failed
     ///
+    /// # Errors
+    ///
+    /// Returns `BufferError::ZeroSizeOperation` if `bytes_consumed` is 0.
+    /// Returns `BufferError::InsufficientBytes` if `bytes_consumed` exceeds buffer length.
+    /// Returns `BufferError::CorruptionDetected` if buffer state is inconsistent after operation.
+    ///
     /// # Performance
     ///
     /// Uses efficient buffer advance operations to avoid copying remaining data.
@@ -60,7 +66,7 @@ impl StreamBuffer {
         let expected_len = initial_len - bytes_consumed;
         if self.buffer.len() != expected_len {
             return Err(BufferError::CorruptionDetected {
-                expected_state: format!("length={}", expected_len),
+                expected_state: format!("length={expected_len}"),
                 actual_state: format!("length={}", self.buffer.len()),
                 context: "post-consume validation".to_string(),
             });
@@ -82,6 +88,11 @@ impl StreamBuffer {
     /// # Returns
     ///
     /// `Ok(&[u8])` containing the requested bytes, or `Err(BufferError)` if bounds checking failed
+    ///
+    /// # Errors
+    ///
+    /// Returns `BufferError::InvalidPosition` if `offset` exceeds buffer length.
+    /// Returns `BufferError::InsufficientBytes` if `offset + length` exceeds buffer length.
     pub fn peek_bytes(&self, offset: usize, length: usize) -> BufferResult<&[u8]> {
         if offset > self.buffer.len() {
             return Err(BufferError::InvalidPosition {
@@ -112,6 +123,10 @@ impl StreamBuffer {
     /// # Returns
     ///
     /// `Ok(())` if the operation succeeded, or `Err(BufferError)` if capacity exceeded
+    ///
+    /// # Errors
+    ///
+    /// Returns `BufferError::CapacityExceeded` if the new size would exceed maximum capacity.
     pub fn extend_from_slice(&mut self, bytes: &[u8]) -> BufferResult<()> {
         let new_size = self.buffer.len().saturating_add(bytes.len());
         
@@ -143,6 +158,11 @@ impl StreamBuffer {
     /// # Returns
     ///
     /// `Ok(())` if the operation succeeded, or `Err(BufferError)` if position invalid
+    ///
+    /// # Errors
+    ///
+    /// Returns `BufferError::InvalidPosition` if `position` exceeds buffer length.
+    /// Returns `BufferError::CorruptionDetected` if `position` exceeds total processed bytes.
     pub fn set_read_position(&mut self, position: usize) -> BufferResult<()> {
         if position > self.buffer.len() {
             return Err(BufferError::InvalidPosition {
@@ -153,10 +173,10 @@ impl StreamBuffer {
         }
         
         // Additional validation for internal consistency
-        if position > self.total_processed as usize {
+        if position > usize::try_from(self.total_processed).unwrap_or(usize::MAX) {
             return Err(BufferError::CorruptionDetected {
                 expected_state: format!("position <= {}", self.total_processed),
-                actual_state: format!("position = {}", position),
+                actual_state: format!("position = {position}"),
                 context: "read_position consistency check".to_string(),
             });
         }

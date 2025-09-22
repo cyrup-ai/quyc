@@ -130,34 +130,51 @@ impl PartitionRetryManager {
         let url = failed.url.clone();
         let part_file_path = failed.part_file_path.clone();
         let chunk_sender = failed.chunk_sender.clone();
+        let chunk_sender_error = chunk_sender.clone();
+        let chunk_sender_outer_error = chunk_sender.clone();
         
-        // Use blocking task to avoid Send trait issues with AsyncStream
-        tokio::task::spawn_blocking(move || {
-            // Log retry attempt
-            eprintln!("Retrying partition {partition_id} (attempt {attempts})");
+        // Use global runtime context for retry
+        match crate::runtime::with_runtime(|handle| {
+            // Clone handle for task
+            let handle_clone = handle.clone();
             
-            // Create a new tokio runtime for this partition retry
-            let rt = match tokio::runtime::Runtime::new() {
-                Ok(runtime) => runtime,
-                Err(e) => {
-                    let _ = chunk_sender.try_send(crate::operations::partition_downloader::PartitionChunk::Error {
+            // Spawn task with global runtime context
+            ystream::spawn_task(move || {
+                // Log retry attempt
+                eprintln!("Retrying partition {partition_id} (attempt {attempts})");
+                
+                // Use the global runtime handle to run async code
+                let result = handle_clone.block_on(async move {
+                    stream_partition(
                         partition_id,
-                        error: format!("Failed to create tokio runtime for retry: {e}"),
+                        range,
+                        client,
+                        url,
+                        part_file_path,
+                        chunk_sender,
+                    ).await
+                });
+                
+                // Handle any errors from the partition retry
+                if let Err(error) = result {
+                    let _ = chunk_sender_error.try_send(crate::operations::partition_downloader::PartitionChunk::Error {
+                        partition_id,
+                        error,
                     });
-                    return;
                 }
-            };
-            rt.block_on(async move {
-                let _ = stream_partition(
-                    partition_id,
-                    range,
-                    client,
-                    url,
-                    part_file_path,
-                    chunk_sender,
-                ).await;
             });
-        });
+        }) {
+            Ok(_) => {
+                // Successfully spawned retry task
+            }
+            Err(error) => {
+                // Global runtime not available - send error
+                let _ = chunk_sender_outer_error.try_send(crate::operations::partition_downloader::PartitionChunk::Error {
+                    partition_id,
+                    error: format!("Global runtime not available for partition retry: {}", error),
+                });
+            }
+        }
     }
     
     /// Check if a partition has exceeded max retry attempts

@@ -28,13 +28,16 @@ pub(super) fn emit_stream_connection(
         .map_err(|e| format!("Failed to set stream to non-blocking: {e}"))?;
     
     // Convert std::net::TcpStream to tokio::net::TcpStream and wrap in ConnectionTrait
-    // Use existing tokio runtime context - no new runtime creation
-    let tokio_stream = if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        let _guard = handle.enter();
-        tokio::net::TcpStream::from_std(stream)
-            .map_err(|e| format!("Failed to convert TcpStream: {e}"))?
-    } else {
-        return Err("No tokio runtime context available for TcpStream conversion".to_string());
+    // Use global runtime context for TcpStream conversion
+    let tokio_stream = match crate::runtime::GlobalRuntime::handle() {
+        Ok(handle) => {
+            let _guard = handle.enter();
+            tokio::net::TcpStream::from_std(stream)
+                .map_err(|e| format!("Failed to convert TcpStream: {e}"))?
+        }
+        Err(error) => {
+            return Err(format!("Global runtime not available for TcpStream conversion: {}", error));
+        }
     };
     let conn_trait: Box<dyn crate::connect::types::ConnectionTrait + Send> = 
         Box::new(crate::connect::types::TcpConnection::new(tokio_stream));

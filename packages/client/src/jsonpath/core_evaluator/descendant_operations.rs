@@ -20,7 +20,6 @@ impl CoreJsonPathEvaluator {
 
     /// Protected descendant collection with cycle detection
     fn collect_descendants_impl_with_processor(
-        &self, 
         json: &Value, 
         descendants: &mut Vec<Value>,
         processor: &mut RecursiveDescentProcessor
@@ -52,12 +51,12 @@ impl CoreJsonPathEvaluator {
         match json {
             Value::Object(obj) => {
                 for value in obj.values() {
-                    self.collect_descendants_impl_with_processor(value, descendants, processor)?;
+                    Self::collect_descendants_impl_with_processor(value, descendants, processor)?;
                 }
             }
             Value::Array(arr) => {
                 for value in arr {
-                    self.collect_descendants_impl_with_processor(value, descendants, processor)?;
+                    Self::collect_descendants_impl_with_processor(value, descendants, processor)?;
                 }
             }
             _ => {
@@ -109,8 +108,8 @@ impl CoreJsonPathEvaluator {
             .with_cycle_detection()
             .with_max_depth(1000);
         
-        if let Err(e) = self.collect_descendants_impl_with_processor(json, &mut descendants, &mut processor) {
-            log::error!("Error collecting descendants with cycle detection: {}", e);
+        if let Err(e) = Self::collect_descendants_impl_with_processor(json, &mut descendants, &mut processor) {
+            log::error!("Error collecting descendants with cycle detection: {e}");
             // Fallback to basic collection on error
             self.collect_descendants_impl(json, &mut descendants);
         }

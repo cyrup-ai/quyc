@@ -37,23 +37,19 @@ impl std::fmt::Display for BufferError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BufferError::InsufficientBytes { requested, available, operation } => {
-                write!(f, "Buffer operation '{}' failed: requested {} bytes, only {} available", 
-                       operation, requested, available)
+                write!(f, "Buffer operation '{operation}' failed: requested {requested} bytes, only {available} available")
             }
             BufferError::InvalidPosition { position, buffer_size, operation } => {
-                write!(f, "Buffer operation '{}' failed: position {} invalid for buffer size {}", 
-                       operation, position, buffer_size)
+                write!(f, "Buffer operation '{operation}' failed: position {position} invalid for buffer size {buffer_size}")
             }
             BufferError::CapacityExceeded { required, max_capacity, current_size } => {
-                write!(f, "Buffer capacity exceeded: need {} bytes, max {} (current: {})", 
-                       required, max_capacity, current_size)
+                write!(f, "Buffer capacity exceeded: need {required} bytes, max {max_capacity} (current: {current_size})")
             }
             BufferError::CorruptionDetected { expected_state, actual_state, context } => {
-                write!(f, "Buffer corruption in {}: expected '{}', found '{}'", 
-                       context, expected_state, actual_state)
+                write!(f, "Buffer corruption in {context}: expected '{expected_state}', found '{actual_state}'")
             }
             BufferError::ZeroSizeOperation { operation, context } => {
-                write!(f, "Zero-size {} operation in context: {}", operation, context)
+                write!(f, "Zero-size {operation} operation in context: {context}")
             }
         }
     }
@@ -68,7 +64,7 @@ pub type BufferResult<T> = Result<T, BufferError>;
 #[macro_export]
 macro_rules! insufficient_bytes {
     ($op:expr, $req:expr, $avail:expr) => {
-        crate::jsonpath::buffer::error::BufferError::InsufficientBytes {
+        $crate::jsonpath::buffer::error::BufferError::InsufficientBytes {
             requested: $req,
             available: $avail,
             operation: $op.to_string(),
@@ -79,7 +75,7 @@ macro_rules! insufficient_bytes {
 #[macro_export]
 macro_rules! invalid_position {
     ($op:expr, $pos:expr, $size:expr) => {
-        crate::jsonpath::buffer::error::BufferError::InvalidPosition {
+        $crate::jsonpath::buffer::error::BufferError::InvalidPosition {
             position: $pos,
             buffer_size: $size,
             operation: $op.to_string(),

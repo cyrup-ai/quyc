@@ -44,12 +44,11 @@ where
     }
 
     /// Process byte when navigating through JSON structure
-    pub(super) fn process_navigating_byte(
-        &mut self,
-        byte: u8,
-    ) -> JsonProcessResult {
+    pub(super) fn process_navigating_byte(&mut self, byte: u8) -> JsonProcessResult {
         // Check for recursive descent mode entry before processing
-        if !self.deserializer.streaming_state.in_recursive_descent && self.should_enter_recursive_descent() {
+        if !self.deserializer.streaming_state.in_recursive_descent
+            && self.should_enter_recursive_descent()
+        {
             self.enter_recursive_descent_mode();
         }
 
@@ -205,7 +204,29 @@ where
 
         match byte {
             b'"' => {
-                self.skip_string_content()?;
+                // Save current position to potentially backtrack
+
+                // Read the string content to see if it's a target property
+                let property_content = self.read_string_value()?;
+
+                // Check if we just read a property name that matches our target
+                if self.is_target_property(&property_content) {
+                    // Skip whitespace and colon to get to the value
+                    self.skip_to_property_value()?;
+
+                    // Read and capture the complete property value as JSON
+                    let value_json = self.read_json_value()?;
+
+                    // Store the JSON value in object buffer for deserialization
+                    self.deserializer.object_buffer.clear();
+                    self.deserializer
+                        .object_buffer
+                        .extend_from_slice(value_json.as_bytes());
+                    self.deserializer.in_target_property = true;
+
+                    return Ok(JsonProcessResult::ObjectFound);
+                }
+
                 Ok(JsonProcessResult::Continue)
             }
             b'{' => {
@@ -224,6 +245,15 @@ where
                             self.exit_recursive_descent_mode();
                         }
                     }
+
+                    // Check if we have a target property match to return
+                    if self.deserializer.in_target_property
+                        && !self.deserializer.object_buffer.is_empty()
+                    {
+                        self.deserializer.in_target_property = false;
+                        return Ok(JsonProcessResult::ObjectFound);
+                    }
+
                     Ok(JsonProcessResult::ObjectFound)
                 } else {
                     Ok(JsonProcessResult::Continue)
@@ -231,5 +261,221 @@ where
             }
             _ => Ok(JsonProcessResult::Continue),
         }
+    }
+
+    /// Check if a property name matches our `JSONPath` target
+    fn is_target_property(&self, property_name: &str) -> bool {
+        use crate::jsonpath::ast::JsonSelector;
+
+        let selectors = self.deserializer.path_expression.selectors();
+
+        // Look for Child selectors that match this property name
+        for selector in selectors {
+            if let JsonSelector::Child { name, .. } = selector
+                && name == property_name
+            {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// Read string value from current position
+    fn read_string_value(&mut self) -> JsonPathResult<String> {
+        let mut content = String::new();
+        let mut escaped = false;
+
+        while let Some(byte) = self.read_next_byte()? {
+            if escaped {
+                escaped = false;
+                match byte {
+                    b'"' => content.push('"'),
+                    b'\\' => content.push('\\'),
+                    b'/' => content.push('/'),
+                    b'b' => content.push('\u{0008}'),
+                    b'f' => content.push('\u{000C}'),
+                    b'n' => content.push('\n'),
+                    b'r' => content.push('\r'),
+                    b't' => content.push('\t'),
+                    _ => {
+                        content.push('\\');
+                        content.push(byte as char);
+                    }
+                }
+            } else {
+                match byte {
+                    b'"' => break, // End of string
+                    b'\\' => escaped = true,
+                    _ => content.push(byte as char),
+                }
+            }
+        }
+
+        Ok(content)
+    }
+
+    /// Skip whitespace and colon to get to property value
+    fn skip_to_property_value(&mut self) -> JsonPathResult<()> {
+        while let Some(byte) = self.read_next_byte()? {
+            match byte {
+                b' ' | b'\t' | b'\n' | b'\r' => {} // Skip whitespace
+                _ => break,                        // Found colon or unexpected character, stop
+            }
+        }
+        Ok(())
+    }
+
+    /// Read complete JSON value as a JSON string (including quotes for strings)
+    fn read_json_value(&mut self) -> JsonPathResult<String> {
+        // Skip leading whitespace
+        while let Some(byte) = self.read_next_byte()? {
+            match byte {
+                b' ' | b'\t' | b'\n' | b'\r' => {}
+                b'"' => {
+                    // String value - include quotes and read until closing quote
+                    let mut value = String::from("\"");
+                    let string_content = self.read_string_value()?;
+                    value.push_str(&string_content);
+                    value.push('"');
+                    return Ok(value);
+                }
+                b'0'..=b'9' | b'-' => {
+                    // Number value - read until separator
+                    let mut value = String::new();
+                    value.push(byte as char);
+                    while let Some(next_byte) = self.read_next_byte()? {
+                        match next_byte {
+                            b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-' => {
+                                value.push(next_byte as char);
+                            }
+                            _ => {
+                                // Stop reading number, don't consume this byte
+                                break;
+                            }
+                        }
+                    }
+                    return Ok(value);
+                }
+                b't' => {
+                    // Boolean true
+                    let mut value = String::from("t");
+                    for expected in [b'r', b'u', b'e'] {
+                        if let Some(next_byte) = self.read_next_byte()? {
+                            if next_byte == expected {
+                                value.push(next_byte as char);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    return Ok(value);
+                }
+                b'f' => {
+                    // Boolean false
+                    let mut value = String::from("f");
+                    for expected in [b'a', b'l', b's', b'e'] {
+                        if let Some(next_byte) = self.read_next_byte()? {
+                            if next_byte == expected {
+                                value.push(next_byte as char);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    return Ok(value);
+                }
+                b'n' => {
+                    // Null value
+                    let mut value = String::from("n");
+                    for expected in [b'u', b'l', b'l'] {
+                        if let Some(next_byte) = self.read_next_byte()? {
+                            if next_byte == expected {
+                                value.push(next_byte as char);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    return Ok(value);
+                }
+                b'{' => {
+                    // Object value - read entire object
+                    return self.read_json_object();
+                }
+                b'[' => {
+                    // Array value - read entire array
+                    return self.read_json_array();
+                }
+                _ => {
+                    return Ok(String::new()); // Unknown value type
+                }
+            }
+        }
+        Ok(String::new())
+    }
+
+    /// Read complete JSON object
+    fn read_json_object(&mut self) -> JsonPathResult<String> {
+        let mut value = String::from("{");
+        let mut brace_count = 1;
+        let mut in_string = false;
+        let mut escaped = false;
+
+        while let Some(byte) = self.read_next_byte()? {
+            value.push(byte as char);
+
+            if escaped {
+                escaped = false;
+                continue;
+            }
+
+            match byte {
+                b'"' => in_string = !in_string,
+                b'\\' if in_string => escaped = true,
+                b'{' if !in_string => brace_count += 1,
+                b'}' if !in_string => {
+                    brace_count -= 1;
+                    if brace_count == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        Ok(value)
+    }
+
+    /// Read complete JSON array
+    fn read_json_array(&mut self) -> JsonPathResult<String> {
+        let mut value = String::from("[");
+        let mut bracket_count = 1;
+        let mut in_string = false;
+        let mut escaped = false;
+
+        while let Some(byte) = self.read_next_byte()? {
+            value.push(byte as char);
+
+            if escaped {
+                escaped = false;
+                continue;
+            }
+
+            match byte {
+                b'"' => in_string = !in_string,
+                b'\\' if in_string => escaped = true,
+                b'[' if !in_string => bracket_count += 1,
+                b']' if !in_string => {
+                    bracket_count -= 1;
+                    if bracket_count == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        Ok(value)
     }
 }

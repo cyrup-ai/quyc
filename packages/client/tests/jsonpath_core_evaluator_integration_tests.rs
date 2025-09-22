@@ -174,7 +174,7 @@ fn test_current_node_filter_resolution_fix() {
     };
 
     assert_eq!(result.len(), 1);
-    if let Some(item) = result.get(0) {
+    if let Some(item) = result.first() {
         assert_eq!(item["name"], json!("Gadget"));
         assert_eq!(item["price"], json!(20));
     } else {

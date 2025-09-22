@@ -8,6 +8,7 @@ use crate::{
     http::response::HttpBodyChunk,
     error::HttpError,
     operations::{
+        part_assembler::PartAssembler,
         partition_manager::PartitionManager,
         partition_downloader::{stream_partition, PartitionChunk},
         download_config::DownloadConfig,
@@ -45,10 +46,16 @@ fn run_partitioned_download_direct(
     config: &DownloadConfig,
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
 ) {
+    println!("🔧 DEBUG: Starting partitioned download for {}", url);
+    
     // Get file size first to calculate partitions
     let file_size = match get_content_length(client, url) {
-        Ok(size) => size,
+        Ok(size) => {
+            println!("🔧 DEBUG: Got content length: {} bytes", size);
+            size
+        },
         Err(e) => {
+            println!("🔧 DEBUG: Failed to get content length: {}", e);
             emit!(stream_sender, HttpBodyChunk::new(
                 bytes::Bytes::from(format!("Failed to get content length: {e}")),
                 0,
@@ -61,8 +68,11 @@ fn run_partitioned_download_direct(
     let num_partitions = u8::try_from(config.partition_count.unwrap_or(1))
         .unwrap_or(1); // Fallback to 1 if conversion fails
     
+    println!("🔧 DEBUG: Using {} partitions", num_partitions);
+    
     // Calculate partition ranges
     let partitions = PartitionManager::calculate_partitions(file_size, num_partitions);
+    println!("🔧 DEBUG: Calculated {} partition ranges", partitions.len());
     
     // Create mpsc channel for collecting partition chunks
     let (chunk_tx, chunk_rx) = mpsc::channel::<PartitionChunk>(1024);
@@ -73,40 +83,66 @@ fn run_partitioned_download_direct(
         let partition_id = u8::try_from(index).unwrap_or(0); // Fallback to 0 if conversion fails
         let part_file_path = partition_manager.get_part_path(partition_id);
         
+        println!("🔧 DEBUG: Creating partition {} - range: {}-{} ({} bytes), file: {:?}", 
+                 partition_id, partition.start, partition.end, partition.size, part_file_path);
+        
         let client_clone = client.clone();
         let url_clone = url.to_string();
         let chunk_sender = chunk_tx.clone();
         
-        // Use blocking task to avoid Send trait issues with AsyncStream
-        tokio::task::spawn_blocking(move || {
-            // Create a new tokio runtime for this partition
-            let rt = match tokio::runtime::Runtime::new() {
-                Ok(runtime) => runtime,
-                Err(e) => {
-                    let _ = chunk_sender.try_send(PartitionChunk::Error {
+        // Use global runtime context - works from any thread
+        match crate::runtime::with_runtime(|handle| {
+            // Clone chunk_sender before moving into task
+            let chunk_sender_for_error = chunk_sender.clone();
+            let handle_clone = handle.clone();
+            
+            // Spawn task with global runtime context
+            ystream::spawn_task(move || {
+                println!("🔧 DEBUG: Starting partition task {}", partition_id);
+                
+                // Use the global runtime handle to run async code
+                let result = handle_clone.block_on(async move {
+                    stream_partition(
                         partition_id,
-                        error: format!("Failed to create tokio runtime for partition: {e}"),
+                        partition,
+                        client_clone,
+                        url_clone,
+                        part_file_path,
+                        chunk_sender,
+                    ).await
+                });
+                
+                // Handle any errors from the partition download
+                if let Err(error) = result {
+                    println!("🔧 DEBUG: Partition {} failed: {}", partition_id, error);
+                    let _ = chunk_sender_for_error.try_send(PartitionChunk::Error {
+                        partition_id,
+                        error,
                     });
-                    return;
                 }
-            };
-            rt.block_on(async move {
-                let _ = stream_partition(
-                    partition_id,
-                    partition,
-                    client_clone,
-                    url_clone,
-                    part_file_path,
-                    chunk_sender,
-                ).await;
             });
-        });
+            // Return unit type to satisfy with_runtime function signature
+            ()
+        }) {
+            Ok(_) => {
+                // Successfully spawned partition task
+            }
+            Err(error) => {
+                // Global runtime not available - send error
+                let _ = chunk_tx.try_send(PartitionChunk::Error {
+                    partition_id,
+                    error: format!("Global runtime not available: {}", error),
+                });
+            }
+        }
         
         active_partitions += 1;
     }
     
     // Drop sender to detect completion when all tasks are done
     drop(chunk_tx);
+    
+    println!("🔧 DEBUG: Starting chunk processing with {} active partitions", active_partitions);
     
     // Process chunks using cooperative polling pattern
     process_partition_chunks(chunk_rx, stream_sender, active_partitions);
@@ -121,31 +157,56 @@ fn process_partition_chunks(
     let mut completed_partitions = 0u8;
     let mut failed_partitions = 0u8;
     
-    // Simple blocking receive loop - works within spawn_task context
-    while let Some(partition_chunk) = chunk_rx.blocking_recv() {
+    println!("🔧 DEBUG: Entering chunk processing loop");
+    
+    // Simple blocking receive loop with timeout to prevent infinite hanging
+    let timeout_duration = std::time::Duration::from_secs(30);
+    let start_time = std::time::Instant::now();
+    
+    loop {
+        // Try to receive a chunk with non-blocking approach
+        match chunk_rx.try_recv() {
+            Ok(partition_chunk) => {
+                println!("🔧 DEBUG: Received partition chunk: {:?}", std::mem::discriminant(&partition_chunk));
         match &partition_chunk {
-            PartitionChunk::Data { .. } => {
+            PartitionChunk::Data { partition_id, .. } => {
+                println!("🔧 DEBUG: Processing data chunk from partition {}", partition_id);
                 // Convert partition chunk to HttpBodyChunk and send
                 if let Some(body_chunk) = partition_chunk.to_body_chunk() {
                     emit!(stream_sender, body_chunk);
                 }
             }
-            PartitionChunk::Complete { .. } => {
+            PartitionChunk::Complete { partition_id } => {
                 completed_partitions += 1;
+                println!("🔧 DEBUG: Partition {} completed ({}/{} total)", partition_id, completed_partitions, active_partitions);
                 if completed_partitions >= active_partitions {
-                    // All partitions completed successfully
-                    let final_chunk = HttpBodyChunk::new(
-                        bytes::Bytes::new(),
-                        0,
-                        true, // is_final = true
-                    );
-                    emit!(stream_sender, final_chunk);
+                    // All partitions completed successfully - now assemble them
+                    println!("🔧 DEBUG: All partitions complete, starting assembly");
+                    
+                    // Assemble the partition files into final file
+                    if let Err(e) = assemble_partitions(&partition_manager).await {
+                        println!("🔧 DEBUG: Assembly failed: {}", e);
+                        let error_chunk = HttpBodyChunk::new(
+                            bytes::Bytes::from(format!("Assembly failed: {}", e)),
+                            0,
+                            true,
+                        );
+                        emit!(stream_sender, error_chunk);
+                    } else {
+                        println!("🔧 DEBUG: Assembly completed successfully");
+                        let final_chunk = HttpBodyChunk::new(
+                            bytes::Bytes::new(),
+                            0,
+                            true, // is_final = true
+                        );
+                        emit!(stream_sender, final_chunk);
+                    }
                     break;
                 }
             }
             PartitionChunk::Error { partition_id, error } => {
                 failed_partitions += 1;
-                eprintln!("Partition {partition_id} failed: {error}");
+                println!("🔧 DEBUG: Partition {} failed: {} ({}/{} total failed)", partition_id, error, failed_partitions, active_partitions);
                 
                 // For now, continue with other partitions
                 if failed_partitions + completed_partitions >= active_partitions {
@@ -160,7 +221,32 @@ fn process_partition_chunks(
                 }
             }
         }
+            },
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
+                // No message available, check timeout
+                if start_time.elapsed() > timeout_duration {
+                    println!("🔧 DEBUG: Chunk processing timeout after {:?}", timeout_duration);
+                    break;
+                }
+                // Small sleep to avoid busy waiting
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            },
+            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {
+                println!("🔧 DEBUG: Channel disconnected - all senders dropped");
+                break;
+            }
+        }
     }
+    
+    // If we exit the loop due to timeout or disconnection, send a final chunk to complete the stream
+    println!("🔧 DEBUG: Chunk processing loop ended - sending final chunk");
+    let final_chunk = HttpBodyChunk::new(
+        bytes::Bytes::new(),
+        0,
+        true, // is_final = true
+    );
+    emit!(stream_sender, final_chunk);
 }
 
 /// Get content length using HEAD request for partition calculation
@@ -181,15 +267,42 @@ fn get_content_length(client: &HttpClient, url: &str) -> Result<u64, HttpError> 
     );
     
     let response = client.execute(request);
-    let headers = response.headers();
     
-    // Find content-length header using cooperative polling
-    let content_length = headers
-        .iter()
-        .find(|header| header.name.as_str().to_lowercase() == "content-length")
-        .and_then(|header| header.value.to_str().ok())
-        .and_then(|s| s.parse::<u64>().ok())
-        .ok_or_else(|| crate::error::request("No content-length header".to_string()))?;
+    // Wait for response headers to be ready using blocking pattern with timeout
+    let backoff = crossbeam_utils::Backoff::new();
+    let start_time = std::time::Instant::now();
+    let timeout = std::time::Duration::from_secs(5); // 5 second timeout
+    
+    // Keep trying to get headers until they're available or timeout
+    let content_length_value = loop {
+        let headers = response.headers();
+        if !headers.is_empty() {
+            if let Some(content_length) = headers
+                .iter()
+                .find(|header| header.name.as_str().to_lowercase() == "content-length")
+                .and_then(|header| header.value.to_str().ok())
+                .and_then(|s| s.parse::<u64>().ok())
+            {
+                break Some(content_length);
+            }
+        }
+        
+        // Check for timeout
+        if start_time.elapsed() > timeout {
+            break None;
+        }
+        
+        // Use backoff pattern for efficient waiting
+        if backoff.is_completed() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            backoff.reset();
+        } else {
+            backoff.snooze();
+        }
+    };
+    
+    let content_length = content_length_value
+        .ok_or_else(|| crate::error::request("Timeout waiting for response headers or no content-length header".to_string()))?;
     
     Ok(content_length)
 }
@@ -216,4 +329,19 @@ impl PartitionManager {
             base_path.with_file_name(format!("{stem}.part{partition_id}.{extension}"))
         }
     }
+}
+
+/// Assemble partition files into final file and clean up
+async fn assemble_partitions(partition_manager: &PartitionManager) -> Result<(), HttpError> {
+    // Load metadata to get partition information
+    let metadata = partition_manager.load_metadata().await?;
+    
+    // Create assembler for the target path
+    let assembler = PartAssembler::new(&partition_manager.base_path);
+    
+    // Assemble all partition files
+    assembler.assemble_from_parts(&metadata).await?;
+    
+    println!("🔧 DEBUG: Partition files assembled and cleaned up successfully");
+    Ok(())
 }

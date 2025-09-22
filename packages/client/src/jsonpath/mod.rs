@@ -133,6 +133,10 @@ where
         // 1. Extract body stream from response
         let body_stream = response.into_body_stream();
         log::debug!("JSONPath extracted body stream from response");
+        
+        // Debug: Check if body stream is empty by trying to peek at first chunk
+        let mut chunk_count = 0usize;
+        log::debug!("JSONPath checking body stream for chunks...");
 
         // 2. Create JSONPath components with the expression
         let mut json_array_stream = match JsonArrayStream::<T>::new(&jsonpath_expr) {
@@ -176,11 +180,20 @@ where
             }
         };
 
-        // 6. Process each body chunk through the infrastructure
+        // 6. Process each body chunk through the infrastructure directly
         let mut total_bytes_processed = 0usize;
-        log::debug!("JSONPath starting chunk processing");
+        log::debug!("JSONPath starting chunk processing with direct iteration pattern");
 
+        // Process chunks as they arrive from the body stream
         for body_chunk in body_stream {
+            chunk_count += 1;
+            log::debug!("JSONPath received body chunk #{chunk_count}");
+            // Check if this is the final chunk
+            if body_chunk.is_final && body_chunk.data.is_empty() {
+                log::debug!("JSONPath received final chunk, breaking loop");
+                break;
+            }
+
             // Get the data from the body chunk
             let chunk_data = body_chunk.data;
             let chunk_len = chunk_data.len();
@@ -227,7 +240,10 @@ where
                         // Evaluate JSONPath against this object
                         match evaluator.evaluate(&json_value) {
                             Ok(matches) => {
-                                log::debug!("JSONPath evaluation found {} matches", matches.len());
+                                log::debug!(
+                                    "JSONPath evaluation found {} matches",
+                                    matches.len()
+                                );
                                 // Process each matching value
                                 for matched_value in matches {
                                     // Deserialize to target type
@@ -239,7 +255,9 @@ where
                                             // Emit through AsyncStream
                                             if sender.send(typed_obj).is_err() {
                                                 // Stream closed by consumer
-                                                log::debug!("JSONPath stream closed by consumer");
+                                                log::debug!(
+                                                    "JSONPath stream closed by consumer"
+                                                );
                                                 return;
                                             }
                                         }
@@ -269,24 +287,10 @@ where
                 }
             }
         }
+        
+        log::debug!("JSONPath finished processing, total chunks received: {chunk_count}");
 
-        // Final check for any remaining complete JSON in buffer
-        let remaining_bytes = json_array_stream.buffer_as_bytes();
-        if !remaining_bytes.is_empty() {
-            // Try to parse remaining content as complete JSON
-            if let Ok(json_value) = serde_json::from_slice::<serde_json::Value>(remaining_bytes) {
-                // Evaluate JSONPath one last time
-                if let Ok(matches) = evaluator.evaluate(&json_value) {
-                    for matched_value in matches {
-                        if let Ok(typed_obj) = serde_json::from_value::<T>(matched_value) {
-                            let _ = sender.send(typed_obj);
-                        }
-                    }
-                }
-            } else {
-                // Incomplete JSON at end - this is expected for streaming
-            }
-        }
+
     })
 }
 

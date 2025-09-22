@@ -15,6 +15,10 @@ where
     T: DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
 {
     /// Create new `JsonStreamProcessor` with `JSONPath` expression
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if the `JSONPath` expression is invalid or processor initialization fails.
     pub fn new(jsonpath_expr: &str) -> Result<Self, JsonPathError> {
         let json_array_stream = JsonArrayStream::new_typed(jsonpath_expr)
             .map_err(|e| {

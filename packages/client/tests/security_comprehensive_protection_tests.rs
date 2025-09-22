@@ -636,8 +636,9 @@ mod comprehensive_security_tests {
             let url = concurrent_malicious_urls[i % concurrent_malicious_urls.len()];
             let description = format!("Concurrent malicious request #{}", i + 1);
 
-            let handle =
-                tokio::spawn(async move { test_security_endpoint(url, &description, true).await });
+            let handle = crate::runtime::GlobalRuntime::spawn(async move { 
+                test_security_endpoint(url, &description, true).await 
+            }).expect("Failed to spawn security test task");
 
             handles.push(handle);
         }

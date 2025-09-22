@@ -28,7 +28,7 @@ where
 {
     /// Read next byte from streaming buffer using shared byte processor
     #[inline]
-    pub(super) fn read_next_byte(&mut self) -> JsonPathResult<Option<u8>> {
+    pub(in crate::jsonpath::deserializer) fn read_next_byte(&mut self) -> JsonPathResult<Option<u8>> {
         let mut processor = SharedByteProcessor::new(
             self.deserializer.buffer,
             self.deserializer.buffer_position
@@ -41,7 +41,7 @@ where
 
     /// Process single JSON byte using shared processor
     #[inline]
-    pub(super) fn process_json_byte(&mut self, byte: u8) -> JsonPathResult<JsonProcessResult> {
+    pub(in crate::jsonpath::deserializer) fn process_json_byte(&mut self, byte: u8) -> JsonPathResult<JsonProcessResult> {
         match &self.deserializer.state {
             super::super::core::DeserializerState::Initial => Ok(self.process_initial_byte(byte)),
             super::super::core::DeserializerState::Navigating => Ok(self.process_navigating_byte(byte)),

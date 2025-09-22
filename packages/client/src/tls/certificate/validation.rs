@@ -111,7 +111,7 @@ pub async fn verify_peer_certificate_comprehensive(
     verify_peer_certificate(cert_pem, expected_hostname)?;
 
     // Step 2: OCSP validation if possible
-    match tls_manager.validate_certificate_ocsp(cert_pem, None).await {
+    match tls_manager.validate_certificate_ocsp(cert_pem, None) {
         Ok(()) => info!("OCSP validation passed"),
         Err(e) => warn!(
             "OCSP validation failed: {}, continuing with other checks",

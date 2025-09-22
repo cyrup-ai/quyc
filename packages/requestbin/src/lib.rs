@@ -110,14 +110,15 @@ impl RequestbinServer {
     /// Start a requestbin server with custom configuration
     pub async fn start_with_config(config: RequestbinConfig) -> Result<Self, RequestbinError> {
         let mut app = Router::new()
-            .route("/hello", get(handle_get_hello))
+            .route("/hello", get(handle_get_hello).delete(handle_delete))
             .route("/json", get(handle_get_json))
             .route("/test", post(handle_post))
             .route("/put/json", put(handle_put_json))
             .route("/put/form", put(handle_put_form))
             .route("/put/binary", put(handle_put_binary))
-            .route("/download/file.csv", get(handle_csv_download))
-            .route("/download/large-file.bin", get(handle_large_file_download));
+            .route("/put/body", put(handle_put_body))
+            .route("/download/file.csv", get(handle_csv_download).head(handle_csv_download_head))
+            .route("/download/large-file.bin", get(handle_large_file_download).head(handle_large_file_download_head));
 
         if config.enable_logging {
             app = app.layer(axum_middleware::from_fn(requestbin_logger));
@@ -139,13 +140,13 @@ impl RequestbinServer {
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
         
         debug!("Starting RequestbinServer task with readiness signaling");
-        let server_handle = tokio::spawn(async move {
+        let server_handle = quyc_client::runtime::GlobalRuntime::spawn(async move {
             println!("🚀 Server task started, calling axum::serve...");
             // Signal that server is ready to start accepting connections
             let _ = ready_tx.send(());
             // axum::serve runs forever, any errors will bubble up through JoinHandle
             axum::serve(listener, app).await
-        });
+        }).map_err(|e| RequestbinError::TaskPanic(format!("Failed to spawn server task: {}", e)))?;
 
         // Wait for server to signal readiness or timeout
         tokio::time::timeout(Duration::from_secs(10), ready_rx)

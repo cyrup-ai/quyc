@@ -129,8 +129,37 @@ impl DownloadOperation {
         // Execute the request and get the response
         let response = self.client.execute(request);
         
-        // Return the body stream from the response
-        response.into_body_stream()
+        // Convert response to properly initialized body stream using blocking pattern
+        AsyncStream::with_channel(move |sender| {
+            use ystream::emit;
+            
+            // Extract body stream from response
+            let body_stream = response.into_body_stream();
+            let backoff = crossbeam_utils::Backoff::new();
+            
+            // Use blocking pattern to ensure chunks are properly received
+            loop {
+                if let Some(body_chunk) = body_stream.try_next() {
+                    // Emit the chunk
+                    emit!(sender, body_chunk.clone());
+                    backoff.reset();
+                    
+                    // Check if this is the final chunk
+                    if body_chunk.is_final {
+                        break;
+                    }
+                    continue;
+                }
+                
+                // Use backoff pattern for efficient waiting
+                if backoff.is_completed() {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    backoff.reset();
+                } else {
+                    backoff.snooze();
+                }
+            }
+        })
     }
 
     /// New partitioned download implementation
@@ -154,11 +183,21 @@ impl HttpOperation for DownloadOperation {
     type Output = DownloadStream;
 
     fn execute(&self) -> Self::Output {
-        if self.config.partition_count.unwrap_or(1) <= 1 || self.partition_manager.is_none() {
+        let partition_count = self.config.partition_count.unwrap_or(1);
+        let has_partition_manager = self.partition_manager.is_some();
+        
+        println!("🔧 DEBUG: DownloadOperation.execute() - partition_count: {}, has_partition_manager: {}", 
+                 partition_count, has_partition_manager);
+        
+        if partition_count <= 1 || !has_partition_manager {
+            if partition_count > 1 && !has_partition_manager {
+                println!("⚠️  WARNING: Partitioned download requested (count: {}) but partition_manager is None - falling back to single download", partition_count);
+            }
             // Use existing single-file download path
             let op = self.clone();
             op.execute_single()
         } else {
+            println!("🔧 DEBUG: Using partitioned download path with {} partitions", partition_count);
             // Use new partitioned download path
             self.execute_partitioned()
         }

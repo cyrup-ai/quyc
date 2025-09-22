@@ -7,7 +7,6 @@ use ystream::{AsyncStream, emit, spawn_task};
 
 use crate::prelude::*;
 use crate::protocols::h2::connection::H2Connection;
-use crate::protocols::response_converter::convert_http_chunks_to_response;
 use crate::protocols::strategy::H2Config;
 use crate::http::response::HttpResponse;
 use crate::tls::TlsManager;
@@ -56,10 +55,10 @@ pub fn execute_h2_request(
                     }
                     Err(e) => {
                         let _ = middleware.on_request_complete(&context, false);
-                        emit!(sender, convert_http_chunks_to_response(
+                        emit!(sender, convert_h2_chunks_to_response(
                             AsyncStream::with_channel(move |error_sender| {
                                 emit!(error_sender, HttpChunk::Error(format!("Middleware error: {e}")));
-                            }), 1, http::Version::HTTP_2
+                            }), 1
                         ));
                         return;
                     }
@@ -77,7 +76,7 @@ pub fn execute_h2_request(
                 middleware_stack.clone().map(Arc::new),
             ) {
                 // 🎯 CACHE HIT: Convert chunk stream to HttpResponse
-                let response = convert_http_chunks_to_response(cached_chunks, 1, http::Version::HTTP_2);
+                let response = convert_h2_chunks_to_response(cached_chunks, 1);
                 emit!(sender, response);
                 return;
             }
@@ -85,9 +84,9 @@ pub fn execute_h2_request(
             // 🌐 CACHE MISS: Proceed with existing network logic
             // Use existing H2Connection for streams-first request handling
             let http_chunk_stream = create_h2_connection_stream(processed_request, config, middleware_stack, context.clone());
-            // Convert HttpChunk stream to HttpResponse using existing converter
+            // Convert HttpChunk stream to HttpResponse using H2-specific converter
             let stream_id = 1; // HTTP/2 stream ID
-            let response = convert_http_chunks_to_response(http_chunk_stream, stream_id, http::Version::HTTP_2);
+            let response = convert_h2_chunks_to_response(http_chunk_stream, stream_id);
             emit!(sender, response);
         });
     })
@@ -508,4 +507,86 @@ impl H2ConnectionHelper {
         
         Ok(bytes::Bytes::from(body))
     }
+}
+
+/// Convert HttpChunk stream to HttpResponse for H2 adapter
+/// 
+/// H2-specific response conversion that processes HttpChunk streams
+/// and converts them to HttpResponse with proper HTTP/2 semantics.
+fn convert_h2_chunks_to_response(
+    chunk_stream: AsyncStream<HttpChunk, 1024>,
+    stream_id: u64,
+) -> HttpResponse {
+    use crate::http::response::{HttpHeader, HttpBodyChunk};
+    
+    // Create response streams
+    let (headers_tx, headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
+    let (body_tx, body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
+    let (trailers_tx, trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
+    
+    // Process HttpChunk stream into response components
+    spawn_task(move || {
+        let mut offset = 0u64;
+        
+        for chunk in chunk_stream {
+            match chunk {
+                HttpChunk::Headers(status, headers) => {
+                    // Send status as special header first
+                    use http::{HeaderName, HeaderValue};
+                    let status_name = HeaderName::from_static("x-http-status");
+                    if let Ok(status_value) = HeaderValue::from_str(&status.as_u16().to_string()) {
+                        let status_header = HttpHeader::new(status_name, status_value);
+                        if headers_tx.send(status_header).is_err() {
+                            return; // Receiver dropped
+                        }
+                    }
+                    
+                    // Convert headers to HttpHeader format
+                    for (name, value) in &headers {
+                        let header = HttpHeader::new(name.clone(), value.clone());
+                        if headers_tx.send(header).is_err() {
+                            return; // Receiver dropped
+                        }
+                    }
+                }
+                HttpChunk::Data(data) | HttpChunk::Body(data) | HttpChunk::Chunk(data) => {
+                    // Convert data to HttpBodyChunk
+                    let body_chunk = HttpBodyChunk::new(data, offset, false);
+                    offset = offset.saturating_add(body_chunk.data.len() as u64);
+                    
+                    if body_tx.send(body_chunk).is_err() {
+                        return; // Receiver dropped
+                    }
+                }
+                HttpChunk::Trailers(trailer_headers) => {
+                    // Convert trailers to HttpHeader format
+                    for (name, value) in &trailer_headers {
+                        let trailer = HttpHeader::new(name.clone(), value.clone());
+                        if trailers_tx.send(trailer).is_err() {
+                            return; // Receiver dropped
+                        }
+                    }
+                }
+                HttpChunk::End => {
+                    // End of stream
+                    break;
+                }
+                HttpChunk::Error(error_msg) => {
+                    // Convert error to final body chunk
+                    let error_data = format!("HTTP/2 stream error: {}", error_msg).into_bytes();
+                    let error_chunk = HttpBodyChunk::new(error_data.into(), offset, true);
+                    drop(body_tx.send(error_chunk));
+                    break;
+                }
+            }
+        }
+    });
+    
+    HttpResponse::new(
+        headers_stream,
+        body_stream,
+        trailers_stream,
+        http::Version::HTTP_2,
+        stream_id,
+    )
 }

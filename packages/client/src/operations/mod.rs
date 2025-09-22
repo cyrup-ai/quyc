@@ -33,7 +33,7 @@ pub mod put;
 pub mod range_detector;
 pub mod resume_detector;
 pub mod resume_validator;
-pub mod streaming_assembler;
+
 
 /// Base trait for all HTTP operations providing common functionality.
 pub trait HttpOperation {

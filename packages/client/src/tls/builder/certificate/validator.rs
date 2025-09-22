@@ -291,7 +291,7 @@ impl CertificateValidatorWithInput {
     async fn perform_revocation_checks(&self, cert_content: &str, tls_manager: &crate::tls::tls_manager::TlsManager, issues: &mut Vec<ValidationIssue>, validation_breakdown: &mut HashMap<String, std::time::Duration>) -> (CheckResult, CheckResult) {
         // OCSP validation
         let ocsp_start = Instant::now();
-        let ocsp_result = tls_manager.validate_certificate_ocsp(cert_content, None).await;
+        let ocsp_result = tls_manager.validate_certificate_ocsp(cert_content, None);
         validation_breakdown.insert("ocsp_validation".to_string(), ocsp_start.elapsed());
 
         let ocsp_check = match &ocsp_result {

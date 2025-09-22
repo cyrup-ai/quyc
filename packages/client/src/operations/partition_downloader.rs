@@ -39,8 +39,12 @@ pub async fn stream_partition(
 ) -> Result<(), String> {
     let part_path = part_file_path.as_ref().to_path_buf();
     
+    println!("🔧 DEBUG: stream_partition {} starting - range: {}-{}, file: {:?}", 
+             partition_id, range.start, range.end, part_path);
+    
     // Check existing file and calculate adjusted range
     let Some(adjusted_start) = check_existing_file(&part_path, &range, partition_id, &chunk_sender).await? else {
+        println!("🔧 DEBUG: stream_partition {} already complete", partition_id);
         return Ok(()); // Already complete
     };
     
@@ -174,6 +178,7 @@ async fn process_partition_stream(
     let mut bytes_written = 0u64;
     let total_expected = range_end - adjusted_start + 1;
     
+    // Use proper async stream consumption pattern
     while let Some(chunk) = stream.next().await {
         let chunk_data = chunk.data.clone();
         let chunk_size = chunk_data.len() as u64;
@@ -204,12 +209,14 @@ async fn process_partition_stream(
         
         // Check if partition is complete
         if bytes_written >= total_expected {
+            println!("🔧 DEBUG: stream_partition {} completed - wrote {} bytes", partition_id, bytes_written);
             let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
             break;
         }
     }
     
     // Send completion if we got here without reaching total_expected
+    println!("🔧 DEBUG: stream_partition {} completed (fallback path)", partition_id);
     let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
     
     // Ensure file is flushed

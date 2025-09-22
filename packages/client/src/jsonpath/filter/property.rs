@@ -133,6 +133,14 @@ impl PropertyResolver {
 
     /// Enhanced current node property resolution with array/object support
     /// Handles complex patterns like @.nested.array[0].property
+    ///
+    /// # Errors
+    ///
+    /// Returns `JsonPathError` if array index conversion fails or path resolution encounters invalid structure.
+    ///
+    /// # Panics
+    ///
+    /// May panic if array index conversion succeeds but the resolved index is invalid during array access.
     #[inline]
     pub fn resolve_current_node_path(
         context: &serde_json::Value,
@@ -147,21 +155,21 @@ impl PropertyResolver {
                     current = value;
 
                     // Handle array indexing: @.items[0]
-                    if let Some(Some(index)) = array_indices.get(i) {
-                        if let serde_json::Value::Array(arr) = current {
+                    if let Some(Some(index)) = array_indices.get(i)
+                        && let serde_json::Value::Array(arr) = current {
                             let resolved_index = if *index < 0 {
-                                (arr.len() as i64) + index
+                                i64::try_from(arr.len()).unwrap_or(i64::MAX) + index
                             } else {
                                 *index
                             };
 
-                            if resolved_index >= 0 && (resolved_index as usize) < arr.len() {
-                                current = &arr[resolved_index as usize];
+                            if resolved_index >= 0 
+                                && usize::try_from(resolved_index).is_ok_and(|idx| idx < arr.len()) {
+                                current = &arr[usize::try_from(resolved_index).unwrap()];
                             } else {
                                 return Ok(FilterValue::Missing);
                             }
                         }
-                    }
                 } else {
                     return Ok(FilterValue::Missing);
                 }

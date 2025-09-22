@@ -71,12 +71,12 @@ where
                 return Ok(None); // Exit gracefully rather than hanging
             }
 
-            let Some(byte) = self.deserializer.read_next_byte()? else { return Ok(None) };
+            let Some(byte) = self.read_next_byte()? else { return Ok(None) };
 
-            match self.deserializer.process_json_byte(byte)? {
+            match self.process_json_byte(byte)? {
                 JsonProcessResult::ObjectFound => {
                     // Found complete object, attempt deserialization
-                    match self.deserializer.deserialize_current_object() {
+                    match self.deserialize_current_object() {
                         Ok(Some(obj)) => return Ok(Some(obj)),
                         Ok(None) => {}, // Continue parsing if no object available
                         Err(e) => return Err(e), // Return deserialization error to caller
@@ -106,6 +106,39 @@ where
             Ok(Some(obj)) => Some(Ok(obj)),
             Ok(None) => None,
             Err(e) => Some(Err(e)),
+        }
+    }
+}
+
+impl<T> JsonPathIterator<'_, '_, T>
+where
+    T: DeserializeOwned,
+{
+    /// Deserialize current object from buffer
+    pub(super) fn deserialize_current_object(&mut self) -> JsonPathResult<Option<T>> {
+        if self.deserializer.object_buffer.is_empty() {
+            return Ok(None);
+        }
+
+        // Try to deserialize the object from buffer
+        match serde_json::from_slice::<T>(&self.deserializer.object_buffer) {
+            Ok(obj) => {
+                // Clear buffer after successful deserialization
+                self.deserializer.object_buffer.clear();
+                // Increment array index for next element
+                self.deserializer.current_array_index = 
+                    self.deserializer.current_array_index.saturating_add(1);
+                Ok(Some(obj))
+            }
+            Err(e) => {
+                // Clear buffer even on error to prevent reprocessing
+                self.deserializer.object_buffer.clear();
+                Err(crate::jsonpath::error::json_parse_error(
+                    format!("Failed to deserialize object: {e}"),
+                    self.bytes_consumed,
+                    "object deserialization".to_string(),
+                ))
+            }
         }
     }
 }

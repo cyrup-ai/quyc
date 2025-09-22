@@ -11,7 +11,6 @@ pub mod h2;
 pub mod h3;
 pub mod intelligence;
 pub mod quiche;
-pub mod response_converter;
 pub mod strategy;
 pub mod strategy_trait;
 pub mod auto_strategy;
@@ -37,8 +36,7 @@ pub use strategy::{H2Config, H3Config, QuicheConfig, HttpProtocolStrategy};
 pub use transport::{TransportConnection, TransportManager, TransportType};
 pub use wire::{H2FrameParser, H3FrameParser};
 
-// Re-export response conversion utilities
-pub use response_converter::convert_http_chunks_to_response;
+
 
 // Include tests
 #[cfg(test)]

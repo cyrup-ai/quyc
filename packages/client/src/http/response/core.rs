@@ -146,31 +146,48 @@ impl HttpResponse {
     /// # Errors
     /// Returns an error indicating streaming-first architecture doesn't support this pattern.
     pub fn collect_and_cache_headers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // Use response_source to determine collection strategy
-        match &self.response_source {
-            super::types::ResponseSource::Stream(_) => {
-                tracing::warn!(
-                    target: "quyc::http::response",
-                    "collect_and_cache_headers called on stream source - use headers_stream() for streaming access in streaming-first architecture"
-                );
-            },
-            super::types::ResponseSource::Cached { .. } => {
-                tracing::debug!(
-                    target: "quyc::http::response",
-                    "collect_and_cache_headers called on cached source - headers already available"
-                );
-            },
-            super::types::ResponseSource::Error(err) => {
-                tracing::warn!(
-                    target: "quyc::http::response",
-                    error = err,
-                    "collect_and_cache_headers called on error source"
-                );
+        // Check if headers are already cached
+        if let Ok(cache) = self.cached_headers.read() {
+            if cache.is_some() {
+                return Ok(()); // Headers already cached
             }
         }
         
-        // Return success without materializing - streaming-first architecture
-        // doesn't support bulk header collection
+        // Collect headers from the stream
+        let mut collected_headers = Vec::new();
+        let backoff = crossbeam_utils::Backoff::new();
+        let start_time = std::time::Instant::now();
+        let timeout = std::time::Duration::from_millis(100); // Short timeout for headers
+        
+        // Use blocking pattern to collect available headers
+        loop {
+            if let Some(header) = self.headers_internal.try_next() {
+                collected_headers.push(header);
+                backoff.reset();
+                continue;
+            }
+            
+            // Check timeout
+            if start_time.elapsed() > timeout {
+                break;
+            }
+            
+            // Use backoff pattern
+            if backoff.is_completed() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                backoff.reset();
+            } else {
+                backoff.snooze();
+            }
+        }
+        
+        // Cache the collected headers
+        if !collected_headers.is_empty() {
+            if let Ok(mut cache) = self.cached_headers.write() {
+                *cache = Some(collected_headers);
+            }
+        }
+        
         Ok(())
     }
 
@@ -258,7 +275,10 @@ impl HttpResponse {
 
     /// Get all headers collected so far (for backward compatibility)
     pub fn headers(&self) -> Vec<HttpHeader> {
-        // Check cached headers first
+        // Try to collect and cache headers first
+        let _ = self.collect_and_cache_headers();
+        
+        // Check cached headers
         if let Ok(cache) = self.cached_headers.read()
             && let Some(ref headers) = *cache {
                 return headers.clone();
