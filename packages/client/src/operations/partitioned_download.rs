@@ -8,6 +8,7 @@ use crate::{
     http::response::HttpBodyChunk,
     error::HttpError,
     operations::{
+        download_metadata::{DownloadMetadata, PartitionInfo},
         part_assembler::PartAssembler,
         partition_manager::PartitionManager,
         partition_downloader::{stream_partition, PartitionChunk},
@@ -73,6 +74,42 @@ fn run_partitioned_download_direct(
     // Calculate partition ranges
     let partitions = PartitionManager::calculate_partitions(file_size, num_partitions);
     println!("🔧 DEBUG: Calculated {} partition ranges", partitions.len());
+    
+    // Create metadata for the download
+    let partition_infos: Vec<PartitionInfo> = partitions.iter().enumerate().map(|(index, partition)| {
+        let partition_id = u8::try_from(index).unwrap_or(0);
+        let part_file_path = partition_manager.get_part_path(partition_id);
+        
+        PartitionInfo {
+            index: partition_id,
+            start_byte: partition.start,
+            end_byte: partition.end,
+            completed: false,
+            file_path: part_file_path,
+            current_size: 0,
+            checksum: None,
+        }
+    }).collect();
+    
+    let metadata = DownloadMetadata::new(
+        url.to_string(),
+        file_size,
+        partition_infos,
+        None, // etag - we don't have this from HEAD request
+        None, // last_modified - we don't have this from HEAD request
+    );
+    
+    // Save metadata file for later assembly
+    if let Err(e) = crate::runtime::execute_async(metadata.save_to_file(partition_manager.metadata_path())) {
+        println!("🔧 DEBUG: Failed to save metadata: {}", e);
+        emit!(stream_sender, HttpBodyChunk::new(
+            bytes::Bytes::from(format!("Failed to save metadata: {}", e)),
+            0,
+            true,
+        ));
+        return;
+    }
+    println!("🔧 DEBUG: Metadata saved to {:?}", partition_manager.metadata_path());
     
     // Create mpsc channel for collecting partition chunks
     let (chunk_tx, chunk_rx) = mpsc::channel::<PartitionChunk>(1024);
@@ -145,7 +182,7 @@ fn run_partitioned_download_direct(
     println!("🔧 DEBUG: Starting chunk processing with {} active partitions", active_partitions);
     
     // Process chunks using cooperative polling pattern
-    process_partition_chunks(chunk_rx, stream_sender, active_partitions);
+    process_partition_chunks(chunk_rx, stream_sender, active_partitions, partition_manager.clone());
 }
 
 /// Process partition chunks using simple blocking receive pattern
@@ -153,6 +190,7 @@ fn process_partition_chunks(
     mut chunk_rx: mpsc::Receiver<PartitionChunk>,
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
     active_partitions: u8,
+    partition_manager: PartitionManager,
 ) {
     let mut completed_partitions = 0u8;
     let mut failed_partitions = 0u8;
@@ -179,27 +217,57 @@ fn process_partition_chunks(
             PartitionChunk::Complete { partition_id } => {
                 completed_partitions += 1;
                 println!("🔧 DEBUG: Partition {} completed ({}/{} total)", partition_id, completed_partitions, active_partitions);
+                
+                // Update metadata to mark this partition as completed
+                match crate::runtime::execute_async(update_partition_metadata(&partition_manager, *partition_id)) {
+                    Ok(result) => {
+                        if let Err(e) = result {
+                            println!("🔧 DEBUG: Failed to update metadata for partition {}: {}", partition_id, e);
+                        }
+                    }
+                    Err(e) => {
+                        println!("🔧 DEBUG: Failed to execute metadata update for partition {}: {}", partition_id, e);
+                    }
+                }
+                
                 if completed_partitions >= active_partitions {
                     // All partitions completed successfully - now assemble them
                     println!("🔧 DEBUG: All partitions complete, starting assembly");
                     
                     // Assemble the partition files into final file
-                    if let Err(e) = assemble_partitions(&partition_manager).await {
-                        println!("🔧 DEBUG: Assembly failed: {}", e);
-                        let error_chunk = HttpBodyChunk::new(
-                            bytes::Bytes::from(format!("Assembly failed: {}", e)),
-                            0,
-                            true,
-                        );
-                        emit!(stream_sender, error_chunk);
-                    } else {
-                        println!("🔧 DEBUG: Assembly completed successfully");
-                        let final_chunk = HttpBodyChunk::new(
-                            bytes::Bytes::new(),
-                            0,
-                            true, // is_final = true
-                        );
-                        emit!(stream_sender, final_chunk);
+                    // We need to use the global runtime to run the async assembly
+                    match crate::runtime::execute_async(assemble_partitions(&partition_manager)) {
+                        Ok(assembly_result) => {
+                            match assembly_result {
+                                Ok(_) => {
+                                    println!("🔧 DEBUG: Assembly completed successfully");
+                                    let final_chunk = HttpBodyChunk::new(
+                                        bytes::Bytes::new(),
+                                        0,
+                                        true, // is_final = true
+                                    );
+                                    emit!(stream_sender, final_chunk);
+                                }
+                                Err(assembly_error) => {
+                                    println!("🔧 DEBUG: Assembly failed with error: {}", assembly_error);
+                                    let error_chunk = HttpBodyChunk::new(
+                                        bytes::Bytes::from(format!("Assembly failed: {}", assembly_error)),
+                                        0,
+                                        true,
+                                    );
+                                    emit!(stream_sender, error_chunk);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            println!("🔧 DEBUG: Assembly execution failed: {}", e);
+                            let error_chunk = HttpBodyChunk::new(
+                                bytes::Bytes::from(format!("Assembly execution failed: {}", e)),
+                                0,
+                                true,
+                            );
+                            emit!(stream_sender, error_chunk);
+                        }
                     }
                     break;
                 }
@@ -333,15 +401,50 @@ impl PartitionManager {
 
 /// Assemble partition files into final file and clean up
 async fn assemble_partitions(partition_manager: &PartitionManager) -> Result<(), HttpError> {
+    println!("🔧 DEBUG: assemble_partitions() called");
+    
     // Load metadata to get partition information
-    let metadata = partition_manager.load_metadata().await?;
+    println!("🔧 DEBUG: Loading metadata from {:?}", partition_manager.metadata_path());
+    let metadata = crate::operations::download_metadata::DownloadMetadata::load_from_file(&partition_manager.metadata_path()).await?;
+    println!("🔧 DEBUG: Metadata loaded with {} partitions", metadata.partitions.len());
     
     // Create assembler for the target path
-    let assembler = PartAssembler::new(&partition_manager.base_path);
+    let assembler = PartAssembler::new(partition_manager.base_path());
+    println!("🔧 DEBUG: Created assembler for {:?}", partition_manager.base_path());
     
     // Assemble all partition files
+    println!("🔧 DEBUG: Starting assembly process");
     assembler.assemble_from_parts(&metadata).await?;
     
     println!("🔧 DEBUG: Partition files assembled and cleaned up successfully");
+    Ok(())
+}
+
+/// Update partition metadata to mark a specific partition as completed
+async fn update_partition_metadata(partition_manager: &PartitionManager, partition_id: u8) -> Result<(), crate::error::HttpError> {
+    // Load existing metadata
+    let mut metadata = crate::operations::download_metadata::DownloadMetadata::load_from_file(&partition_manager.metadata_path()).await?;
+    
+    // Find and update the specific partition
+    if let Some(partition) = metadata.partitions.iter_mut().find(|p| p.index == partition_id) {
+        // Mark as completed
+        partition.completed = true;
+        
+        // Update current_size with actual file size
+        if let Ok(file_metadata) = partition.file_path.metadata() {
+            partition.current_size = file_metadata.len();
+        }
+        
+        println!("🔧 DEBUG: Updated metadata for partition {} - completed: true, size: {}", partition_id, partition.current_size);
+    } else {
+        println!("🔧 DEBUG: Warning: Partition {} not found in metadata", partition_id);
+    }
+    
+    // Update the timestamp
+    metadata.updated_at = std::time::SystemTime::now();
+    
+    // Save updated metadata back to disk
+    metadata.save_to_file(&partition_manager.metadata_path()).await?;
+    
     Ok(())
 }

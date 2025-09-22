@@ -103,20 +103,35 @@ impl PartAssembler {
     
     /// Clean up .part files and metadata after successful assembly
     async fn cleanup_part_files(&self, partitions: &[PartitionInfo]) -> Result<(), HttpError> {
+        println!("🔧 DEBUG: Starting cleanup of {} partition files", partitions.len());
+        
         for partition in partitions {
-            if partition.file_path.exists()
-                && let Err(e) = tokio::fs::remove_file(&partition.file_path).await {
-                    eprintln!("Warning: Failed to clean up part file {}: {}", partition.file_path.display(), e);
+            println!("🔧 DEBUG: Checking partition file: {:?}", partition.file_path);
+            if partition.file_path.exists() {
+                match tokio::fs::remove_file(&partition.file_path).await {
+                    Ok(_) => println!("🔧 DEBUG: Successfully removed partition file: {:?}", partition.file_path),
+                    Err(e) => eprintln!("Warning: Failed to clean up part file {}: {}", partition.file_path.display(), e),
                 }
+            } else {
+                println!("🔧 DEBUG: Partition file does not exist: {:?}", partition.file_path);
+            }
         }
         
         // Remove metadata file if it exists
-        let metadata_file = self.target_path.with_extension("download.json");
-        if metadata_file.exists()
-            && let Err(e) = tokio::fs::remove_file(&metadata_file).await {
-                eprintln!("Warning: Failed to clean up metadata file {}: {e}", metadata_file.display());
+        let mut metadata_file = self.target_path.as_os_str().to_owned();
+        metadata_file.push(".download.json");
+        let metadata_file = std::path::PathBuf::from(metadata_file);
+        println!("🔧 DEBUG: Checking metadata file: {:?}", metadata_file);
+        if metadata_file.exists() {
+            match tokio::fs::remove_file(&metadata_file).await {
+                Ok(_) => println!("🔧 DEBUG: Successfully removed metadata file: {:?}", metadata_file),
+                Err(e) => eprintln!("Warning: Failed to clean up metadata file {}: {e}", metadata_file.display()),
             }
+        } else {
+            println!("🔧 DEBUG: Metadata file does not exist: {:?}", metadata_file);
+        }
         
+        println!("🔧 DEBUG: Cleanup completed");
         Ok(())
     }
     
