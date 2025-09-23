@@ -13,7 +13,8 @@ impl From<serde_json::Error> for JsonPathError {
         // Try to extract line/column information if available
         let line = error.line();
         if line > 0 {
-            let context = format!("line {}, column {}", line, error.column());
+            let column = error.column();
+            let context = format!("line {line}, column {column}");
             JsonPathError::new(
                 &super::super::types::ErrorKind::InvalidJson,
                 format!("{message} ({context})"),

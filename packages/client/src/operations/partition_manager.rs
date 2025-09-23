@@ -25,12 +25,12 @@ impl PartitionManager {
         let partition_count = u8::try_from(config.partition_count.unwrap_or(1))
             .unwrap_or(1); // Fallback to 1 if conversion fails
             
-        println!("🔧 DEBUG: PartitionManager::new() - base_path: {:?}, partition_count: {}", base_path, partition_count);
+        println!("🔧 DEBUG: PartitionManager::new() - base_path: {}, partition_count: {partition_count}", base_path.display());
         
         let metadata_path = Self::generate_metadata_path(&base_path);
         let part_paths = Self::generate_part_paths(&base_path, partition_count);
         
-        println!("🔧 DEBUG: PartitionManager created - metadata_path: {:?}, part_paths: {:?}", metadata_path, part_paths);
+        println!("🔧 DEBUG: PartitionManager created - metadata_path: {}, part_paths: {part_paths:?}", metadata_path.display());
         
         Self {
             config,

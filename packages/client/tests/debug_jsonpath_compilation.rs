@@ -43,7 +43,7 @@ fn test_streaming_detection_logic() {
     use quyc_client::jsonpath::ast::JsonSelector;
 
     // Test the exact logic from compiler.rs
-    let selectors = vec![JsonSelector::Root, JsonSelector::Wildcard];
+    let selectors = [JsonSelector::Root, JsonSelector::Wildcard];
 
     let is_array_stream = selectors.iter().any(|s| {
         matches!(

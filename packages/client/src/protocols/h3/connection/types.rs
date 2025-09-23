@@ -1,37 +1,76 @@
 //! HTTP/3 connection and stream type definitions
 //!
 //! This module contains the core types for HTTP/3 connections and streams,
-//! including their Debug implementations and basic constructors.
+//! supporting both channel-based communication and legacy direct access
+//! for backwards compatibility during architectural transition.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use crossbeam_channel::Receiver;
 
+use crate::error::HttpError;
+use crate::http::HttpChunk;
 use crate::protocols::core::{HttpVersion, TimeoutConfig};
+use super::request_sender::H3RequestSender;
 
-/// HTTP/3 connection wrapper that integrates quiche with ystream
+/// HTTP/3 connection wrapper supporting both direct and channel-based communication
+///
+/// This structure supports both legacy direct quiche connection access and new
+/// channel-based communication with `H3ConnectionManager` for backwards compatibility
+/// during the architectural transition.
 pub struct H3Connection {
-    pub(super) inner: Arc<std::sync::Mutex<quiche::Connection>>,
-    pub(super) h3_conn: Arc<std::sync::Mutex<Option<quiche::h3::Connection>>>,
+    /// Request sender for communicating with `H3ConnectionManager` (new architecture)
+    pub(super) request_sender: H3RequestSender,
+    /// Timeout configuration for requests
     pub(super) config: TimeoutConfig,
+    /// Direct QUIC connection access (legacy architecture compatibility)
+    pub(super) inner: Arc<Mutex<quiche::Connection>>,
+    /// HTTP/3 connection state (legacy architecture compatibility)
+    pub(super) h3_conn: Arc<Mutex<Option<quiche::h3::Connection>>>,
 }
 
 impl std::fmt::Debug for H3Connection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("H3Connection")
-            .field("inner", &"<quiche::Connection>")
-            .field("h3_conn", &"<quiche::h3::Connection>")
+            .field("request_sender", &self.request_sender)
             .field("config", &self.config)
+            .field("inner", &"Arc<Mutex<Connection>>")
+            .field("h3_conn", &"Arc<Mutex<Option<H3Connection>>>")
             .finish()
     }
 }
 
 impl H3Connection {
-    /// Create a new `H3Connection` from quiche connection
+    /// Create a new `H3Connection` with both channel-based and direct communication
+    ///
+    /// # Arguments
+    /// * `quic_conn` - QUIC connection for direct access (legacy compatibility)
+    /// * `config` - Timeout configuration for requests
     #[must_use] 
-    pub fn new(connection: quiche::Connection, config: TimeoutConfig) -> Self {
+    pub fn new(quic_conn: quiche::Connection, config: TimeoutConfig) -> Self {
+        // Create channel for new architecture (with reasonable capacity)
+        let (request_sender, _request_receiver) = H3RequestSender::new(1024);
+        
         Self {
-            inner: Arc::new(std::sync::Mutex::new(connection)),
-            h3_conn: Arc::new(std::sync::Mutex::new(None)),
+            request_sender,
             config,
+            inner: Arc::new(Mutex::new(quic_conn)),
+            h3_conn: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Create a new `H3Connection` with channel-based communication only
+    ///
+    /// # Arguments
+    /// * `request_sender` - Channel sender for communicating with `H3ConnectionManager`
+    /// * `config` - Timeout configuration for requests
+    /// * `quic_conn` - QUIC connection for direct access
+    #[must_use] 
+    pub fn with_channel(request_sender: H3RequestSender, quic_conn: quiche::Connection, config: TimeoutConfig) -> Self {
+        Self {
+            request_sender,
+            config,
+            inner: Arc::new(Mutex::new(quic_conn)),
+            h3_conn: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -46,29 +85,61 @@ impl H3Connection {
     pub fn config(&self) -> &TimeoutConfig {
         &self.config
     }
+
+    /// Get reference to the request sender for making HTTP/3 requests
+    #[must_use]
+    pub fn request_sender(&self) -> &H3RequestSender {
+        &self.request_sender
+    }
 }
 
-/// HTTP/3 stream wrapper that bridges quiche streams to `AsyncStream`
+/// HTTP/3 stream wrapper using channel-based communication
+///
+/// Represents an active HTTP/3 stream that receives responses via channels
+/// from `H3ConnectionManager` instead of direct quiche stream access.
 pub struct H3Stream {
+    /// Stream ID for this HTTP/3 stream
     pub(super) stream_id: u64,
-    pub(super) connection: Arc<std::sync::Mutex<quiche::Connection>>,
+    /// Response receiver for getting HTTP chunks from this stream
+    pub(super) response_rx: Receiver<Result<HttpChunk, HttpError>>,
 }
 
 impl std::fmt::Debug for H3Stream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("H3Stream")
             .field("stream_id", &self.stream_id)
-            .field("connection", &"<Arc<Mutex<quiche::Connection>>>")
+            .field("response_rx", &"<Receiver<Result<HttpChunk, HttpError>>>")
             .finish()
     }
 }
 
 impl H3Stream {
-    /// Create a new `H3Stream` from quiche connection and stream ID
-    pub fn new(stream_id: u64, connection: Arc<std::sync::Mutex<quiche::Connection>>) -> Self {
+    /// Create a new `H3Stream` with channel-based communication
+    ///
+    /// # Arguments
+    /// * `stream_id` - Stream ID for this HTTP/3 stream
+    /// * `response_rx` - Channel receiver for getting response chunks
+    #[must_use]
+    pub fn new(stream_id: u64, response_rx: Receiver<Result<HttpChunk, HttpError>>) -> Self {
         Self {
             stream_id,
-            connection,
+            response_rx,
         }
+    }
+
+
+    /// Get reference to the response receiver
+    #[must_use]
+    pub fn response_receiver(&self) -> &Receiver<Result<HttpChunk, HttpError>> {
+        &self.response_rx
+    }
+
+    /// Take the response receiver (consuming the stream)
+    ///
+    /// This is useful when you need to move the receiver into an async stream
+    /// or other processing context.
+    #[must_use]
+    pub fn into_response_receiver(self) -> Receiver<Result<HttpChunk, HttpError>> {
+        self.response_rx
     }
 }

@@ -82,6 +82,10 @@ impl HttpChunkCache {
     }
 
     /// Start background cleanup task using weak reference pattern
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the global runtime is not available or if spawning the cleanup task fails.
     pub fn start_background_cleanup(self: Arc<Self>) -> Result<tokio::task::JoinHandle<()>, &'static str> {
         if !self.config.auto_cleanup {
             return crate::runtime::GlobalRuntime::spawn(async {}); // No-op task

@@ -6,6 +6,8 @@
 // Pure streams - no futures imports needed
 
 use crate::utils::PathResolver;
+use crate::operations::download::DownloadOperation;
+use crate::operations::HttpOperation;
 use ystream::prelude::MessageChunk;
 
 /// Main fluent builder for HTTP requests
@@ -89,17 +91,14 @@ impl DownloadBuilder {
         let partition_count = count.max(1);
         
         // Update or create partition configuration
-        match &mut self.partition_config {
-            Some(config) => {
-                // Update existing configuration
-                config.partition_count = Some(partition_count);
-            }
-            None => {
-                // Create new configuration with URL and partition count
-                let mut config = crate::operations::download_config::DownloadConfig::new(&self.url);
-                config.partition_count = Some(partition_count);
-                self.partition_config = Some(config);
-            }
+        if let Some(config) = &mut self.partition_config {
+            // Update existing configuration
+            config.partition_count = Some(partition_count);
+        } else {
+            // Create new configuration with URL and partition count
+            let mut config = crate::operations::download_config::DownloadConfig::new(&self.url);
+            config.partition_count = Some(partition_count);
+            self.partition_config = Some(config);
         }
         
         self
@@ -154,9 +153,6 @@ impl DownloadBuilder {
                      partition_config.partition_count.unwrap_or(1));
             
             // Create a new partitioned download with the updated configuration
-            use crate::operations::download::DownloadOperation;
-            use crate::operations::HttpOperation;
-            
             let mut download_op = DownloadOperation::new(self.client.clone(), self.url.clone())
                 .with_config(partition_config.clone());
             

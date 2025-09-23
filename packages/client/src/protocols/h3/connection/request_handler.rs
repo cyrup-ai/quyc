@@ -8,7 +8,7 @@ use std::sync::Arc;
 use ystream::prelude::*;
 use quiche::h3::NameValue;
 
-use super::{types::H3Connection, utils::extract_headers_from_data};
+use super::types::H3Connection;
 
 /// Create HTTP/3 headers from structured HTTP components (RFC 9114 compliant)
 fn create_http3_headers(
@@ -186,212 +186,93 @@ impl H3Connection {
         }
     }
 
-    /// Send HTTP/3 request with proper quiche integration
+    /// Send HTTP/3 request with structured components via channel-based architecture
+    ///
+    /// # Arguments
+    /// * `method` - HTTP method for the request
+    /// * `uri` - Target URI for the request  
+    /// * `headers` - Request headers
+    /// * `body` - Optional request body data
+    ///
+    /// # Returns
+    /// `AsyncStream` of response chunks via `H3ConnectionManager` event loop
+    ///
+    /// # Errors
+    /// Returns error chunk if request sending fails or channel is unavailable
     #[must_use] 
     pub fn send_request(
-        &self, 
-        request_data: &[u8], 
-        _stream_id: u64
+        &self,
+        method: http::Method,
+        uri: url::Url,
+        headers: http::HeaderMap,
+        body: Option<bytes::Bytes>,
     ) -> AsyncStream<crate::http::HttpChunk, 1024> {
-        let connection: Arc<std::sync::Mutex<quiche::Connection>> = Arc::clone(&self.inner);
-        let h3_conn: Arc<std::sync::Mutex<Option<quiche::h3::Connection>>> = Arc::clone(&self.h3_conn);
-        let request_data = request_data.to_vec();
+        // Convert body to Vec<u8> for H3Request compatibility
+        let body_vec = body.map_or_else(Vec::new, |b| b.to_vec());
         
-        AsyncStream::with_channel(move |sender| {
-            match (connection.lock(), h3_conn.lock()) {
-                (Ok(mut conn), Ok(mut h3_opt)) => {
-                    if let Err(()) = Self::initialize_h3_connection(&sender, &mut conn, &mut h3_opt) {
-                        return;
-                    }
-                    
-                    if let Some(ref mut h3) = h3_opt.as_mut() {
-                        Self::process_h3_request(&sender, h3, &mut conn, &request_data);
-                    }
-                },
-                _ => {
-                    emit!(sender, crate::http::HttpChunk::Error(
-                        "Connection mutex poisoned".to_string()
-                    ));
-                }
-            }
-        })
-    }
-
-    fn initialize_h3_connection(
-        sender: &ystream::AsyncStreamSender<crate::http::HttpChunk, 1024>,
-        conn: &mut quiche::Connection,
-        h3_opt: &mut Option<quiche::h3::Connection>,
-    ) -> Result<(), ()> {
-        if h3_opt.is_none() {
-            let h3_config = match quiche::h3::Config::new() {
-                Ok(config) => config,
-                Err(e) => {
-                    let _ = sender.try_send(crate::http::HttpChunk::Error(
-                        format!("H3 config creation failed: {e}")
-                    ));
-                    return Err(());
-                }
-            };
-            
-            match quiche::h3::Connection::with_transport(conn, &h3_config) {
-                Ok(h3) => *h3_opt = Some(h3),
-                Err(e) => {
-                    let _ = sender.try_send(crate::http::HttpChunk::Error(
-                        format!("H3 connection creation failed: {e}")
-                    ));
-                    return Err(());
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn process_h3_request(
-        sender: &ystream::AsyncStreamSender<crate::http::HttpChunk, 1024>,
-        h3: &mut quiche::h3::Connection,
-        conn: &mut quiche::Connection,
-        request_data: &[u8],
-    ) {
-        // DEPRECATED: This method assumes raw request data contains HTTP/1.1 format
-        // Use send_request_separated with structured components instead
-        let headers = extract_headers_from_data(request_data);
+        // Create response channel
+        let (response_tx, response_rx) = crossbeam_channel::unbounded();
         
-        match h3.send_request(conn, &headers, false) {
-            Ok(created_stream_id) => {
-                if let Err(()) = Self::send_request_body(sender, h3, conn, created_stream_id, request_data) {
-                    return;
-                }
-                Self::poll_for_response(sender, h3, conn, created_stream_id);
-            },
-            Err(e) => {
-                emit!(sender, crate::http::HttpChunk::Error(
-                    format!("H3 send_request failed: {e}")
-                ));
-            }
-        }
-    }
-
-    fn send_request_body(
-        sender: &ystream::AsyncStreamSender<crate::http::HttpChunk, 1024>,
-        h3: &mut quiche::h3::Connection,
-        conn: &mut quiche::Connection,
-        stream_id: u64,
-        request_data: &[u8],
-    ) -> Result<(), ()> {
-        if !request_data.is_empty() {
-            match h3.send_body(conn, stream_id, request_data, true) {
-                Ok(bytes_sent) => {
-                    tracing::debug!(
-                        target: "quyc::protocols::h3",
-                        "H3 request body sent: {} bytes on stream {}", 
-                        bytes_sent, stream_id
-                    );
-                },
-                Err(quiche::h3::Error::Done) => {
-                    tracing::warn!(
-                        target: "quyc::protocols::h3",
-                        "H3 send_body would block on stream {} - continuing without body", 
-                        stream_id
-                    );
-                },
-                Err(e) => {
-                    let _ = sender.try_send(crate::http::HttpChunk::Error(
-                        format!("H3 request body send failed on stream {stream_id}: {e}")
-                    ));
-                    return Err(());
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn poll_for_response(
-        sender: &ystream::AsyncStreamSender<crate::http::HttpChunk, 1024>,
-        h3: &mut quiche::h3::Connection,
-        conn: &mut quiche::Connection,
-        stream_id: u64,
-    ) {
-        loop {
-            match h3.poll(conn) {
-                Ok((sid, quiche::h3::Event::Headers { list, .. })) if sid == stream_id => {
-                    Self::handle_response_headers(sender, &list);
-                },
-                Ok((sid, quiche::h3::Event::Data)) if sid == stream_id => {
-                    if let Err(()) = Self::handle_response_data(sender, h3, conn, sid) {
-                        break;
-                    }
-                },
-                Ok((sid, quiche::h3::Event::Finished)) if sid == stream_id => {
-                    emit!(sender, crate::http::HttpChunk::End);
-                    break;
-                },
-                Err(quiche::h3::Error::Done) => {
-                    if conn.is_closed() { break; }
-                },
-                Err(e) => {
-                    emit!(sender, crate::http::HttpChunk::Error(
-                        format!("H3 poll failed: {e}")
-                    ));
-                    break;
-                },
-                _ => {},
-            }
-        }
-    }
-
-    fn handle_response_headers(
-        sender: &ystream::AsyncStreamSender<crate::http::HttpChunk, 1024>,
-        headers: &[quiche::h3::Header],
-    ) {
-        let mut status_code = http::StatusCode::OK; // Default fallback
-        let mut headers_map = http::HeaderMap::new();
+        // Create H3Request using the request sender's validated construction
+        let request_result = super::request_sender::H3RequestSender::create_request(
+            method,
+            uri,
+            headers,
+            body_vec,
+            response_tx,
+        );
         
-        for h in headers {
-            let name_bytes = h.name();
-            let value_bytes = h.value();
-            
-            // Check for :status pseudo-header
-            if name_bytes == b":status" {
-                if let Ok(status_str) = std::str::from_utf8(value_bytes)
-                    && let Ok(status_u16) = status_str.parse::<u16>()
-                        && let Ok(parsed_status) = http::StatusCode::from_u16(status_u16) {
-                            status_code = parsed_status;
+        match request_result {
+            Ok(request) => {
+                // Send request via channel to H3ConnectionManager
+                if let Err(send_error) = self.request_sender.try_send(request) {
+                    // Return error stream if sending fails
+                    return AsyncStream::with_channel(move |sender| {
+                        emit!(sender, crate::http::HttpChunk::Error(
+                            format!("Request sending failed: {send_error}")
+                        ));
+                    });
+                }
+                
+                // Convert response receiver to AsyncStream
+                AsyncStream::with_channel(move |sender| {
+                    while let Ok(chunk_result) = response_rx.recv() {
+                        match chunk_result {
+                            Ok(chunk) => {
+                                let is_end = matches!(chunk, crate::http::HttpChunk::End);
+                                emit!(sender, chunk);
+                                if is_end {
+                                    break;
+                                }
+                            }
+                            Err(error) => {
+                                emit!(sender, crate::http::HttpChunk::Error(error.to_string()));
+                                break;
+                            }
                         }
-            } else {
-                // Regular headers (not pseudo-headers)
-                if !name_bytes.starts_with(b":")
-                    && let (Ok(name), Ok(value)) = (
-                        http::HeaderName::from_bytes(name_bytes),
-                        http::HeaderValue::from_bytes(value_bytes)
-                    ) {
-                        headers_map.insert(name, value);
                     }
+                })
+            }
+            Err(validation_error) => {
+                // Return error stream for invalid requests
+                AsyncStream::with_channel(move |sender| {
+                    emit!(sender, crate::http::HttpChunk::Error(
+                        format!("Request validation failed: {validation_error}")
+                    ));
+                })
             }
         }
-        
-        emit!(sender, crate::http::HttpChunk::Headers(status_code, headers_map));
     }
 
-    fn handle_response_data(
-        sender: &ystream::AsyncStreamSender<crate::http::HttpChunk, 1024>,
-        h3: &mut quiche::h3::Connection,
-        conn: &mut quiche::Connection,
-        stream_id: u64,
-    ) -> Result<(), ()> {
-        let mut buffer = vec![0; 4096];
-        match h3.recv_body(conn, stream_id, &mut buffer) {
-            Ok(len) => {
-                buffer.truncate(len);
-                let _ = sender.try_send(crate::http::HttpChunk::Data(bytes::Bytes::from(buffer)));
-            },
-            Err(quiche::h3::Error::Done) => {},
-            Err(e) => {
-                let _ = sender.try_send(crate::http::HttpChunk::Error(
-                    format!("H3 recv_body failed: {e}")
-                ));
-                return Err(());
-            }
-        }
-        Ok(())
-    }
+
+
+
+
+
+
+
+
+
+
+
 }

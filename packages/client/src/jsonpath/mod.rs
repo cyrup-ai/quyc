@@ -102,6 +102,199 @@ use serde::de::DeserializeOwned;
 use ystream::prelude::MessageChunk;
 use ystream::{AsyncStream, AsyncStreamSender};
 
+/// Create and initialize `JSONPath` components for streaming processing
+///
+/// Sets up all required components for `JSONPath` evaluation:
+/// - Creates `JsonArrayStream` with the expression
+/// - Compiles `JSONPath` expression for evaluation
+/// - Initializes state machine
+/// - Creates core evaluator
+///
+/// # Arguments
+/// * `jsonpath_expr` - `JSONPath` expression to compile and setup
+///
+/// # Returns
+/// Result containing initialized components or error message
+fn create_jsonpath_components<T>(
+    jsonpath_expr: &str,
+) -> Result<(JsonArrayStream<T>, JsonPathExpression, CoreJsonPathEvaluator), String>
+where
+    T: DeserializeOwned + MessageChunk + Default + Send + 'static,
+{
+    // Create JsonArrayStream
+    let mut json_array_stream = JsonArrayStream::<T>::new(jsonpath_expr).map_err(|e| {
+        format!("JSONPath stream creation failed: {e} for expression: {jsonpath_expr}")
+    })?;
+    log::debug!("JSONPath created JsonArrayStream for expression: '{jsonpath_expr}'");
+
+    // Compile JSONPath expression
+    let compiled_expr = JsonPathParser::compile(jsonpath_expr).map_err(|e| {
+        format!("JSONPath compilation failed: {e} for expression: {jsonpath_expr}")
+    })?;
+    log::debug!("JSONPath compilation successful for: '{jsonpath_expr}'");
+
+    // Initialize state machine
+    json_array_stream.initialize_state(compiled_expr.clone());
+    log::debug!("JSONPath initialized state machine");
+
+    // Create evaluator
+    let evaluator = CoreJsonPathEvaluator::new(jsonpath_expr).map_err(|e| {
+        format!("Failed to create JSONPath evaluator: {e}")
+    })?;
+    log::debug!("JSONPath evaluator created successfully");
+
+    Ok((json_array_stream, compiled_expr, evaluator))
+}
+
+/// Process object boundaries found in the JSON stream
+///
+/// For each boundary, extracts object bytes, parses JSON, evaluates `JSONPath`,
+/// deserializes matches, and emits results through the stream sender.
+///
+/// # Arguments
+/// * `boundaries` - Object boundaries found by state machine
+/// * `buffer_bytes_vec` - Current buffer content
+/// * `evaluator` - `JSONPath` evaluator for matching
+/// * `sender` - Stream sender for emitting results
+///
+/// # Returns
+/// Ok(()) if processing succeeded, Err(()) if sender was closed
+fn process_chunk_boundaries<T>(
+    boundaries: Vec<crate::jsonpath::state_machine::ObjectBoundary>,
+    buffer_bytes_vec: &[u8],
+    evaluator: &CoreJsonPathEvaluator,
+    sender: &AsyncStreamSender<T>,
+) -> Result<(), ()>
+where
+    T: DeserializeOwned + MessageChunk + Default + Send + 'static,
+{
+    // Process each complete object found
+    for boundary in boundaries {
+        // Extract object bytes from buffer
+        let object_bytes = &buffer_bytes_vec[boundary.start..boundary.end];
+        log::debug!(
+            "JSONPath processing object boundary: {}..{} ({} bytes)",
+            boundary.start,
+            boundary.end,
+            object_bytes.len()
+        );
+
+        // Try to parse as JSON value
+        match serde_json::from_slice::<serde_json::Value>(object_bytes) {
+            Ok(json_value) => {
+                log::debug!("JSONPath successfully parsed JSON object");
+                // Evaluate JSONPath against this object
+                match evaluator.evaluate(&json_value) {
+                    Ok(matches) => {
+                        log::debug!("JSONPath evaluation found {} matches", matches.len());
+                        // Process each matching value
+                        for matched_value in matches {
+                            // Deserialize to target type
+                            match serde_json::from_value::<T>(matched_value) {
+                                Ok(typed_obj) => {
+                                    log::debug!(
+                                        "JSONPath successfully deserialized match to target type"
+                                    );
+                                    // Emit through AsyncStream
+                                    if sender.send(typed_obj).is_err() {
+                                        // Stream closed by consumer
+                                        log::debug!("JSONPath stream closed by consumer");
+                                        return Err(());
+                                    }
+                                }
+                                Err(e) => {
+                                    log::debug!("Failed to deserialize matched object: {e}");
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        log::debug!("JSONPath evaluation error: {e}");
+                    }
+                }
+            }
+            Err(e) => {
+                log::debug!("Failed to parse JSON object: {e}");
+                // Continue processing - might be incomplete JSON
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Process body stream chunks through `JSONPath` infrastructure
+///
+/// Main processing loop that:
+/// - Iterates through body chunks
+/// - Appends chunks to buffer
+/// - Processes bytes to find object boundaries
+/// - Handles boundary processing and buffer cleanup
+///
+/// # Arguments
+/// * `body_stream` - HTTP response body stream
+/// * `json_array_stream` - `JSONPath` array stream processor
+/// * `evaluator` - `JSONPath` evaluator for matching
+/// * `sender` - Stream sender for emitting results
+fn process_body_stream<T>(
+    body_stream: ystream::AsyncStream<crate::http::response::HttpBodyChunk, 1024>,
+    mut json_array_stream: JsonArrayStream<T>,
+    evaluator: &CoreJsonPathEvaluator,
+    sender: &AsyncStreamSender<T>,
+) where
+    T: DeserializeOwned + MessageChunk + Default + Send + 'static,
+{
+    let mut total_bytes_processed = 0usize;
+    let mut chunk_count = 0usize;
+    log::debug!("JSONPath starting chunk processing with direct iteration pattern");
+
+    // Process chunks as they arrive from the body stream
+    for body_chunk in body_stream {
+        chunk_count += 1;
+        log::debug!("JSONPath received body chunk #{chunk_count}");
+        
+        // Check if this is the final chunk
+        if body_chunk.is_final && body_chunk.data.is_empty() {
+            log::debug!("JSONPath received final chunk, breaking loop");
+            break;
+        }
+
+        // Get the data from the body chunk
+        let chunk_data = body_chunk.data;
+        let chunk_len = chunk_data.len();
+        log::debug!("JSONPath processing chunk of {chunk_len} bytes");
+
+        // Feed chunk to buffer
+        if let Err(e) = json_array_stream.append_chunk(&chunk_data) {
+            log::error!("Failed to append chunk to buffer: {e}");
+            return;
+        }
+
+        // Get current buffer content as a Vec to avoid borrowing conflicts
+        let buffer_bytes_vec = json_array_stream.buffer_as_bytes().to_vec();
+        log::debug!("JSONPath buffer now contains {} bytes", buffer_bytes_vec.len());
+
+        // Process through state machine to find object boundaries
+        let boundaries = json_array_stream.process_bytes(&buffer_bytes_vec, total_bytes_processed);
+        log::debug!("JSONPath found {} object boundaries in chunk", boundaries.len());
+
+        total_bytes_processed += chunk_len;
+
+        // Process boundaries and handle early return if sender is closed
+        if process_chunk_boundaries(boundaries, &buffer_bytes_vec, evaluator, sender).is_err() {
+            return;
+        }
+
+        // Clear processed bytes from buffer after boundary processing
+        let bytes_to_consume = buffer_bytes_vec.len();
+        if let Err(e) = json_array_stream.consume_bytes(bytes_to_consume) {
+            log::error!("Failed to consume bytes during boundary processing: {e}");
+            break;
+        }
+    }
+    
+    log::debug!("JSONPath finished processing, total chunks received: {chunk_count}");
+}
+
 /// Process an HTTP response through `JSONPath` streaming infrastructure
 ///
 /// This is the main entry point that coordinates all `JSONPath` components:
@@ -130,167 +323,21 @@ where
     log::debug!("JSONPath process_response called with expression: '{jsonpath_expr}'");
 
     AsyncStream::with_channel(move |sender: AsyncStreamSender<T>| {
-        // 1. Extract body stream from response
+        // Extract body stream from response
         let body_stream = response.into_body_stream();
         log::debug!("JSONPath extracted body stream from response");
-        
-        // Debug: Check if body stream is empty by trying to peek at first chunk
-        let mut chunk_count = 0usize;
-        log::debug!("JSONPath checking body stream for chunks...");
 
-        // 2. Create JSONPath components with the expression
-        let mut json_array_stream = match JsonArrayStream::<T>::new(&jsonpath_expr) {
-            Ok(stream) => {
-                log::debug!("JSONPath created JsonArrayStream for expression: '{jsonpath_expr}'");
-                stream
-            }
+        // Create and initialize JSONPath components
+        let (json_array_stream, _compiled_expr, evaluator) = match create_jsonpath_components::<T>(&jsonpath_expr) {
+            Ok(components) => components,
             Err(e) => {
-                log::error!("JSONPath stream creation failed: {e} for expression: {jsonpath_expr}");
-                // Return early on invalid JSONPath
+                log::error!("{e}");
                 return;
             }
         };
 
-        // 3. Compile JSONPath expression once (for evaluator)
-        let compiled_expr = match JsonPathParser::compile(&jsonpath_expr) {
-            Ok(expr) => {
-                log::debug!("JSONPath compilation successful for: '{jsonpath_expr}'");
-                expr
-            }
-            Err(e) => {
-                log::error!("JSONPath compilation failed: {e} for expression: {jsonpath_expr}");
-                // Return early on invalid JSONPath
-                return;
-            }
-        };
-
-        // 4. Initialize state machine with compiled expression
-        json_array_stream.initialize_state(compiled_expr.clone());
-        log::debug!("JSONPath initialized state machine");
-
-        // 5. Create evaluator for matching
-        let evaluator = match CoreJsonPathEvaluator::new(&jsonpath_expr) {
-            Ok(eval) => {
-                log::debug!("JSONPath evaluator created successfully");
-                eval
-            }
-            Err(e) => {
-                log::error!("Failed to create JSONPath evaluator: {e}");
-                return;
-            }
-        };
-
-        // 6. Process each body chunk through the infrastructure directly
-        let mut total_bytes_processed = 0usize;
-        log::debug!("JSONPath starting chunk processing with direct iteration pattern");
-
-        // Process chunks as they arrive from the body stream
-        for body_chunk in body_stream {
-            chunk_count += 1;
-            log::debug!("JSONPath received body chunk #{chunk_count}");
-            // Check if this is the final chunk
-            if body_chunk.is_final && body_chunk.data.is_empty() {
-                log::debug!("JSONPath received final chunk, breaking loop");
-                break;
-            }
-
-            // Get the data from the body chunk
-            let chunk_data = body_chunk.data;
-            let chunk_len = chunk_data.len();
-            log::debug!("JSONPath processing chunk of {chunk_len} bytes");
-
-            // Feed chunk to buffer
-            if let Err(e) = json_array_stream.append_chunk(&chunk_data) {
-                log::error!("Failed to append chunk to buffer: {e}");
-                return;
-            }
-
-            // Get current buffer content as a Vec to avoid borrowing conflicts
-            let buffer_bytes_vec = json_array_stream.buffer_as_bytes().to_vec();
-            log::debug!(
-                "JSONPath buffer now contains {} bytes",
-                buffer_bytes_vec.len()
-            );
-
-            // Process through state machine to find object boundaries
-            let boundaries =
-                json_array_stream.process_bytes(&buffer_bytes_vec, total_bytes_processed);
-            log::debug!(
-                "JSONPath found {} object boundaries in chunk",
-                boundaries.len()
-            );
-
-            total_bytes_processed += chunk_len;
-
-            // For each complete object found
-            for boundary in boundaries {
-                // Extract object bytes from buffer
-                let object_bytes = &buffer_bytes_vec[boundary.start..boundary.end];
-                log::debug!(
-                    "JSONPath processing object boundary: {}..{} ({} bytes)",
-                    boundary.start,
-                    boundary.end,
-                    object_bytes.len()
-                );
-
-                // Try to parse as JSON value
-                match serde_json::from_slice::<serde_json::Value>(object_bytes) {
-                    Ok(json_value) => {
-                        log::debug!("JSONPath successfully parsed JSON object");
-                        // Evaluate JSONPath against this object
-                        match evaluator.evaluate(&json_value) {
-                            Ok(matches) => {
-                                log::debug!(
-                                    "JSONPath evaluation found {} matches",
-                                    matches.len()
-                                );
-                                // Process each matching value
-                                for matched_value in matches {
-                                    // Deserialize to target type
-                                    match serde_json::from_value::<T>(matched_value) {
-                                        Ok(typed_obj) => {
-                                            log::debug!(
-                                                "JSONPath successfully deserialized match to target type"
-                                            );
-                                            // Emit through AsyncStream
-                                            if sender.send(typed_obj).is_err() {
-                                                // Stream closed by consumer
-                                                log::debug!(
-                                                    "JSONPath stream closed by consumer"
-                                                );
-                                                return;
-                                            }
-                                        }
-                                        Err(e) => {
-                                            log::debug!(
-                                                "Failed to deserialize matched object: {e}"
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                log::debug!("JSONPath evaluation error: {e}");
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        log::debug!("Failed to parse JSON object: {e}");
-                        // Continue processing - might be incomplete JSON
-                    }
-                }
-
-                // Clear processed bytes from buffer
-                if let Err(e) = json_array_stream.consume_bytes(boundary.end) {
-                    log::error!("Failed to consume bytes during boundary processing: {}", e);
-                    break; // Exit processing loop on buffer error
-                }
-            }
-        }
-        
-        log::debug!("JSONPath finished processing, total chunks received: {chunk_count}");
-
-
+        // Process the body stream through JSONPath infrastructure
+        process_body_stream(body_stream, json_array_stream, &evaluator, &sender);
     })
 }
 

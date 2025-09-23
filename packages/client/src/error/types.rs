@@ -154,8 +154,9 @@ impl Error {
         self
     }
 
-    #[allow(dead_code)]
-    pub(super) fn kind(&self) -> &Kind {
+    /// Get the error kind
+    #[must_use]
+    pub fn kind(&self) -> &Kind {
         &self.inner.kind
     }
     

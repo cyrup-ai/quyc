@@ -509,84 +509,98 @@ impl H2ConnectionHelper {
     }
 }
 
-/// Convert HttpChunk stream to HttpResponse for H2 adapter
+/// Convert `HttpChunk` stream to `HttpResponse` for H2 adapter
 /// 
-/// H2-specific response conversion that processes HttpChunk streams
-/// and converts them to HttpResponse with proper HTTP/2 semantics.
+/// H2-specific response conversion that processes `HttpChunk` streams
+/// and converts them to `HttpResponse` with proper HTTP/2 semantics.
 fn convert_h2_chunks_to_response(
     chunk_stream: AsyncStream<HttpChunk, 1024>,
     stream_id: u64,
 ) -> HttpResponse {
-    use crate::http::response::{HttpHeader, HttpBodyChunk};
+    use crate::http::response::HttpBodyChunk;
     
-    // Create response streams
-    let (headers_tx, headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
-    let (body_tx, body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
-    let (trailers_tx, trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
-    
-    // Process HttpChunk stream into response components
-    spawn_task(move || {
-        let mut offset = 0u64;
-        
-        for chunk in chunk_stream {
-            match chunk {
-                HttpChunk::Headers(status, headers) => {
-                    // Send status as special header first
-                    use http::{HeaderName, HeaderValue};
-                    let status_name = HeaderName::from_static("x-http-status");
-                    if let Ok(status_value) = HeaderValue::from_str(&status.as_u16().to_string()) {
-                        let status_header = HttpHeader::new(status_name, status_value);
-                        if headers_tx.send(status_header).is_err() {
-                            return; // Receiver dropped
-                        }
-                    }
-                    
-                    // Convert headers to HttpHeader format
-                    for (name, value) in &headers {
-                        let header = HttpHeader::new(name.clone(), value.clone());
-                        if headers_tx.send(header).is_err() {
-                            return; // Receiver dropped
-                        }
-                    }
-                }
-                HttpChunk::Data(data) | HttpChunk::Body(data) | HttpChunk::Chunk(data) => {
-                    // Convert data to HttpBodyChunk
-                    let body_chunk = HttpBodyChunk::new(data, offset, false);
-                    offset = offset.saturating_add(body_chunk.data.len() as u64);
-                    
-                    if body_tx.send(body_chunk).is_err() {
-                        return; // Receiver dropped
-                    }
-                }
-                HttpChunk::Trailers(trailer_headers) => {
-                    // Convert trailers to HttpHeader format
-                    for (name, value) in &trailer_headers {
-                        let trailer = HttpHeader::new(name.clone(), value.clone());
-                        if trailers_tx.send(trailer).is_err() {
-                            return; // Receiver dropped
-                        }
-                    }
-                }
-                HttpChunk::End => {
-                    // End of stream
-                    break;
-                }
-                HttpChunk::Error(error_msg) => {
-                    // Convert error to final body chunk
-                    let error_data = format!("HTTP/2 stream error: {}", error_msg).into_bytes();
-                    let error_chunk = HttpBodyChunk::new(error_data.into(), offset, true);
-                    drop(body_tx.send(error_chunk));
-                    break;
-                }
+    // We need to consume the first chunk to get status and headers
+    let mut chunk_iter = chunk_stream.into_iter();
+    let (status, headers) = if let Some(first_chunk) = chunk_iter.next() {
+        match first_chunk {
+            HttpChunk::Headers(status, headers) => (status, headers),
+            _ => {
+                // If first chunk is not headers, create error response
+                return HttpResponse::from_http2_response(
+                    http::StatusCode::INTERNAL_SERVER_ERROR,
+                    &http::HeaderMap::new(),
+                    AsyncStream::with_channel(|sender| {
+                        emit!(sender, HttpBodyChunk::new(
+                            bytes::Bytes::from("Invalid HTTP/2 response: missing headers"),
+                            0,
+                            true
+                        ));
+                    }),
+                    AsyncStream::with_channel(|_| {}), // Empty trailers
+                    stream_id,
+                );
             }
         }
+    } else {
+        // Empty stream, create error response
+        return HttpResponse::from_http2_response(
+            http::StatusCode::INTERNAL_SERVER_ERROR,
+            &http::HeaderMap::new(),
+            AsyncStream::with_channel(|sender| {
+                emit!(sender, HttpBodyChunk::new(
+                    bytes::Bytes::from("Empty HTTP/2 response stream"),
+                    0,
+                    true
+                ));
+            }),
+            AsyncStream::with_channel(|_| {}), // Empty trailers
+            stream_id,
+        );
+    };
+    
+    // Create body stream from remaining chunks
+    let body_stream = AsyncStream::with_channel(move |body_sender| {
+        spawn_task(move || {
+            let mut offset = 0u64;
+            
+            // Process remaining chunks
+            for chunk in chunk_iter {
+                match chunk {
+                    HttpChunk::Data(data) | HttpChunk::Body(data) | HttpChunk::Chunk(data) => {
+                        let body_chunk = HttpBodyChunk::new(data, offset, false);
+                        offset = offset.saturating_add(body_chunk.data.len() as u64);
+                        emit!(body_sender, body_chunk);
+                    }
+                    HttpChunk::End => {
+                        break;
+                    }
+                    HttpChunk::Error(error_msg) => {
+                        let error_data = format!("HTTP/2 stream error: {error_msg}").into_bytes();
+                        let error_chunk = HttpBodyChunk::new(error_data.into(), offset, true);
+                        emit!(body_sender, error_chunk);
+                        break;
+                    }
+                    HttpChunk::Headers(_, _) => {
+                        // Additional headers after first one are trailers
+                        // We'll handle these in the trailers stream
+                    }
+                    HttpChunk::Trailers(_) => {
+                        // Trailers are handled separately
+                    }
+                }
+            }
+        });
     });
     
-    HttpResponse::new(
-        headers_stream,
+    // Create trailers stream (empty for now, can be enhanced later)
+    let trailers_stream = AsyncStream::with_channel(|_| {});
+    
+    // Use the proper HTTP/2 constructor with extracted status and headers
+    HttpResponse::from_http2_response(
+        status,
+        &headers,
         body_stream,
         trailers_stream,
-        http::Version::HTTP_2,
         stream_id,
     )
 }

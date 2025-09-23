@@ -273,8 +273,14 @@ fn launch_request_task(
         let url_string = format!("{}://{}{}", url.scheme(), 
             url.host_str().unwrap_or("localhost"), url.path());
         
+        // Clone values before they're moved to create_request_for_serialization
+        let method_for_response = method.clone();
+        let url_for_response = url.clone();
+        let headers_for_response = headers.clone();
+        let body_data_for_response = body_data.clone();
+        
         let request_for_serialization = match create_request_for_serialization(
-            method, &url_string, headers, body_data
+            method.clone(), &url_string, headers.clone(), body_data.clone()
         ) {
             Ok(req) => req,
             Err(error_msg) => {
@@ -291,6 +297,13 @@ fn launch_request_task(
             }
         };
         
+        // Log serialized request for HTTP/3 debugging
+        tracing::debug!(
+            target: "quyc::protocols::h3",
+            "HTTP/3 request serialized: {} bytes", 
+            serialized_request.len()
+        );
+        
         let response_params = ResponseStreamParams {
             headers_tx: &params.headers_tx,
             body_tx: &params.body_tx,
@@ -298,8 +311,17 @@ fn launch_request_task(
             middleware_stack: &params.middleware_stack,
             context: &params.context,
         };
+        // Convert RequestBody to bytes for HTTP/3 transport
+        let body_bytes = body_data_for_response.and_then(convert_request_body_to_bytes);
+        
         process_response_stream(
-            &params.h3_connection, &serialized_request, params.stream_id, &config_clone, &response_params
+            &params.h3_connection, 
+            method_for_response, 
+            url_for_response, 
+            headers_for_response, 
+            body_bytes, 
+            &config_clone, 
+            &response_params
         );
     });
 }
@@ -340,12 +362,14 @@ struct ResponseStreamParams<'a> {
 /// Process the response stream and forward chunks to appropriate channels
 fn process_response_stream(
     h3_connection: &H3Connection,
-    serialized_request: &[u8],
-    stream_id: u64,
+    method: http::Method,
+    url: url::Url,
+    headers: http::HeaderMap,
+    body: Option<bytes::Bytes>,
     config: &H3Config,
     params: &ResponseStreamParams,
 ) {
-    let response_stream = h3_connection.send_request(serialized_request, stream_id);
+    let response_stream = h3_connection.send_request(method, url, headers, body);
     let mut response_headers = http::HeaderMap::new();
     let mut compression_algorithm = None;
     
@@ -757,10 +781,10 @@ fn convert_streaming_body_to_bytes_lock_free(
     serialize_streaming_body_bridge(stream, config)
 }
 
-/// Convert HttpChunk stream to HttpResponse for H3 adapter
+/// Convert `HttpChunk` stream to `HttpResponse` for H3 adapter
 /// 
-/// H3-specific response conversion that processes HttpChunk streams
-/// and converts them to HttpResponse with proper HTTP/3 semantics.
+/// H3-specific response conversion that processes `HttpChunk` streams
+/// and converts them to `HttpResponse` with proper HTTP/3 semantics.
 fn convert_h3_chunks_to_response(
     chunk_stream: AsyncStream<HttpChunk, 1024>,
     stream_id: u64,
@@ -821,7 +845,7 @@ fn convert_h3_chunks_to_response(
                 }
                 HttpChunk::Error(error_msg) => {
                     // Convert error to final body chunk
-                    let error_data = format!("HTTP/3 stream error: {}", error_msg).into_bytes();
+                    let error_data = format!("HTTP/3 stream error: {error_msg}").into_bytes();
                     let error_chunk = HttpBodyChunk::new(error_data.into(), offset, true);
                     drop(body_tx.send(error_chunk));
                     break;
@@ -837,4 +861,35 @@ fn convert_h3_chunks_to_response(
         http::Version::HTTP_3,
         stream_id,
     )
+}
+
+/// Convert `RequestBody` to bytes for HTTP/3 transport
+fn convert_request_body_to_bytes(body: crate::http::request::types::RequestBody) -> Option<bytes::Bytes> {
+    use crate::http::request::types::RequestBody;
+    
+    match body {
+        RequestBody::Bytes(bytes) => Some(bytes),
+        RequestBody::Text(text) => Some(bytes::Bytes::from(text)),
+        RequestBody::Json(json) => {
+            match serde_json::to_vec(&json) {
+                Ok(vec) => Some(bytes::Bytes::from(vec)),
+                Err(_) => None,
+            }
+        },
+        RequestBody::Form(form) => {
+            match serde_urlencoded::to_string(&form) {
+                Ok(string) => Some(bytes::Bytes::from(string)),
+                Err(_) => None,
+            }
+        },
+        RequestBody::Multipart(_) => {
+            // For multipart, we'd need to build the multipart body
+            // For now, return None (empty body)
+            None
+        },
+        RequestBody::Stream(_) => {
+            // Stream bodies cannot be converted to bytes directly
+            None
+        },
+    }
 }

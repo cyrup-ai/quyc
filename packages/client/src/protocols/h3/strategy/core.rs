@@ -228,7 +228,7 @@ impl ProtocolStrategy for H3Strategy {
                 
                 // Use H3-specific internal response converter with direct status/headers
                 let stream_id = NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst);
-                H3Strategy::convert_h3_response_internal(status, response_headers, body_stream, stream_id)
+                H3Strategy::convert_h3_response_internal(status, &response_headers, body_stream, stream_id)
             }
             Err(e) => {
                 log::error!("HTTP/3 strategy: execute_with_runtime failed: {e}");
@@ -240,7 +240,7 @@ impl ProtocolStrategy for H3Strategy {
                     emit!(sender, HttpChunk::End);
                 });
                 let stream_id = NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst);
-                H3Strategy::convert_h3_response_internal(error_status, error_headers, error_stream, stream_id)
+                H3Strategy::convert_h3_response_internal(error_status, &error_headers, error_stream, stream_id)
             }
         }
     }
@@ -296,7 +296,7 @@ impl H3Strategy {
                 log::debug!("HTTP/3 execute_with_runtime: Success - status={}, headers={}", status, headers.len());
             }
             Err(e) => {
-                log::error!("HTTP/3 execute_with_runtime: Error - {}", e);
+                log::error!("HTTP/3 execute_with_runtime: Error - {e}");
             }
         }
         
@@ -313,7 +313,7 @@ impl H3Strategy {
         body_data: Option<crate::http::request::RequestBody>,
         h3_config: &H3Config,
     ) -> Result<(http::StatusCode, http::HeaderMap, AsyncStream<crate::http::HttpChunk, 1024>), String> {
-        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Starting for {}:{}", host, port);
+        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Starting for {host}:{port}");
         
         // Create QUIC config - this is synchronous
         log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Creating QUIC config");
@@ -328,9 +328,9 @@ impl H3Strategy {
         let scid = generate_connection_id();
         let peer_addr = format!("{host}:{port}").parse()
             .map_err(|e| format!("Peer address parse error: {e}"))?;
-        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Peer address parsed: {}", peer_addr);
+        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Peer address parsed: {peer_addr}");
         let local_addr = Self::resolve_local_address(h3_config, &peer_addr);
-        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Local address resolved: {}", local_addr);
+        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Local address resolved: {local_addr}");
 
         let quic_conn = quiche::connect(None, &scid, local_addr, peer_addr, &mut quic_config)
             .map_err(|e| format!("QUIC connection failed: {e}"))?;
@@ -371,7 +371,7 @@ impl H3Strategy {
     /// that handles QUIC binary frames directly with proper flow control and lazy parsing.
     fn convert_h3_response_internal(
         _status: http::StatusCode,
-        headers: http::HeaderMap,
+        headers: &http::HeaderMap,
         body_stream: AsyncStream<HttpChunk, 1024>,
         stream_id: u64,
     ) -> HttpResponse {
@@ -434,7 +434,7 @@ impl H3Strategy {
                         }
                         
                         // Cooperative yielding for high-throughput QUIC processing
-                        if frame_count % 50 == 0 {
+                        if frame_count.is_multiple_of(50) {
                             std::thread::yield_now();
                         }
                     }
@@ -451,17 +451,15 @@ impl H3Strategy {
                         }
                     }
                     HttpChunk::End => {
-                        log::debug!("H3 frame #{frame_id}: Completed processing {} frames, {} bytes total", 
-                            frame_count, total_bytes);
+                        log::debug!("H3 frame #{frame_id}: Completed processing {frame_count} frames, {total_bytes} bytes total");
                         break;
                     }
                     HttpChunk::Error(error_msg) => {
                         // SUBTASK 4: QUIC-specific error handling without unwrap/expect
-                        log::error!("H3 frame #{frame_id}: QUIC stream error after {} frames: {}", 
-                            frame_count, error_msg);
+                        log::error!("H3 frame #{frame_id}: QUIC stream error after {frame_count} frames: {error_msg}");
                         
                         // Convert QUIC error to appropriate response format
-                        let error_data = format!("HTTP/3 QUIC stream error: {}", error_msg).into_bytes();
+                        let error_data = format!("HTTP/3 QUIC stream error: {error_msg}").into_bytes();
                         let error_chunk = HttpBodyChunk::new(error_data.into(), total_bytes, true);
                         let _ = body_tx.send(error_chunk); // Ignore channel close errors
                         break;
@@ -590,10 +588,11 @@ fn serialize_multipart_form_data(
         body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         
         // Write Content-Disposition header
+        let field_name = &field.name;
         let disposition = if let Some(filename) = &field.filename {
-            format!("Content-Disposition: form-data; name=\"{}\"; filename=\"{filename}\"\r\n", field.name)
+            format!("Content-Disposition: form-data; name=\"{field_name}\"; filename=\"{filename}\"\r\n")
         } else {
-            format!("Content-Disposition: form-data; name=\"{}\"\r\n", field.name)
+            format!("Content-Disposition: form-data; name=\"{field_name}\"\r\n")
         };
         body.extend_from_slice(disposition.as_bytes());
         

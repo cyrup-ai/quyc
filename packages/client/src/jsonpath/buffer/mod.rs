@@ -43,7 +43,10 @@ impl StreamBuffer {
         if bytes_consumed == 0 {
             return Err(BufferError::ZeroSizeOperation {
                 operation: "consume".to_string(),
-                context: format!("buffer_size={}", self.buffer.len()),
+                context: {
+                    let buffer_size = self.buffer.len();
+                    format!("buffer_size={buffer_size}")
+                },
             });
         }
 
@@ -67,7 +70,10 @@ impl StreamBuffer {
         if self.buffer.len() != expected_len {
             return Err(BufferError::CorruptionDetected {
                 expected_state: format!("length={expected_len}"),
-                actual_state: format!("length={}", self.buffer.len()),
+                actual_state: {
+                    let len = self.buffer.len();
+                    format!("length={len}")
+                },
                 context: "post-consume validation".to_string(),
             });
         }
@@ -175,7 +181,10 @@ impl StreamBuffer {
         // Additional validation for internal consistency
         if position > usize::try_from(self.total_processed).unwrap_or(usize::MAX) {
             return Err(BufferError::CorruptionDetected {
-                expected_state: format!("position <= {}", self.total_processed),
+                expected_state: {
+                    let total = self.total_processed;
+                    format!("position <= {total}")
+                },
                 actual_state: format!("position = {position}"),
                 context: "read_position consistency check".to_string(),
             });

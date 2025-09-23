@@ -10,6 +10,7 @@ use base64::engine::Engine;
 use x509_parser::prelude::*;
 
 // AsyncStream wrappers removed - using direct async methods per cryypt pattern
+use super::bootstrap_client::BootstrapHttpClient;
 use super::errors::TlsError;
 use super::types::{CrlCacheEntry, ParsedCertificate};
 
@@ -26,7 +27,7 @@ pub enum CrlStatus {
 #[derive(Clone)]
 pub struct CrlCache {
     cache: Arc<RwLock<std::collections::HashMap<String, CrlCacheEntry>>>,
-    http_client: crate::HttpClient,
+    http_client: BootstrapHttpClient,
     /// Cache hit statistics
     cache_hits: Arc<AtomicUsize>,
     /// Cache miss statistics
@@ -49,7 +50,7 @@ impl std::fmt::Debug for CrlCache {
 
 impl CrlCache {
     pub fn new() -> Self {
-        let http_client = crate::HttpClient::new();
+        let http_client = BootstrapHttpClient::new();
 
         Self {
             cache: Arc::new(RwLock::new(std::collections::HashMap::with_capacity(64))),

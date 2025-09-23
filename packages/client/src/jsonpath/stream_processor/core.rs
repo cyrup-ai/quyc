@@ -155,7 +155,8 @@ where
                     Poll::Ready(Some(Err(e))) => {
                         // Body error occurred
                         self.stats.record_processing_error();
-                        let error_msg = format!("HTTP body error: {}", e.into());
+                        let error = e.into();
+                        let error_msg = format!("HTTP body error: {error}");
                         handle_error!(
                             JsonPathError::new(
                                 &crate::jsonpath::error::ErrorKind::IoError, 

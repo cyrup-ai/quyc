@@ -77,7 +77,10 @@ pub(crate) fn parse_character_token(
         c if c.is_alphabetic() || c == '_' => Ok(parse_identifier(parser, chars, i)),
         _ => Err(invalid_expression_error(
             &parser.input,
-            format!("unexpected character '{}'", chars[i]),
+            {
+                let unexpected_char = chars[i];
+                format!("unexpected character '{unexpected_char}'")
+            },
             Some(i),
         )),
     }

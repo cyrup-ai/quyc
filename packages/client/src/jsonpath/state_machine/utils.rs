@@ -22,7 +22,7 @@ pub fn is_target_array(machine: &StreamStateMachine) -> bool {
         log::warn!("is_target_array: path_expression is None - this may indicate a setup issue");
     }
     
-    log::debug!("is_target_array result: {}", result);
+    log::debug!("is_target_array result: {result}");
     result
 }
 

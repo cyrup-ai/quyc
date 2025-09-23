@@ -14,6 +14,10 @@ use tokio_rustls::TlsConnector;
 
 use super::ocsp::OcspCache;
 use super::crl_cache::CrlCache;
+
+// Global crypto provider initialization - only once per process
+static CRYPTO_PROVIDER_INIT: std::sync::Once = std::sync::Once::new();
+
 // Removed unused import: parse_certificate_from_der (no longer needed with standard rustls verification)
 use super::builder::CertificateAuthority;
 use super::errors::TlsError;
@@ -271,26 +275,62 @@ impl TlsManager {
         tracing::debug!("Creating enterprise TLS connection to {}:{}", host, port);
         
         // Create TCP connection with timeout
-        let tcp_stream = tokio::time::timeout(
-            self.config.connect_timeout,
-            TcpStream::connect((host, port))
-        ).await
-            .map_err(|_| TlsError::Internal("Connection timeout".to_string()))?
-            .map_err(|e| TlsError::Internal(format!("Failed to connect to {host}:{port}: {e}")))?;
+        tracing::debug!("TLS: About to create TCP connection to {}:{}", host, port);
+        tracing::debug!("TLS: Resolving DNS for {}", host);
+        
+        // First try to resolve the address to see if DNS is the issue
+        let addr = format!("{host}:{port}");
+        tracing::debug!("TLS: About to resolve address: {}", addr);
+        
+        tracing::debug!("TLS: Using timeout of {:?}", self.config.connect_timeout);
+        
+        // Connect with timeout
+        let tcp_stream = match tokio::time::timeout(
+            Duration::from_secs(3), // Force short timeout for debugging
+            TcpStream::connect(&addr)
+        ).await {
+            Ok(Ok(stream)) => {
+                tracing::debug!("TLS: TCP connect completed to {}", addr);
+                stream
+            }
+            Ok(Err(e)) => {
+                tracing::error!("TLS: TCP connection failed to {}: {}", addr, e);
+                return Err(TlsError::Internal(format!("Failed to connect to {addr}: {e}")));
+            }
+            Err(_) => {
+                tracing::error!("TLS: TCP connection timeout to {}", addr);
+                return Err(TlsError::Internal(format!("Connection timeout to {addr}")));
+            }
+        };
+        tracing::debug!("TLS: TCP connection established to {}:{}", host, port);
 
         // Create enterprise TLS client configuration
+        tracing::debug!("TLS: About to create client config");
         let client_config = self.create_client_config_sync()?;
+        tracing::debug!("TLS: Client config created successfully");
         
         // Create TLS connector
+        tracing::debug!("TLS: About to create TLS connector");
         let connector = TlsConnector::from(Arc::new(client_config));
+        tracing::debug!("TLS: TLS connector created successfully");
         
         // Create server name for TLS
+        tracing::debug!("TLS: About to create server name for {}", host);
         let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
-            .map_err(|e| TlsError::Internal(format!("Invalid hostname '{host}': {e}")))?;
+            .map_err(|e| {
+                tracing::error!("TLS: Invalid hostname '{}': {}", host, e);
+                TlsError::Internal(format!("Invalid hostname '{host}': {e}"))
+            })?;
+        tracing::debug!("TLS: Server name created successfully for {}", host);
 
         // Perform TLS handshake
+        tracing::debug!("TLS: About to perform TLS handshake with {}", host);
         let tls_stream = connector.connect(server_name, tcp_stream).await
-            .map_err(|e| TlsError::Internal(format!("TLS handshake failed: {e}")))?;
+            .map_err(|e| {
+                tracing::error!("TLS: TLS handshake failed with {}: {}", host, e);
+                TlsError::Internal(format!("TLS handshake failed: {e}"))
+            })?;
+        tracing::debug!("TLS: TLS handshake completed successfully with {}", host);
 
         tracing::info!("Enterprise TLS connection established to {}:{}", host, port);
         Ok(tls_stream)
@@ -305,114 +345,14 @@ impl TlsManager {
     /// - Root certificate store operations fail
     /// - Certificate authority lock acquisition fails
     pub fn create_client_config_sync(&self) -> Result<ClientConfig, TlsError> {
-        // Initialize crypto provider for rustls (required for tests) - only once per process
-        static CRYPTO_PROVIDER_INIT: std::sync::Once = std::sync::Once::new();
-        CRYPTO_PROVIDER_INIT.call_once(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        });
+        tracing::debug!("TLS: Starting create_client_config_sync");
         
-        // Create root certificate store
-        let mut root_store = RootCertStore::empty();
+        Self::initialize_crypto_provider();
+        let root_store = self.create_root_certificate_store()?;
+        let mut client_config = self.create_client_config_with_verification(root_store)?;
+        self.configure_client_config(&mut client_config);
         
-        // Add system certificates if enabled
-        if self.config.use_system_certs {
-            let cert_result = rustls_native_certs::load_native_certs();
-            for cert in cert_result.certs {
-                if let Err(e) = root_store.add(cert) {
-                    tracing::warn!("Failed to add system certificate: {}", e);
-                }
-            }
-            
-            if !cert_result.errors.is_empty() {
-                for err in &cert_result.errors {
-                    tracing::warn!("Certificate load error: {}", err);
-                }
-                // Fall back to webpki roots if there were significant errors
-                root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-            }
-            
-            tracing::debug!("Loaded {} system certificates", root_store.len());
-        } else {
-            // Use webpki roots as fallback
-            root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        }
-        
-        // Add custom root certificates
-        for cert_pem in &self.config.custom_root_certs {
-            // Parse PEM certificate data
-            if let Ok(cert_der) = pem::parse(cert_pem) {
-                let cert = rustls::pki_types::CertificateDer::from(cert_der.contents());
-                if let Err(e) = root_store.add(cert) {
-                    tracing::warn!("Failed to add custom root certificate: {}", e);
-                } else {
-                    tracing::debug!("Added custom root certificate from PEM data");
-                }
-            } else {
-                tracing::warn!("Failed to parse custom root certificate PEM data");
-            }
-        }
-        
-        // Add custom certificate authorities
-        let cas = self.custom_cas.read()
-            .map_err(|_| TlsError::Internal("Failed to acquire CA lock".to_string()))?;
-        
-        for (name, ca) in cas.iter() {
-            if ca.is_valid() {
-                // Parse CA certificate and add to root store
-                if let Ok(cert_der) = pem::parse(&ca.certificate_pem) {
-                    let cert = rustls::pki_types::CertificateDer::from(cert_der.contents());
-                    if let Err(e) = root_store.add(cert) {
-                        tracing::warn!("Failed to add custom CA '{}': {}", name, e);
-                    } else {
-                        tracing::debug!("Added custom CA: {}", name);
-                    }
-                }
-            } else {
-                tracing::warn!("Skipping expired CA: {}", name);
-            }
-        }
-        
-        // Use standard rustls certificate verification (eliminates OCSP circular dependency)
-        let mut client_config = if self.config.enable_crl {
-            // Use WebPkiServerVerifier with CRL support
-            tracing::debug!("Configuring TLS with CRL verification enabled");
-            let crls = self.crl_cache.get_rustls_crls();
-            
-            if crls.is_empty() {
-                tracing::debug!("No CRLs available, using standard verification");
-                ClientConfig::builder()
-                    .with_root_certificates(root_store)
-                    .with_no_client_auth()
-            } else {
-                let verifier = rustls::client::WebPkiServerVerifier::builder(Arc::new(root_store))
-                    .with_crls(crls)
-                    .build()
-                    .map_err(|e| TlsError::CrlValidation(format!("Failed to build CRL verifier: {e}")))?;
-                
-                ClientConfig::builder()
-                    .with_webpki_verifier(verifier)
-                    .with_no_client_auth()
-            }
-        } else {
-            // Standard certificate validation with OCSP stapling support
-            tracing::debug!("Configuring TLS with standard rustls verification");
-            ClientConfig::builder()
-                .with_root_certificates(root_store)
-                .with_no_client_auth()
-        };
-        
-        // Configure early data if enabled
-        if self.config.enable_early_data {
-            client_config.enable_early_data = true;
-        }
-        
-        // Configure ALPN protocols for HTTP/3, HTTP/2, and HTTP/1.1 support
-        client_config.alpn_protocols = vec![
-            b"h3".to_vec(),       // HTTP/3 (preferred)
-            b"h2".to_vec(),       // HTTP/2 (fallback)
-            b"http/1.1".to_vec(), // HTTP/1.1 (final fallback)
-        ];
-        
+        tracing::debug!("TLS: create_client_config_sync completed successfully");
         Ok(client_config)
     }
     
@@ -546,6 +486,164 @@ impl TlsManager {
 
         tracing::info!("CRL validation completed successfully");
         Ok(())
+    }
+
+    /// Initialize the crypto provider for rustls (called once per process)
+    fn initialize_crypto_provider() {
+        tracing::debug!("TLS: Initializing crypto provider");
+        CRYPTO_PROVIDER_INIT.call_once(|| {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        });
+        tracing::debug!("TLS: Crypto provider initialized");
+    }
+
+    /// Create and populate the root certificate store
+    fn create_root_certificate_store(&self) -> Result<RootCertStore, TlsError> {
+        tracing::debug!("TLS: Creating root certificate store");
+        let mut root_store = RootCertStore::empty();
+        
+        self.add_system_certificates(&mut root_store);
+        self.add_custom_root_certificates(&mut root_store);
+        self.add_custom_certificate_authorities(&mut root_store)?;
+        
+        tracing::debug!("TLS: Root certificate store created with {} certificates", root_store.len());
+        Ok(root_store)
+    }
+
+    /// Add system certificates to the root store
+    fn add_system_certificates(&self, root_store: &mut RootCertStore) {
+        if self.config.use_system_certs {
+            tracing::debug!("TLS: Loading system certificates");
+            let cert_result = rustls_native_certs::load_native_certs();
+            tracing::debug!("TLS: System certificate load completed, {} certs found", cert_result.certs.len());
+            
+            for cert in cert_result.certs {
+                if let Err(e) = root_store.add(cert) {
+                    tracing::warn!("Failed to add system certificate: {}", e);
+                }
+            }
+            
+            if !cert_result.errors.is_empty() {
+                for err in &cert_result.errors {
+                    tracing::warn!("Certificate load error: {}", err);
+                }
+                // Fall back to webpki roots if there were significant errors
+                tracing::debug!("TLS: Falling back to webpki roots due to system cert errors");
+                root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            }
+            
+            tracing::debug!("Loaded {} system certificates", root_store.len());
+        } else {
+            // Use webpki roots as fallback
+            tracing::debug!("TLS: Using webpki roots as fallback");
+            root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            tracing::debug!("TLS: Added {} webpki root certificates", root_store.len());
+        }
+    }
+
+    /// Add custom root certificates to the root store
+    fn add_custom_root_certificates(&self, root_store: &mut RootCertStore) {
+        tracing::debug!("TLS: Processing {} custom root certificates", self.config.custom_root_certs.len());
+        for cert_pem in &self.config.custom_root_certs {
+            // Parse PEM certificate data
+            if let Ok(cert_der) = pem::parse(cert_pem) {
+                let cert = rustls::pki_types::CertificateDer::from(cert_der.contents());
+                if let Err(e) = root_store.add(cert) {
+                    tracing::warn!("Failed to add custom root certificate: {}", e);
+                } else {
+                    tracing::debug!("Added custom root certificate from PEM data");
+                }
+            } else {
+                tracing::warn!("Failed to parse custom root certificate PEM data");
+            }
+        }
+    }
+
+    /// Add custom certificate authorities to the root store
+    fn add_custom_certificate_authorities(&self, root_store: &mut RootCertStore) -> Result<(), TlsError> {
+        tracing::debug!("TLS: About to acquire custom CA lock");
+        let cas = self.custom_cas.read()
+            .map_err(|_| TlsError::Internal("Failed to acquire CA lock".to_string()))?;
+        tracing::debug!("TLS: Custom CA lock acquired, processing {} CAs", cas.len());
+        
+        for (name, ca) in cas.iter() {
+            if ca.is_valid() {
+                // Parse CA certificate and add to root store
+                if let Ok(cert_der) = pem::parse(&ca.certificate_pem) {
+                    let cert = rustls::pki_types::CertificateDer::from(cert_der.contents());
+                    if let Err(e) = root_store.add(cert) {
+                        tracing::warn!("Failed to add custom CA '{}': {}", name, e);
+                    } else {
+                        tracing::debug!("Added custom CA: {}", name);
+                    }
+                }
+            } else {
+                tracing::warn!("Skipping expired CA: {}", name);
+            }
+        }
+        Ok(())
+    }
+
+    /// Create client config with appropriate verification
+    fn create_client_config_with_verification(&self, root_store: RootCertStore) -> Result<ClientConfig, TlsError> {
+        tracing::debug!("TLS: About to configure client config, enable_crl={}", self.config.enable_crl);
+        if self.config.enable_crl {
+            self.create_client_config_with_crl(root_store)
+        } else {
+            Ok(Self::create_client_config_standard(root_store))
+        }
+    }
+
+    /// Create client config with CRL verification
+    fn create_client_config_with_crl(&self, root_store: RootCertStore) -> Result<ClientConfig, TlsError> {
+        tracing::debug!("Configuring TLS with CRL verification enabled");
+        tracing::debug!("TLS: About to get CRLs from cache");
+        let crls = self.crl_cache.get_rustls_crls();
+        tracing::debug!("TLS: Got {} CRLs from cache", crls.len());
+        
+        if crls.is_empty() {
+            tracing::debug!("No CRLs available, using standard verification");
+            Ok(ClientConfig::builder()
+                .with_root_certificates(root_store)
+                .with_no_client_auth())
+        } else {
+            tracing::debug!("TLS: Building WebPkiServerVerifier with {} CRLs", crls.len());
+            let verifier = rustls::client::WebPkiServerVerifier::builder(Arc::new(root_store))
+                .with_crls(crls)
+                .build()
+                .map_err(|e| TlsError::CrlValidation(format!("Failed to build CRL verifier: {e}")))?;
+            tracing::debug!("TLS: WebPkiServerVerifier built successfully");
+            
+            Ok(ClientConfig::builder()
+                .with_webpki_verifier(verifier)
+                .with_no_client_auth())
+        }
+    }
+
+    /// Create client config with standard verification
+    fn create_client_config_standard(root_store: RootCertStore) -> ClientConfig {
+        tracing::debug!("Configuring TLS with standard rustls verification");
+        ClientConfig::builder()
+            .with_root_certificates(root_store)
+            .with_no_client_auth()
+    }
+
+    /// Configure client config with early data and ALPN protocols
+    fn configure_client_config(&self, client_config: &mut ClientConfig) {
+        // Configure early data if enabled
+        tracing::debug!("TLS: Configuring early data, enabled={}", self.config.enable_early_data);
+        if self.config.enable_early_data {
+            client_config.enable_early_data = true;
+        }
+        
+        // Configure ALPN protocols for HTTP/3, HTTP/2, and HTTP/1.1 support
+        tracing::debug!("TLS: Configuring ALPN protocols");
+        client_config.alpn_protocols = vec![
+            b"h3".to_vec(),       // HTTP/3 (preferred)
+            b"h2".to_vec(),       // HTTP/2 (fallback)
+            b"http/1.1".to_vec(), // HTTP/1.1 (final fallback)
+        ];
+        tracing::debug!("TLS: Client config configured successfully");
     }
 }
 

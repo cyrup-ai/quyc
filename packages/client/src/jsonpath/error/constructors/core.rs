@@ -187,7 +187,10 @@ impl JsonPathError {
     ) -> Self {
         Self::UnsupportedFeature {
             feature: feature.into(),
-            context: alternative.map(|a| format!("try: {}", a.into())),
+            context: alternative.map(|a| {
+                let suggestion = a.into();
+                format!("try: {suggestion}")
+            }),
         }
     }
 

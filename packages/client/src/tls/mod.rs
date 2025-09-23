@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 // Internal modules - not exposed publicly
+pub(crate) mod bootstrap_client;
 pub(crate) mod certificate;
 pub(crate) mod crl_cache;
 pub mod errors;

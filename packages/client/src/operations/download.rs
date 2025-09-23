@@ -186,18 +186,17 @@ impl HttpOperation for DownloadOperation {
         let partition_count = self.config.partition_count.unwrap_or(1);
         let has_partition_manager = self.partition_manager.is_some();
         
-        println!("🔧 DEBUG: DownloadOperation.execute() - partition_count: {}, has_partition_manager: {}", 
-                 partition_count, has_partition_manager);
+        println!("🔧 DEBUG: DownloadOperation.execute() - partition_count: {partition_count}, has_partition_manager: {has_partition_manager}");
         
         if partition_count <= 1 || !has_partition_manager {
             if partition_count > 1 && !has_partition_manager {
-                println!("⚠️  WARNING: Partitioned download requested (count: {}) but partition_manager is None - falling back to single download", partition_count);
+                println!("⚠️  WARNING: Partitioned download requested (count: {partition_count}) but partition_manager is None - falling back to single download");
             }
             // Use existing single-file download path
             let op = self.clone();
             op.execute_single()
         } else {
-            println!("🔧 DEBUG: Using partitioned download path with {} partitions", partition_count);
+            println!("🔧 DEBUG: Using partitioned download path with {partition_count} partitions");
             // Use new partitioned download path
             self.execute_partitioned()
         }

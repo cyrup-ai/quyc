@@ -36,7 +36,7 @@ pub(super) fn emit_stream_connection(
                 .map_err(|e| format!("Failed to convert TcpStream: {e}"))?
         }
         Err(error) => {
-            return Err(format!("Global runtime not available for TcpStream conversion: {}", error));
+            return Err(format!("Global runtime not available for TcpStream conversion: {error}"));
         }
     };
     let conn_trait: Box<dyn crate::connect::types::ConnectionTrait + Send> = 

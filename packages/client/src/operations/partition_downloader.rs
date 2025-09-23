@@ -39,12 +39,12 @@ pub async fn stream_partition(
 ) -> Result<(), String> {
     let part_path = part_file_path.as_ref().to_path_buf();
     
-    println!("🔧 DEBUG: stream_partition {} starting - range: {}-{}, file: {:?}", 
-             partition_id, range.start, range.end, part_path);
+    println!("🔧 DEBUG: stream_partition {partition_id} starting - range: {}-{}, file: {}", 
+             range.start, range.end, part_path.display());
     
     // Check existing file and calculate adjusted range
     let Some(adjusted_start) = check_existing_file(&part_path, &range, partition_id, &chunk_sender).await? else {
-        println!("🔧 DEBUG: stream_partition {} already complete", partition_id);
+        println!("🔧 DEBUG: stream_partition {partition_id} already complete");
         return Ok(()); // Already complete
     };
     
@@ -209,14 +209,14 @@ async fn process_partition_stream(
         
         // Check if partition is complete
         if bytes_written >= total_expected {
-            println!("🔧 DEBUG: stream_partition {} completed - wrote {} bytes", partition_id, bytes_written);
+            println!("🔧 DEBUG: stream_partition {partition_id} completed - wrote {bytes_written} bytes");
             let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
             break;
         }
     }
     
     // Send completion if we got here without reaching total_expected
-    println!("🔧 DEBUG: stream_partition {} completed (fallback path)", partition_id);
+    println!("🔧 DEBUG: stream_partition {partition_id} completed (fallback path)");
     let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
     
     // Ensure file is flushed

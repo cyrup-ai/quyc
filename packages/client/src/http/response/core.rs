@@ -147,11 +147,10 @@ impl HttpResponse {
     /// Returns an error indicating streaming-first architecture doesn't support this pattern.
     pub fn collect_and_cache_headers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Check if headers are already cached
-        if let Ok(cache) = self.cached_headers.read() {
-            if cache.is_some() {
+        if let Ok(cache) = self.cached_headers.read()
+            && cache.is_some() {
                 return Ok(()); // Headers already cached
             }
-        }
         
         // Collect headers from the stream
         let mut collected_headers = Vec::new();
@@ -182,11 +181,10 @@ impl HttpResponse {
         }
         
         // Cache the collected headers
-        if !collected_headers.is_empty() {
-            if let Ok(mut cache) = self.cached_headers.write() {
+        if !collected_headers.is_empty()
+            && let Ok(mut cache) = self.cached_headers.write() {
                 *cache = Some(collected_headers);
             }
-        }
         
         Ok(())
     }

@@ -164,14 +164,14 @@ impl PartitionRetryManager {
                 }
             });
         }) {
-            Ok(_) => {
+            Ok(()) => {
                 // Successfully spawned retry task
             }
             Err(error) => {
                 // Global runtime not available - send error
                 let _ = chunk_sender_outer_error.try_send(crate::operations::partition_downloader::PartitionChunk::Error {
                     partition_id,
-                    error: format!("Global runtime not available for partition retry: {}", error),
+                    error: format!("Global runtime not available for partition retry: {error}"),
                 });
             }
         }

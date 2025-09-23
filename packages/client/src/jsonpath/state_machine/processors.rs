@@ -20,7 +20,7 @@ pub fn process_navigating_byte(
             log::debug!("State machine: Found array start '[' at depth {}", machine.stats.current_depth);
             machine.enter_array();
             let should_stream = super::utils::is_target_array(machine);
-            log::debug!("State machine: is_target_array returned: {}", should_stream);
+            log::debug!("State machine: is_target_array returned: {should_stream}");
             if should_stream {
                 log::debug!("State machine: Transitioning to streaming mode");
                 super::transitions::transition_to_streaming(machine);

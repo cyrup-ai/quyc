@@ -84,7 +84,10 @@ pub(crate) fn parse_operator(
         }
         _ => Err(invalid_expression_error(
             &parser.input,
-            format!("unexpected operator character '{}'", chars[i]),
+            {
+                let char_at_i = chars[i];
+                format!("unexpected operator character '{char_at_i}'")
+            },
             Some(i),
         )),
     }

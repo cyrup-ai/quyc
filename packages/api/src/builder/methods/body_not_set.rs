@@ -185,7 +185,7 @@ impl QuycBuilder<BodyNotSet> {
                         }
                     );
                 });
-                return DownloadBuilder::new(error_stream, None, self.client.clone(), "".to_string());
+                return DownloadBuilder::new(error_stream, None, self.client.clone(), String::new());
             }
         };
 
@@ -200,7 +200,7 @@ impl QuycBuilder<BodyNotSet> {
                     ystream::emit!(
                         sender,
                         HttpDownloadChunk::Error {
-                            message: format!("Invalid URL '{}': {}", error_url, parse_error)
+                            message: format!("Invalid URL '{error_url}': {parse_error}")
                         }
                     );
                 });
@@ -237,7 +237,7 @@ impl QuycBuilder<BodyNotSet> {
                 .unwrap_or_else(|| PathBuf::from("./tmp"))
                 .join(config.custom_filename.as_deref().unwrap_or("download"));
             
-            println!("🔧 DEBUG: Partition target_path: {:?}", target_path);
+            println!("🔧 DEBUG: Partition target_path: {}", target_path.display());
 
             download_op = download_op.with_partitions(target_path);
             println!("🔧 DEBUG: Partition manager created successfully");

@@ -146,6 +146,7 @@ async fn test_security_endpoint(
 #[cfg(test)]
 mod comprehensive_security_tests {
     use super::*;
+    use quyc_client::GlobalRuntime;
 
     #[tokio::test]
     async fn test_comprehensive_ssrf_protection_localhost_variants() {
@@ -636,7 +637,7 @@ mod comprehensive_security_tests {
             let url = concurrent_malicious_urls[i % concurrent_malicious_urls.len()];
             let description = format!("Concurrent malicious request #{}", i + 1);
 
-            let handle = crate::runtime::GlobalRuntime::spawn(async move { 
+            let handle = GlobalRuntime::spawn(async move { 
                 test_security_endpoint(url, &description, true).await 
             }).expect("Failed to spawn security test task");
 

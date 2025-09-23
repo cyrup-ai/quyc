@@ -135,12 +135,11 @@ impl JsonPathParser {
                 s,
                 JsonSelector::Wildcard | JsonSelector::Slice { .. } | JsonSelector::Filter { .. }
             );
-            log::debug!("Selector analysis: {:?} -> stream_eligible: {}", s, matches_stream);
+            log::debug!("Selector analysis: {s:?} -> stream_eligible: {matches_stream}");
             matches_stream
         });
 
-        log::debug!("JSONPath compilation successful for expression: '{}', selectors: {:?}, is_array_stream: {}", 
-                   expression, selectors, is_array_stream);
+        log::debug!("JSONPath compilation successful for expression: '{expression}', selectors: {selectors:?}, is_array_stream: {is_array_stream}");
         
         Ok(JsonPathExpression::new(
             selectors,

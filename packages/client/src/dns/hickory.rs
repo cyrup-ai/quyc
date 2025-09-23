@@ -79,7 +79,7 @@ impl Resolve for HickoryDnsResolver {
                     // DNS lookup task spawned successfully
                 }
                 Err(error) => {
-                    let error_msg = format!("Failed to spawn DNS lookup task: {}", error);
+                    let error_msg = format!("Failed to spawn DNS lookup task: {error}");
                     emit!(sender_error, DnsResult::bad_chunk(error_msg));
                 }
             }

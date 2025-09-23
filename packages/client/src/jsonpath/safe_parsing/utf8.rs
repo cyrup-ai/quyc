@@ -35,7 +35,10 @@ impl Utf8Handler {
                 .map_err(|e| {
                     invalid_expression_error(
                         "",
-                        format!("invalid UTF-8 sequence at byte {}", e.valid_up_to()),
+                        {
+                            let byte_pos = e.valid_up_to();
+                            format!("invalid UTF-8 sequence at byte {byte_pos}")
+                        },
                         Some(e.valid_up_to()),
                     )
                 }),

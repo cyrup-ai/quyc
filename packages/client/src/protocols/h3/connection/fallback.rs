@@ -41,10 +41,14 @@ impl H3Connection {
                 match quiche::connect(None, &scid, addr, addr, &mut cfg) {
                     Ok(mut conn) => {
                         let _ = conn.close(true, 0x100, b"error_marker");
+                        // Create channel for new architecture compatibility
+                        let (request_sender, _) = super::request_sender::H3RequestSender::new(1024);
+                        
                         Ok(Self {
+                            request_sender,
+                            config: TimeoutConfig::default(),
                             inner: Arc::new(std::sync::Mutex::new(conn)),
                             h3_conn: Arc::new(std::sync::Mutex::new(None)),
-                            config: TimeoutConfig::default(),
                         })
                     }
                     Err(_) => {
@@ -148,15 +152,19 @@ impl H3Connection {
                 }
                 
                 tracing::debug!("Successfully created fallback error connection");
+                // Create channel for new architecture compatibility
+                let (request_sender, _) = super::request_sender::H3RequestSender::new(1024);
+                
                 Ok(Self {
-                    inner: Arc::new(std::sync::Mutex::new(connection)),
-                    h3_conn: Arc::new(std::sync::Mutex::new(None)),
+                    request_sender,
                     config: TimeoutConfig {
                         request_timeout: std::time::Duration::from_millis(1),
                         connect_timeout: std::time::Duration::from_millis(1),
                         idle_timeout: std::time::Duration::from_millis(1),
                         keepalive_timeout: None,
                     },
+                    inner: Arc::new(std::sync::Mutex::new(connection)),
+                    h3_conn: Arc::new(std::sync::Mutex::new(None)),
                 })
             }
             Err(e) => {
@@ -179,10 +187,14 @@ impl H3Connection {
                         let _ = minimal_conn.close(true, 0x100, b"minimal_fallback");
                         
                         tracing::warn!("Created minimal fallback connection without HTTP/3 protocol");
+                        // Create channel for new architecture compatibility
+                        let (request_sender, _) = super::request_sender::H3RequestSender::new(1024);
+                        
                         Ok(Self {
+                            request_sender,
+                            config: TimeoutConfig::default(),
                             inner: Arc::new(std::sync::Mutex::new(minimal_conn)),
                             h3_conn: Arc::new(std::sync::Mutex::new(None)),
-                            config: TimeoutConfig::default(),
                         })
                     }
                     Err(minimal_err) => {
@@ -233,15 +245,19 @@ impl H3Connection {
         // Close the connection to mark it as error state
         let _ = error_conn.close(true, 0xFF, b"error_marker");
 
+        // Create channel for new architecture compatibility
+        let (request_sender, _) = super::request_sender::H3RequestSender::new(1024);
+
         Ok(Self {
-            inner: Arc::new(std::sync::Mutex::new(error_conn)),
-            h3_conn: Arc::new(std::sync::Mutex::new(None)),
+            request_sender,
             config: TimeoutConfig {
                 request_timeout: std::time::Duration::from_millis(1),
                 connect_timeout: std::time::Duration::from_millis(1),
                 idle_timeout: std::time::Duration::from_millis(1),
                 keepalive_timeout: None,
             },
+            inner: Arc::new(std::sync::Mutex::new(error_conn)),
+            h3_conn: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 }
