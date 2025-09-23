@@ -132,35 +132,17 @@ impl DownloadOperation {
         // Execute the request and get the response
         let response = self.client.execute(request);
 
-        // Convert response to properly initialized body stream using blocking pattern
+        // Convert response to properly initialized body stream using correct blocking pattern
         AsyncStream::with_channel(move |sender| {
             use ystream::emit;
 
             // Extract body stream from response
             let body_stream = response.into_body_stream();
-            let backoff = crossbeam_utils::Backoff::new();
 
-            // Use blocking pattern to ensure chunks are properly received
-            loop {
-                if let Some(body_chunk) = body_stream.try_next() {
-                    // Emit the chunk
-                    emit!(sender, body_chunk.clone());
-                    backoff.reset();
-
-                    // Check if this is the final chunk
-                    if body_chunk.is_final {
-                        break;
-                    }
-                    continue;
-                }
-
-                // Use backoff pattern for efficient waiting
-                if backoff.is_completed() {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                    backoff.reset();
-                } else {
-                    backoff.snooze();
-                }
+            // Use correct blocking iterator pattern - no try_next() infinite loop
+            for body_chunk in body_stream {
+                // Emit the chunk
+                emit!(sender, body_chunk);
             }
         })
     }

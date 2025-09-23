@@ -533,11 +533,9 @@ impl H2Strategy {
                     }
                 };
 
-                // Spawn connection driver for TLS
+                // Spawn connection driver for TLS - we'll handle response in the same task
                 tracing::info!("H2 strategy: Spawning TLS connection driver");
-                spawn_task(move || {
-                    Self::drive_h2_connection_tls_cooperative(conn);
-                });
+                let connection_driver = conn;
 
                 client
             }
@@ -600,32 +598,34 @@ impl H2Strategy {
         // Note: If body is empty, we already ended the stream in send_request() with end_of_stream=true
         // Note: If body_bytes is None, we already ended the stream in send_request() with end_of_stream=true
 
-        // Get response using spawn_task for proper async execution
+        // Get response using cooperative polling with proper timing
         tracing::info!("H2 strategy: Waiting for H2 response");
 
-        // Use spawn_task to execute the response future properly
-        use ystream::spawn_task;
-        let response_task = spawn_task(move || {
-            // Create our own async runtime context for the response future
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
-
-            rt.block_on(response_future)
-                .map_err(|e| format!("Response error: {e}"))
-        });
-
-        let response = match response_task.collect() {
-            Ok(Ok(resp)) => {
-                tracing::info!(
-                    "H2 strategy: H2 response received with status: {}",
-                    resp.status()
-                );
-                resp
+        let waker = futures::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        
+        let mut response_future = Box::pin(response_future);
+        let mut poll_count = 0;
+        let response = loop {
+            match response_future.as_mut().poll(&mut cx) {
+                Poll::Ready(Ok(resp)) => {
+                    tracing::info!(
+                        "H2 strategy: H2 response received with status: {} after {} polls",
+                        resp.status(),
+                        poll_count
+                    );
+                    break resp;
+                }
+                Poll::Ready(Err(e)) => return Err(format!("Response error: {e}")),
+                Poll::Pending => {
+                    poll_count += 1;
+                    if poll_count % 1000 == 0 {
+                        tracing::debug!("H2 strategy: Still waiting for response, poll count: {}", poll_count);
+                    }
+                    // Use a small fixed sleep instead of exponential backoff
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
             }
-            Ok(Err(e)) => return Err(e),
-            Err(e) => return Err(format!("Response task error: {e:?}")),
         };
 
         // Convert h2::StreamId to u64 for our internal tracking
@@ -988,26 +988,11 @@ impl ProtocolStrategy for H2Strategy {
             context.port
         );
 
-        // Use spawn_task + tokio runtime approach to fix infinite polling loop
+        // Execute H2 request directly
         tracing::info!("H2 strategy: Waiting for H2 response");
 
-        // Use spawn_task to execute the response future properly
-        use ystream::spawn_task;
-        let response_task = spawn_task(move || {
-            // Create our own async runtime context for the response future
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
-
-            rt.block_on(async {
-                Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager_clone)
-            })
-            .map_err(|e| format!("Response error: {e}"))
-        });
-
-        match response_task.collect() {
-            Ok(Ok((status, headers, body_stream, real_stream_id))) => {
+        match Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager_clone) {
+            Ok((status, headers, body_stream, real_stream_id)) => {
                 tracing::info!(
                     "H2 strategy: H2 response received with status: {} for stream ID: {}",
                     status,
@@ -1016,13 +1001,9 @@ impl ProtocolStrategy for H2Strategy {
                 // Use the REAL HTTP/2 stream ID from the h2 library
                 Self::convert_h2_response_internal(status, headers, body_stream, real_stream_id)
             }
-            Ok(Err(e)) => {
+            Err(e) => {
                 tracing::error!("H2 strategy: Response error: {}", e);
                 Self::create_error_response(e)
-            }
-            Err(e) => {
-                tracing::error!("H2 strategy: Response task error: {e:?}");
-                Self::create_error_response(format!("Response task error: {e:?}"))
             }
         }
     }

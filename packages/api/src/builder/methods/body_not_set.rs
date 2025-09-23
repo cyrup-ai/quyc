@@ -265,43 +265,25 @@ impl QuycBuilder<BodyNotSet> {
         // Execute using existing implementation - returns HttpBodyChunk stream
         let body_stream = download_op.execute();
 
-        // Convert HttpBodyChunk stream to HttpDownloadChunk stream using blocking pattern
+        // Convert HttpBodyChunk stream to HttpDownloadChunk stream using correct blocking pattern
         let download_stream = ystream::AsyncStream::with_channel(move |sender| {
             use quyc_client::http::response::HttpDownloadChunk;
 
             let mut total_downloaded = 0u64;
-            let backoff = crossbeam_utils::Backoff::new();
 
-            // Use blocking pattern to avoid Iterator race condition
-            loop {
-                if let Some(body_chunk) = body_stream.try_next() {
-                    total_downloaded += body_chunk.data.len() as u64;
+            // Use correct blocking iterator pattern - no try_next() infinite loop
+            for body_chunk in body_stream {
+                total_downloaded += body_chunk.data.len() as u64;
 
-                    // Convert HttpBodyChunk to HttpDownloadChunk
-                    ystream::emit!(
-                        sender,
-                        HttpDownloadChunk::Data {
-                            chunk: body_chunk.data.to_vec(),
-                            downloaded: total_downloaded,
-                            total_size: None,
-                        }
-                    );
-
-                    backoff.reset();
-
-                    if body_chunk.is_final {
-                        break;
+                // Convert HttpBodyChunk to HttpDownloadChunk
+                ystream::emit!(
+                    sender,
+                    HttpDownloadChunk::Data {
+                        chunk: body_chunk.data.to_vec(),
+                        downloaded: total_downloaded,
+                        total_size: None,
                     }
-                    continue;
-                }
-
-                // Use backoff pattern for efficient waiting
-                if backoff.is_completed() {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                    backoff.reset();
-                } else {
-                    backoff.snooze();
-                }
+                );
             }
 
             ystream::emit!(sender, HttpDownloadChunk::Complete);
