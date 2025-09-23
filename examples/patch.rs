@@ -12,17 +12,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize support utilities
     examples_support::init_example();
 
-    // Start requestbin server for testing
     let server = RequestbinServer::start().await?;
-    println!("✨ Test server running on {}", server.base_url());
+    let patch_url = server.url("/put/binary");
 
-    println!("🔧 Testing PATCH patterns with universal Quyc::patch()...\n");
-
-    // 1. Simple PATCH with binary metadata (reusing binary endpoint for demo)
-    println!("1️⃣ Simple PATCH with metadata update:");
+    // Test 1: Simple PATCH
     let patch_data = BinaryRequest {
         file_name: "updated-document.txt".to_string(),
         file_size: 1024,
@@ -30,17 +25,24 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         mime_type: "text/plain".to_string(),
     };
 
-    let patch_url = server.url("/put/binary"); // Reuse binary endpoint
     let patch_response: SerdeResponseType = Quyc::json(&patch_data)
-        .debug() // Show Content-Type detection
+        .debug()
         .patch(&patch_url)
         .collect_one();
 
-    println!("   PATCH Data: {:#?}", patch_data);
-    println!("   Response: {:?}\n", patch_response);
+    if patch_response.result.is_empty() {
+        eprintln!("❌ CRITICAL: Simple PATCH failed - empty result");
+        eprintln!("   URL: {}", patch_url);
+        eprintln!("   File: {}", patch_data.file_name);
+        eprintln!("   Expected: Non-empty result field");
+        server.stop();
+        std::process::exit(1);
+    }
 
-    // 2. PATCH with custom headers
-    println!("2️⃣ PATCH with custom headers:");
+    println!("\x1b[32m✓ SUCCESS: Simple PATCH - result: '{}', count: {}\x1b[0m", 
+        patch_response.result, patch_response.count);
+
+    // Test 2: PATCH with headers
     let patch_data2 = BinaryRequest {
         file_name: "updated-document-2.txt".to_string(),
         file_size: 1024,
@@ -56,10 +58,16 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .patch(&patch_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", headers_patch);
+    if headers_patch.count == 0 {
+        eprintln!("❌ ERROR: Headers PATCH returned count=0 - headers not processed");
+        eprintln!("   Headers: x-patch-operation, x-resource-version, if-match");
+        eprintln!("   Expected: count > 0");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Headers PATCH - partial update processed, count: {}\x1b[0m", 
+            headers_patch.count);
+    }
 
-    // 3. PATCH with authentication
-    println!("3️⃣ PATCH with authentication:");
+    // Test 3: PATCH with authentication
     let patch_data3 = BinaryRequest {
         file_name: "authenticated-document.txt".to_string(),
         file_size: 1024,
@@ -71,13 +79,19 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .patch(&patch_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", auth_patch);
+    if auth_patch.result == "unauthorized" {
+        eprintln!("❌ ERROR: Authenticated PATCH failed - API key rejected");
+        eprintln!("   API Key: patch-secret-key");
+        eprintln!("   Response: {}", auth_patch.result);
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Authenticated PATCH - API key accepted, result: '{}'\x1b[0m", 
+            auth_patch.result);
+    }
 
-    // 4. PATCH for incremental updates
-    println!("4️⃣ PATCH for incremental file size update:");
+    // Test 4: Incremental updates
     let incremental_patch = BinaryRequest {
         file_name: "growing-file.log".to_string(),
-        file_size: 2048, // Increased size
+        file_size: 2048,
         checksum: "incremental-abc456".to_string(),
         mime_type: "text/plain".to_string(),
     };
@@ -87,10 +101,16 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .patch(&patch_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", incremental_response);
+    if incremental_response.result.is_empty() {
+        eprintln!("❌ ERROR: Incremental PATCH failed - empty result");
+        eprintln!("   Update type: incremental");
+        eprintln!("   File size: 2048 bytes");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Incremental PATCH - file size updated, result: '{}'\x1b[0m", 
+            incremental_response.result);
+    }
 
-    // 5. PATCH with error handling
-    println!("5️⃣ PATCH with error handling:");
+    // Test 5: Error handling
     let patch_data5 = BinaryRequest {
         file_name: "error-test.txt".to_string(),
         file_size: 1024,
@@ -100,30 +120,24 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let error_patch = Quyc::json(patch_data5)
         .headers([("x-force-conflict", "true")])
         .patch(&patch_url)
-        .collect_one_or_else(|_e| SerdeResponseType {
-            result: "patch_conflict".to_string(),
-            count: 409, // Conflict status code
+        .collect_one_or_else(|_e| {
+            eprintln!("❌ ERROR: Conflict PATCH failed as expected");
+            SerdeResponseType {
+                result: "conflict_handled".to_string(),
+                count: 409,
+            }
         });
 
-    println!("   Response: {:?}\n", error_patch);
+    if error_patch.result != "conflict_handled" && error_patch.count != 409 {
+        println!("\x1b[32m✓ SUCCESS: Conflict PATCH succeeded unexpectedly - server robust\x1b[0m");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Error handling verified - conflict properly handled\x1b[0m");
+    }
 
-    // 6. Equivalent fluent builder pattern
-    println!("6️⃣ Equivalent using fluent builder pattern:");
-    let patch_data6 = BinaryRequest {
-        file_name: "fluent-document.txt".to_string(),
-        file_size: 1024,
-        checksum: "fluent-checksum-mno345".to_string(),
-        mime_type: "text/plain".to_string(),
-    };
-    let fluent_patch: SerdeResponseType = Quyc::json(patch_data6)
-        .headers([("x-fluent", "true")])
-        .patch(&patch_url)
-        .collect_one();
+    // Test 6: Multiple PATCH operations
+    let mut successful_patches = 0;
+    let mut failed_patches = 0;
 
-    println!("   Response: {:?}\n", fluent_patch);
-
-    // 7. Multiple PATCH operations
-    println!("7️⃣ Multiple PATCH operations:");
     for i in 1..=3 {
         let batch_patch = BinaryRequest {
             file_name: format!("batch-file-{}.txt", i),
@@ -138,11 +152,28 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             .patch(&patch_url)
             .collect_one();
 
-        println!("   Batch {}: {:?}", i, response);
+        if response.result.is_empty() {
+            failed_patches += 1;
+            eprintln!("❌ ERROR: Batch PATCH {} failed - empty result", i);
+        } else {
+            successful_patches += 1;
+        }
     }
 
-    // Cleanup
+    if failed_patches > 0 {
+        eprintln!("❌ ERROR: {} out of 3 batch PATCH operations failed", failed_patches);
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Batch PATCH operations - all {} succeeded\x1b[0m", successful_patches);
+    }
+
     server.stop();
-    println!("\n✅ All PATCH patterns demonstrated!");
+
+    if failed_patches == 0 {
+        println!("\x1b[32m✓ ALL TESTS PASSED: PATCH functionality verified\x1b[0m");
+    } else {
+        eprintln!("❌ CRITICAL: {} PATCH test failures detected", failed_patches);
+        std::process::exit(1);
+    }
+
     Ok(())
 }

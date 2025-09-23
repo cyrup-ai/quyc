@@ -290,9 +290,38 @@ fn process_body_stream<T>(
 
         total_bytes_processed += chunk_len;
 
+        // Check if we need fallback processing before moving boundaries
+        let needs_fallback = boundaries.is_empty() && !buffer_bytes_vec.is_empty();
+
         // Process boundaries and handle early return if sender is closed
         if process_chunk_boundaries(boundaries, &buffer_bytes_vec, evaluator, sender).is_err() {
             return;
+        }
+
+        // Fallback: if no boundaries found but buffer has complete JSON, evaluate against complete JSON
+        if needs_fallback {
+            log::debug!("JSONPath fallback: no boundaries found, trying complete JSON evaluation");
+            if let Ok(json_value) = serde_json::from_slice::<serde_json::Value>(&buffer_bytes_vec) {
+                log::debug!("JSONPath fallback: successfully parsed complete JSON");
+                if let Ok(matches) = evaluator.evaluate(&json_value) {
+                    log::debug!("JSONPath fallback: found {} matches in complete JSON", matches.len());
+                    for matched_value in matches {
+                        if let Ok(typed_obj) = serde_json::from_value::<T>(matched_value) {
+                            log::debug!("JSONPath fallback: successfully deserialized match");
+                            if sender.send(typed_obj).is_err() {
+                                log::debug!("JSONPath fallback: stream closed by consumer");
+                                return;
+                            }
+                        } else {
+                            log::debug!("JSONPath fallback: failed to deserialize match");
+                        }
+                    }
+                } else {
+                    log::debug!("JSONPath fallback: evaluation failed");
+                }
+            } else {
+                log::debug!("JSONPath fallback: failed to parse complete JSON");
+            }
         }
 
         // Clear processed bytes from buffer after boundary processing

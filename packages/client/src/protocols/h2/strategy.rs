@@ -117,25 +117,21 @@ impl H2Strategy {
         let error_message_header = error_message.clone();
         let error_message_body = error_message;
 
-        // Send error headers
-        spawn_task(move || {
-            let error_header = HttpHeader::new(
-                http::HeaderName::from_static("x-h2-error"),
-                http::HeaderValue::from_str(&error_message_header)
-                    .unwrap_or_else(|_| http::HeaderValue::from_static("Invalid error format")),
-            );
-            drop(headers_tx.send(error_header));
-        });
+        // Send error headers synchronously to avoid race condition
+        let error_header = HttpHeader::new(
+            http::HeaderName::from_static("x-h2-error"),
+            http::HeaderValue::from_str(&error_message_header)
+                .unwrap_or_else(|_| http::HeaderValue::from_static("Invalid error format")),
+        );
+        drop(headers_tx.send(error_header));
 
-        // Send error body
-        spawn_task(move || {
-            let error_body = HttpBodyChunk::new(
-                bytes::Bytes::from(format!("HTTP/2 request failed: {}", error_message_body)),
-                0,
-                true, // is_error
-            );
-            drop(body_tx.send(error_body));
-        });
+        // Send error body synchronously to avoid race condition
+        let error_body = HttpBodyChunk::new(
+            bytes::Bytes::from(format!("HTTP/2 request failed: {}", error_message_body)),
+            0,
+            true, // is_final
+        );
+        drop(body_tx.send(error_body));
 
         HttpResponse::new(
             headers_stream,

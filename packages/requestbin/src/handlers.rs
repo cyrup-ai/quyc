@@ -192,7 +192,7 @@ pub async fn handle_put_json(
 pub async fn handle_put_form(
     headers: HeaderMap,
     Form(params): Form<HashMap<String, String>>,
-) -> Result<ResponseJson<Vec<FormResponse>>, StatusCode> {
+) -> Result<ResponseJson<FormResponse>, StatusCode> {
     println!("🔄 PUT Form received: {:#?}", params);
     println!("📋 Headers: {:?}", headers.get("content-type"));
 
@@ -219,14 +219,14 @@ pub async fn handle_put_form(
     };
 
     println!("📤 PUT Form responding: {:#?}", response);
-    Ok(ResponseJson(vec![response]))
+    Ok(ResponseJson(response))
 }
 
 // PUT handler for binary/text content - BinaryRequest -> BinaryResponse
 pub async fn handle_put_binary(
     headers: HeaderMap,
     Json(payload): Json<BinaryRequest>,
-) -> Result<ResponseJson<Vec<BinaryResponse>>, StatusCode> {
+) -> Result<ResponseJson<BinaryResponse>, StatusCode> {
     println!("🔄 PUT Binary received: {:#?}", payload);
     println!("📋 Headers: {:?}", headers.get("content-type"));
 
@@ -239,7 +239,7 @@ pub async fn handle_put_binary(
     };
 
     println!("📤 PUT Binary responding: {:#?}", response);
-    Ok(ResponseJson(vec![response]))
+    Ok(ResponseJson(response))
 }
 
 // PUT handler for raw body content (any content type) - used by body.rs example

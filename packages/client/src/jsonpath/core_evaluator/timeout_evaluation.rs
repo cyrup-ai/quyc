@@ -181,7 +181,7 @@ impl CoreJsonPathEvaluator {
         Ok(current_results)
     }
 
-    /// Operation-counted evaluation method
+    /// Operation-counted evaluation method with zero-allocation buffer reuse
     fn evaluate_internal_with_counter(
         &self,
         json: &Value,
@@ -198,8 +198,96 @@ impl CoreJsonPathEvaluator {
             });
         }
 
-        // Use existing evaluate_internal logic but with operation counting
-        Self::evaluate_internal(&self.expression, json)
+        // Use zero-allocation evaluation with buffer reuse
+        self.evaluate_with_buffers(json, evaluation_state, operation_count, max_operations)
+    }
+
+    /// Zero-allocation evaluation using reusable buffers
+    fn evaluate_with_buffers(
+        &self,
+        json: &Value,
+        evaluation_state: &mut EvaluationState,
+        operation_count: &mut usize,
+        max_operations: usize,
+    ) -> JsonPathResult<Vec<Value>> {
+        // Clear and reuse existing buffers
+        evaluation_state.current_results.clear();
+        evaluation_state.temp_results.clear();
+        
+        // Start with root node
+        evaluation_state.current_results.push(json.clone());
+
+        // Process each selector in the chain
+        for (i, selector) in self.selectors.iter().enumerate() {
+            // Check operation limit
+            *operation_count += 1;
+            if *operation_count > max_operations {
+                return Err(JsonPathError::OperationLimitExceeded {
+                    current_operations: *operation_count,
+                    max_operations,
+                });
+            }
+
+            // Special handling for recursive descent
+            if matches!(selector, JsonSelector::RecursiveDescent) {
+                let remaining_selectors = &self.selectors[i + 1..];
+                if remaining_selectors.is_empty() {
+                    // $.. with no following selectors - collect all descendants
+                    evaluation_state.temp_results.clear();
+                    for current_value in &evaluation_state.current_results {
+                        let descendants = self.collect_descendants(current_value);
+                        evaluation_state.temp_results.extend(descendants);
+                    }
+                    evaluation_state.swap_buffers();
+                } else if remaining_selectors.len() == 1
+                    && matches!(remaining_selectors[0], JsonSelector::Wildcard)
+                {
+                    // RFC 9535 compliant $..* operation
+                    evaluation_state.temp_results.clear();
+                    for current_value in &evaluation_state.current_results {
+                        let descendants = self.collect_descendants(current_value);
+                        for descendant in descendants {
+                            use crate::jsonpath::core_evaluator::selector_engine::SelectorEngine;
+                            if let Ok(wildcard_results) =
+                                SelectorEngine::apply_selector(&descendant, &JsonSelector::Wildcard)
+                            {
+                                evaluation_state.temp_results.extend(wildcard_results);
+                            }
+                        }
+                    }
+                    evaluation_state.swap_buffers();
+                    return Ok(evaluation_state.current_results.clone());
+                } else {
+                    // Apply remaining selectors to every descendant node
+                    evaluation_state.temp_results.clear();
+                    for current_value in &evaluation_state.current_results {
+                        let recursive_results = Self::apply_selectors_to_all_descendants(
+                            current_value,
+                            remaining_selectors,
+                        )?;
+                        evaluation_state.temp_results.extend(recursive_results);
+                    }
+                    evaluation_state.swap_buffers();
+                    return Ok(evaluation_state.current_results.clone());
+                }
+            } else {
+                // Apply selector to each current result
+                evaluation_state.temp_results.clear();
+                for current_value in &evaluation_state.current_results {
+                    let intermediate_results =
+                        self.apply_selector_to_value(current_value, selector)?;
+                    evaluation_state.temp_results.extend(intermediate_results);
+                }
+                evaluation_state.swap_buffers();
+            }
+
+            // Early exit if no matches
+            if evaluation_state.current_results.is_empty() {
+                return Ok(vec![]);
+            }
+        }
+
+        Ok(evaluation_state.current_results.clone())
     }
 }
 

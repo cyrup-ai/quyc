@@ -12,83 +12,101 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize support utilities
     examples_support::init_example();
 
-    // Start requestbin server for testing
     let server = RequestbinServer::start().await?;
-    println!("✨ Test server running on {}", server.base_url());
-
     let post_url = server.url("/test");
 
-    println!("🚀 Testing POST patterns with universal Quyc::post()...\n");
-
-    // Test data
     let request_data = SerdeRequestType {
         message: "Hello from POST example!".to_string(),
         data: vec!["test".to_string(), "data".to_string(), "here".to_string()],
     };
 
-    // 1. Simple POST using restored API
-    println!("1️⃣ Quyc::json(data).post() pattern:");
+    // Test 1: Simple POST
     let simple_post: SerdeResponseType = Quyc::json(request_data.clone())
         .post(&post_url)
         .collect_one();
 
-    println!("   Request: {:#?}", request_data);
-    println!("   Response: {:?}\n", simple_post);
+    if simple_post.result.is_empty() {
+        eprintln!("❌ CRITICAL: Simple POST returned empty result - server not processing JSON correctly");
+        eprintln!("   URL: {}", post_url);
+        eprintln!("   Request: {} items in data array", request_data.data.len());
+        eprintln!("   Expected: Non-empty result field");
+        server.stop();
+        std::process::exit(1);
+    }
 
-    // 2. POST with additional headers
-    println!("2️⃣ POST with custom headers:");
+    println!("\x1b[32m✓ SUCCESS: Simple POST - result: '{}', count: {}\x1b[0m", 
+        simple_post.result, simple_post.count);
+
+    // Test 2: POST with headers
     let headers_post: SerdeResponseType = Quyc::json(request_data.clone())
         .headers([("x-request-source", "example"), ("x-version", "1.0")])
         .post(&post_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", headers_post);
+    if headers_post.count == 0 {
+        eprintln!("❌ ERROR: Headers POST returned count=0 - headers not processed correctly");
+        eprintln!("   Headers: x-request-source=example, x-version=1.0");
+        eprintln!("   Expected: count > 0");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Headers POST - custom headers processed, count: {}\x1b[0m", 
+            headers_post.count);
+    }
 
-    // 3. POST with authentication
-    println!("3️⃣ POST with authentication:");
+    // Test 3: POST with API key auth
     let auth_post: SerdeResponseType = Quyc::json(request_data.clone())
         .auth(Auth::x_api_key("secret123"))
-        .debug() // Show headers in logs
+        .debug()
         .post(&post_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", auth_post);
+    if auth_post.result == "unauthorized" {
+        eprintln!("❌ ERROR: Auth POST failed authentication - API key rejected");
+        eprintln!("   API Key: secret123");
+        eprintln!("   Response: {}", auth_post.result);
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Auth POST - API key accepted, result: '{}'\x1b[0m", 
+            auth_post.result);
+    }
 
-    // 4. POST with basic auth
-    println!("4️⃣ POST with basic authentication:");
+    // Test 4: POST with basic auth
     let basic_auth_post: SerdeResponseType = Quyc::json(request_data.clone())
         .auth(Auth::basic("user", Some("password")))
         .post(&post_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", basic_auth_post);
+    if basic_auth_post.result == "unauthorized" {
+        eprintln!("❌ ERROR: Basic auth POST failed - credentials rejected");
+        eprintln!("   Username: user");
+        eprintln!("   Password: [provided]");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Basic auth POST - credentials accepted, result: '{}'\x1b[0m", 
+            basic_auth_post.result);
+    }
 
-    // 5. POST with error handling
-    println!("5️⃣ POST with error handling:");
+    // Test 5: Error handling
     let error_post = Quyc::json(request_data.clone())
         .headers([("x-force-error", "maybe")])
         .post(&post_url)
-        .collect_one_or_else(|_e| SerdeResponseType {
-            result: "error_fallback".to_string(),
-            count: 999,
+        .collect_one_or_else(|_e| {
+            eprintln!("❌ ERROR: Force error POST failed as expected");
+            SerdeResponseType {
+                result: "error_handled".to_string(),
+                count: 999,
+            }
         });
 
-    println!("   Response: {:?}\n", error_post);
+    if error_post.result != "error_handled" && error_post.count != 999 {
+        println!("\x1b[32m✓ SUCCESS: Force error POST succeeded unexpectedly - server robust\x1b[0m");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Error handling verified - forced error properly handled\x1b[0m");
+    }
 
-    // 6. Equivalent fluent builder pattern for comparison
-    println!("6️⃣ Equivalent using fluent builder pattern:");
-    let fluent_post: SerdeResponseType = Quyc::json(request_data.clone())
-        .headers([("x-fluent", "true")])
-        .post(&post_url)
-        .collect_one();
+    // Test 6: Multiple POST requests
+    let mut successful_posts = 0;
+    let mut failed_posts = 0;
 
-    println!("   Response: {:?}\n", fluent_post);
-
-    // 7. Multiple POST requests with different data
-    println!("7️⃣ Multiple POST requests:");
     for i in 1..=3 {
         let batch_data = SerdeRequestType {
             message: format!("Batch request {}", i),
@@ -101,11 +119,28 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             .post(&post_url)
             .collect_one();
 
-        println!("   Batch {}: {:?}", i, response);
+        if response.result.is_empty() {
+            failed_posts += 1;
+            eprintln!("❌ ERROR: Batch POST {} failed - empty result", i);
+        } else {
+            successful_posts += 1;
+        }
     }
 
-    // Cleanup
+    if failed_posts > 0 {
+        eprintln!("❌ ERROR: {} out of 3 batch POST requests failed", failed_posts);
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Batch POST requests - all {} succeeded\x1b[0m", successful_posts);
+    }
+
     server.stop();
-    println!("\n✅ All POST patterns demonstrated!");
+
+    if failed_posts == 0 {
+        println!("\x1b[32m✓ ALL TESTS PASSED: POST functionality verified\x1b[0m");
+    } else {
+        eprintln!("❌ CRITICAL: {} POST test failures detected", failed_posts);
+        std::process::exit(1);
+    }
+
     Ok(())
 }

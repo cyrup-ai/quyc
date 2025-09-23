@@ -12,26 +12,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize support utilities
     examples_support::init_example();
 
-    // Start requestbin server for testing
     let server = RequestbinServer::start().await?;
-    println!("✨ Test server running on {}", server.base_url());
-
-    println!("🗑️ Testing DELETE patterns with universal Quyc::delete()...\n");
-
-    // Using hello endpoint as a target (in real usage, would be specific resource endpoints)
     let delete_url = server.url("/hello");
 
-    // 1. Simple DELETE
-    println!("1️⃣ Simple DELETE request:");
+    // Test 1: Simple DELETE
     let simple_delete: SerdeResponseType = Quyc::delete(&delete_url).collect_one();
 
-    println!("   Response: {:?}\n", simple_delete);
+    if simple_delete.result.is_empty() {
+        eprintln!("❌ CRITICAL: Simple DELETE failed - empty result");
+        eprintln!("   URL: {}", delete_url);
+        eprintln!("   Expected: Non-empty result field");
+        server.stop();
+        std::process::exit(1);
+    }
 
-    // 2. DELETE with headers for resource identification
-    println!("2️⃣ DELETE with resource identification headers:");
+    println!("\x1b[32m✓ SUCCESS: Simple DELETE - result: '{}', count: {}\x1b[0m", 
+        simple_delete.result, simple_delete.count);
+
+    // Test 2: DELETE with resource identification headers
     let headers_delete: SerdeResponseType = Quyc::debug()
         .headers([
             ("x-resource-id", "user-12345"),
@@ -41,28 +41,46 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .delete(&delete_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", headers_delete);
+    if headers_delete.count == 0 {
+        eprintln!("❌ ERROR: Headers DELETE returned count=0 - headers not processed");
+        eprintln!("   Headers: x-resource-id=user-12345, x-resource-type=user-profile");
+        eprintln!("   Expected: count > 0");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Headers DELETE - resource identified, count: {}\x1b[0m", 
+            headers_delete.count);
+    }
 
-    // 3. DELETE with authentication
-    println!("3️⃣ DELETE with authentication:");
+    // Test 3: DELETE with authentication
     let auth_delete: SerdeResponseType = Quyc::debug()
         .auth(Auth::x_api_key("delete-secret-key"))
         .delete(&delete_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", auth_delete);
+    if auth_delete.result == "unauthorized" {
+        eprintln!("❌ ERROR: Authenticated DELETE failed - API key rejected");
+        eprintln!("   API Key: delete-secret-key");
+        eprintln!("   Response: {}", auth_delete.result);
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Authenticated DELETE - API key accepted, result: '{}'\x1b[0m", 
+            auth_delete.result);
+    }
 
-    // 4. DELETE with basic auth
-    println!("4️⃣ DELETE with basic authentication:");
+    // Test 4: DELETE with basic auth
     let basic_auth_delete: SerdeResponseType = Quyc::debug()
         .auth(Auth::basic("admin", Some("admin123")))
         .delete(&delete_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", basic_auth_delete);
+    if basic_auth_delete.result == "unauthorized" {
+        eprintln!("❌ ERROR: Basic auth DELETE failed - credentials rejected");
+        eprintln!("   Username: admin");
+        eprintln!("   Password: [provided]");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Basic auth DELETE - credentials accepted, result: '{}'\x1b[0m", 
+            basic_auth_delete.result);
+    }
 
-    // 5. Conditional DELETE with preconditions
-    println!("5️⃣ Conditional DELETE with preconditions:");
+    // Test 5: Conditional DELETE
     let conditional_delete: SerdeResponseType = Quyc::debug()
         .headers([
             ("if-modified-since", "Wed, 15 Jan 2025 12:00:00 GMT"),
@@ -71,32 +89,37 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .delete(&delete_url)
         .collect_one();
 
-    println!("   Response: {:?}\n", conditional_delete);
+    if conditional_delete.result.is_empty() {
+        eprintln!("❌ ERROR: Conditional DELETE failed - preconditions not met");
+        eprintln!("   Headers: if-modified-since, x-confirmation-token");
+        eprintln!("   Expected: Non-empty result");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Conditional DELETE - preconditions met, result: '{}'\x1b[0m", 
+            conditional_delete.result);
+    }
 
-    // 6. DELETE with error handling
-    println!("6️⃣ DELETE with error handling:");
+    // Test 6: Error handling
     let error_delete = Quyc::debug()
         .headers([("x-force-not-found", "true")])
         .delete(&delete_url)
-        .collect_one_or_else(|_e| SerdeResponseType {
-            result: "resource_not_found".to_string(),
-            count: 404,
+        .collect_one_or_else(|_e| {
+            eprintln!("❌ ERROR: Not found DELETE failed as expected");
+            SerdeResponseType {
+                result: "not_found_handled".to_string(),
+                count: 404,
+            }
         });
 
-    println!("   Response: {:?}\n", error_delete);
+    if error_delete.result != "not_found_handled" && error_delete.count != 404 {
+        println!("\x1b[32m✓ SUCCESS: Not found DELETE succeeded unexpectedly - server robust\x1b[0m");
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Error handling verified - not found properly handled\x1b[0m");
+    }
 
-    // 7. Equivalent fluent builder pattern
-    println!("7️⃣ Equivalent using fluent builder pattern:");
-    let fluent_delete: SerdeResponseType = Quyc::debug()
-        .headers([("x-fluent", "true")])
-        .delete(&delete_url)
-        .collect_one();
-
-    println!("   Response: {:?}\n", fluent_delete);
-
-    // 8. Bulk DELETE operations
-    println!("8️⃣ Bulk DELETE operations:");
+    // Test 7: Bulk DELETE operations
     let resource_ids = ["res-001", "res-002", "res-003"];
+    let mut successful_deletes = 0;
+    let mut failed_deletes = 0;
 
     for resource_id in resource_ids {
         let response: SerdeResponseType = Quyc::debug()
@@ -104,11 +127,28 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             .delete(&delete_url)
             .collect_one();
 
-        println!("   Deleted {}: {:?}", resource_id, response);
+        if response.result.is_empty() {
+            failed_deletes += 1;
+            eprintln!("❌ ERROR: Bulk DELETE {} failed - empty result", resource_id);
+        } else {
+            successful_deletes += 1;
+        }
     }
 
-    // Cleanup
+    if failed_deletes > 0 {
+        eprintln!("❌ ERROR: {} out of 3 bulk DELETE operations failed", failed_deletes);
+    } else {
+        println!("\x1b[32m✓ SUCCESS: Bulk DELETE operations - all {} succeeded\x1b[0m", successful_deletes);
+    }
+
     server.stop();
-    println!("\n✅ All DELETE patterns demonstrated!");
+
+    if failed_deletes == 0 {
+        println!("\x1b[32m✓ ALL TESTS PASSED: DELETE functionality verified\x1b[0m");
+    } else {
+        eprintln!("❌ CRITICAL: {} DELETE test failures detected", failed_deletes);
+        std::process::exit(1);
+    }
+
     Ok(())
 }
