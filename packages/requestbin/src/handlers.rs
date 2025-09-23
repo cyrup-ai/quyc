@@ -136,7 +136,7 @@ pub async fn handle_large_file_download_head() -> Response<Body> {
 pub async fn handle_put_json(
     headers: HeaderMap,
     Json(payload): Json<JsonRequest>,
-) -> Result<ResponseJson<Vec<JsonResponse>>, StatusCode> {
+) -> Result<ResponseJson<JsonResponse>, StatusCode> {
     println!("🔄 PUT JSON received: {:#?}", payload);
     println!("📋 Headers: {:?}", headers.get("content-type"));
 
@@ -159,7 +159,7 @@ pub async fn handle_put_json(
     };
 
     println!("📤 PUT JSON responding: {:#?}", response);
-    Ok(ResponseJson(vec![response]))
+    Ok(ResponseJson(response))
 }
 
 // PUT handler for form-urlencoded content - FormRequest -> FormResponse

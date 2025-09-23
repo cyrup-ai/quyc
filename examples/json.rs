@@ -29,7 +29,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // TYPE 1: Raw JSON string (&str) → Content-Type: application/json
     println!("1️⃣ Type: &str (raw JSON string)");
-    let raw_json = r#"{"user_id": 123, "username": "raw_string_user", "active": true}"#;
+    let raw_json = r#"{"user_id": 123, "username": "raw_string_user", "permissions": ["read"], "metadata": {"department": "engineering"}}"#;
     let string_response: JsonResponse = Quyc::json(raw_json)
         .debug() // Show Content-Type detection
         .put(&json_url)
@@ -41,7 +41,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // TYPE 2: Owned JSON String → Content-Type: application/json
     println!("2️⃣ Type: String (owned JSON string)");
-    let owned_json = r#"{"user_id": 456, "username": "owned_string_user", "active": false}"#.to_string();
+    let owned_json = r#"{"user_id": 456, "username": "owned_string_user", "permissions": ["write"], "metadata": {"location": "remote"}}"#.to_string();
     let owned_response: JsonResponse = Quyc::json(owned_json.clone())
         .debug() // Show Content-Type detection
         .put(&json_url)
@@ -56,14 +56,20 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     struct SimpleUser {
         user_id: u32,
         username: String,
-        active: bool,
+        permissions: Vec<String>,
+        metadata: HashMap<String, String>,
     }
 
     println!("3️⃣ Type: Simple serde struct (automatic JSON serialization)");
     let simple_user = SimpleUser {
         user_id: 789,
         username: "serde_simple_user".to_string(),
-        active: true,
+        permissions: vec!["read".to_string(), "write".to_string()],
+        metadata: {
+            let mut map = HashMap::new();
+            map.insert("role".to_string(), "user".to_string());
+            map
+        },
     };
     let simple_response: JsonResponse = Quyc::json(simple_user)
         .debug() // Show automatic serialization
@@ -81,14 +87,6 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         username: String,
         permissions: Vec<String>,
         metadata: HashMap<String, String>,
-        settings: UserSettings,
-    }
-
-    #[derive(Serialize, Debug)]
-    struct UserSettings {
-        theme: String,
-        notifications: bool,
-        language: String,
     }
 
     println!("4️⃣ Type: Complex nested serde struct");
@@ -102,11 +100,6 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             map.insert("location".to_string(), "remote".to_string());
             map.insert("project".to_string(), "quyc".to_string());
             map
-        },
-        settings: UserSettings {
-            theme: "dark".to_string(),
-            notifications: true,
-            language: "en".to_string(),
         },
     };
     let complex_response: JsonResponse = Quyc::json(complex_user)
@@ -145,8 +138,12 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let auth_user = SimpleUser {
         user_id: 555,
         username: "authenticated_user".to_string(),
-        active: true,
-
+        permissions: vec!["admin".to_string()],
+        metadata: {
+            let mut map = HashMap::new();
+            map.insert("auth_level".to_string(), "high".to_string());
+            map
+        },
     };
     let auth_response: JsonResponse = Quyc::json(auth_user)
         .auth(Auth::x_api_key("secret123"))
