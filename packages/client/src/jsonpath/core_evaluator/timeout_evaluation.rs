@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::engine::{CoreJsonPathEvaluator, JsonPathResult};
 use crate::jsonpath::JsonPathError;
-use crate::jsonpath::parser::{JsonPathParser, JsonSelector};
+use crate::jsonpath::parser::JsonSelector;
 
 impl CoreJsonPathEvaluator {
     /// Evaluate with operation limit protection to prevent excessive processing time
@@ -30,89 +30,7 @@ impl CoreJsonPathEvaluator {
         self.evaluate_with_operation_limit(json)
     }
 
-    /// Internal evaluation method (static to avoid self reference in thread)
-    pub(crate) fn evaluate_internal(expression: &str, json: &Value) -> JsonPathResult<Vec<Value>> {
-        // Create temporary evaluator instance for method calls
-        let compiled = JsonPathParser::compile(expression)?;
-        let temp_evaluator = Self {
-            selectors: compiled.selectors().to_vec(),
-            expression: expression.to_string(),
-        };
 
-        // Parse expression once to get AST selectors
-        let parsed_expr = JsonPathParser::compile(expression)?;
-        let selectors = parsed_expr.selectors();
-
-        // Start with root node - collect references first to avoid lifetime issues
-        let mut current_results: Vec<Value> = vec![json.clone()];
-
-        // Process each selector in the chain
-        for (i, selector) in selectors.iter().enumerate() {
-            // Special handling for recursive descent
-            if matches!(selector, JsonSelector::RecursiveDescent) {
-                // RFC 9535 Section 2.5.2.2: Apply child segment to every node at every depth
-                let remaining_selectors = &selectors[i + 1..];
-                if remaining_selectors.is_empty() {
-                    // $.. with no following selectors - collect all descendants
-                    let mut next_results = Vec::new();
-                    for current_value in &current_results {
-                        let descendants = temp_evaluator.collect_descendants(current_value);
-                        next_results.extend(descendants);
-                    }
-                    current_results = next_results;
-                } else if remaining_selectors.len() == 1
-                    && matches!(remaining_selectors[0], JsonSelector::Wildcard)
-                {
-                    // RFC 9535 compliant $..* operation using existing correct methods
-                    let mut next_results = Vec::new();
-                    for current_value in &current_results {
-                        // Collect all descendants using existing correct method
-                        let descendants = temp_evaluator.collect_descendants(current_value);
-
-                        // Apply wildcard to each descendant using existing correct method
-                        for descendant in descendants {
-                            use crate::jsonpath::core_evaluator::selector_engine::SelectorEngine;
-                            if let Ok(wildcard_results) =
-                                SelectorEngine::apply_selector(&descendant, &JsonSelector::Wildcard)
-                            {
-                                next_results.extend(wildcard_results);
-                            }
-                        }
-                    }
-                    return Ok(next_results);
-                } else {
-                    // RFC 9535 Section 2.5.2.2: Apply child segment to every node at every depth
-                    let mut next_results = Vec::new();
-
-                    for current_value in &current_results {
-                        // Apply remaining selectors to every descendant node
-                        let recursive_results = Self::apply_selectors_to_all_descendants(
-                            current_value,
-                            remaining_selectors,
-                        )?;
-                        next_results.extend(recursive_results);
-                    }
-                    return Ok(next_results);
-                }
-            } else {
-                // Apply selector to each current result
-                let mut next_results = Vec::new();
-                for current_value in &current_results {
-                    let intermediate_results =
-                        temp_evaluator.apply_selector_to_value(current_value, selector)?;
-                    next_results.extend(intermediate_results);
-                }
-                current_results = next_results;
-            }
-
-            // Early exit if no matches
-            if current_results.is_empty() {
-                return Ok(vec![]);
-            }
-        }
-
-        Ok(current_results)
-    }
 
     /// Apply selectors to all descendants of a JSON value
     fn apply_selectors_to_all_descendants(

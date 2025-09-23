@@ -1,5 +1,9 @@
+//! Partitioned download example using Hugging Face model
+//!
+//! This example demonstrates partitioned downloading of a real file that supports HTTP range requests
+
 use quyc::Quyc;
-use requestbin::RequestbinServer;
+use std::env;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
@@ -10,14 +14,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     examples_support::init_example();
 
-    let server = RequestbinServer::start().await?;
-    let csv_url = server.url("/download/file.csv");
+    // Get HF_TOKEN from environment or use default
+    let hf_token = env::var("HF_TOKEN").unwrap_or_else(|_| {
+        println!("⚠️  WARNING: HF_TOKEN not set, using anonymous access (may be rate limited)");
+        String::new()
+    });
+
+    // Download a large model file that supports range requests (117MB)
+    let model_url = "https://huggingface.co/microsoft/DialoGPT-small/resolve/main/pytorch_model.bin";
+    let expected_min_size = 100_000_000; // pytorch_model.bin should be at least 100MB
+    let partition_count = 8;
+
+    println!("🔍 Testing partitioned download with large Hugging Face model");
+    println!("   URL: {}", model_url);
+    println!("   Expected size: ~117MB");
+    println!("   Partitions: {}", partition_count);
+
+    // Create download configuration with partitioning
+    let download_config = quyc_client::operations::download_config::DownloadConfig::new(model_url)
+        .partition_count(partition_count);
+
+    // Build request with authentication if token is provided
+    let request_builder = if !hf_token.is_empty() {
+        let auth_header = format!("Bearer {}", hf_token);
+        let auth_header: &'static str = Box::leak(auth_header.into_boxed_str());
+        Quyc::debug()
+            .headers([("Authorization", auth_header)])
+            .download_file(download_config)
+    } else {
+        Quyc::debug()
+            .download_file(download_config)
+    };
 
     // Test partitioned download
-    let results = Quyc::debug()
-        .download_file(&csv_url)
-        .partitions(2)
-        .save("./tmp/debug_partitioned.csv")
+    let results = request_builder
+        .save("./tmp/pytorch_model_partitioned.bin")
         .collect();
 
     // Get the final progress result (last one in the vector)
@@ -25,52 +56,80 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         chunk_count: 0,
         bytes_written: 0,
         total_size: None,
-        local_path: "./tmp/debug_partitioned.csv".to_string(),
+        local_path: "./tmp/pytorch_model_partitioned.bin".to_string(),
         is_complete: false,
         error_message: Some("No progress data received".to_string()),
     };
     let final_result = results.last().unwrap_or(&default_progress);
 
+    // Evaluation criteria
     match final_result.bytes_written {
         0 => {
             eprintln!("❌ CRITICAL: Partitioned download failed - 0 bytes written");
-            eprintln!("   URL: {}", csv_url);
-            eprintln!("   File: ./tmp/debug_partitioned.csv");
-            eprintln!("   Partitions: 2");
-            eprintln!("   Check server response and partitioning logic");
-            server.stop();
+            eprintln!("   URL: {}", model_url);
+            eprintln!("   File: ./tmp/pytorch_model_partitioned.bin");
+            eprintln!("   Partitions: {}", partition_count);
+            eprintln!("   Check network connectivity and HF_TOKEN if needed");
+            std::process::exit(1);
+        }
+        bytes if bytes < expected_min_size => {
+            eprintln!("❌ CRITICAL: Downloaded file too small - {} bytes (expected >= {})", bytes, expected_min_size);
+            eprintln!("   File may be corrupted or download incomplete");
+            eprintln!("   Check if server supports range requests");
             std::process::exit(1);
         }
         bytes => {
-            if final_result.chunk_count < 2 {
-                eprintln!("❌ ERROR: Partitioned download used {} chunks, expected 2", final_result.chunk_count);
+            if final_result.chunk_count < partition_count as u32 {
+                eprintln!("❌ ERROR: Partitioned download used {} chunks, expected {}", 
+                    final_result.chunk_count, partition_count);
                 eprintln!("   Partitioning may not be working correctly");
+                eprintln!("   Server may not support HTTP range requests");
+                std::process::exit(1);
             } else {
-                println!("\x1b[32m✓ SUCCESS: Partitioned download - {} bytes in {} chunks\x1b[0m", 
+                println!("✓ SUCCESS: Partitioned download - {} bytes in {} chunks", 
                     bytes, final_result.chunk_count);
             }
         }
     }
 
-    // Verify file exists and has content
-    match std::fs::metadata("./tmp/debug_partitioned.csv") {
-        Ok(metadata) if metadata.len() > 0 => {
-            println!("\x1b[32m✓ SUCCESS: File verification - {} bytes on disk\x1b[0m", metadata.len());
+    // Verify file exists and has expected content
+    match std::fs::metadata("./tmp/pytorch_model_partitioned.bin") {
+        Ok(metadata) if metadata.len() >= expected_min_size => {
+            println!("✓ SUCCESS: File verification - {} bytes on disk ({:.1} MB)", 
+                metadata.len(), metadata.len() as f64 / 1_000_000.0);
+            
+            // Verify it's a valid PyTorch model file (basic content validation)
+            match std::fs::read("./tmp/pytorch_model_partitioned.bin") {
+                Ok(content) => {
+                    // Check for PyTorch magic bytes at start of file
+                    if content.len() >= 8 && &content[0..8] == b"PK\x03\x04\x14\x00\x00\x00" {
+                        println!("✓ SUCCESS: PyTorch model validation - file has correct magic bytes");
+                    } else {
+                        eprintln!("❌ CRITICAL: PyTorch model validation failed - incorrect magic bytes");
+                        eprintln!("   Downloaded file may be corrupted");
+                        eprintln!("   Partitioned assembly may have failed");
+                        std::process::exit(1);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("❌ CRITICAL: Cannot read downloaded file - {}", e);
+                    std::process::exit(1);
+                }
+            }
         }
         Ok(_) => {
-            eprintln!("❌ CRITICAL: File exists but is empty");
-            server.stop();
+            eprintln!("❌ CRITICAL: File exists but is too small (< {} bytes)", expected_min_size);
             std::process::exit(1);
         }
         Err(e) => {
             eprintln!("❌ CRITICAL: File not found - {}", e);
-            server.stop();
             std::process::exit(1);
         }
     }
 
-    server.stop();
-    println!("\x1b[32m✓ ALL TESTS PASSED: Partitioned download functionality verified\x1b[0m");
+    println!("✓ ALL TESTS PASSED: Partitioned download functionality verified");
+    println!("   Downloaded large PyTorch model successfully");
+    println!("   Partitioned download working with {} partitions", partition_count);
 
     Ok(())
 }

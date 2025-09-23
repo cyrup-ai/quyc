@@ -225,44 +225,32 @@ impl H2ConnectionHelper {
         }
     }
 
-    /// Establish connection with proper TLS support using cooperative polling
+    /// Establish connection with proper TLS support using async runtime
     fn establish_connection_with_tls(
         host: &str,
         port: u16,
         use_tls: bool,
     ) -> Result<Box<dyn AsyncReadWrite>, String> {
-        use crossbeam_utils::Backoff;
-        use std::task::{Context, Poll};
-
-        let waker = futures::task::noop_waker();
-        let mut cx = Context::from_waker(&waker);
-        let backoff = Backoff::new();
-
         if use_tls {
-            // Create TLS manager and establish secure connection
+            // Create TLS manager and establish secure connection using proper async runtime
             let tls_manager = TlsManager::new();
-
-            // Use cooperative polling to establish TLS connection
-            let mut connection_future = Box::pin(tls_manager.create_connection(host, port));
-
-            let tls_stream = loop {
-                match connection_future.as_mut().poll(&mut cx) {
-                    Poll::Ready(Ok(stream)) => break stream,
-                    Poll::Ready(Err(e)) => return Err(format!("TLS connection failed: {e}")),
-                    Poll::Pending => backoff.snooze(),
-                }
-            };
+            
+            let tls_stream = crate::runtime::GlobalRuntime::block_on(async {
+                tls_manager.create_connection(host, port).await
+            })
+            .map_err(|_| "Global runtime not initialized")?
+            .map_err(|e| format!("TLS connection failed: {e}"))?;
 
             Ok(Box::new(tls_stream))
         } else {
-            // Plain TCP connection for HTTP
-            let tcp_stream = std::net::TcpStream::connect(format!("{host}:{port}"))
-                .map_err(|e| format!("TCP connection failed: {e}"))?;
+            // Plain TCP connection for HTTP using async runtime
+            let tcp_stream = crate::runtime::GlobalRuntime::block_on(async {
+                tokio::net::TcpStream::connect(format!("{host}:{port}")).await
+            })
+            .map_err(|_| "Global runtime not initialized")?
+            .map_err(|e| format!("TCP connection failed: {e}"))?;
 
-            let tokio_tcp = tokio::net::TcpStream::from_std(tcp_stream)
-                .map_err(|e| format!("TcpStream conversion failed: {e}"))?;
-
-            Ok(Box::new(tokio_tcp))
+            Ok(Box::new(tcp_stream))
         }
     }
 
@@ -280,11 +268,6 @@ impl H2ConnectionHelper {
         let middleware_stack = middleware_stack.map(std::sync::Arc::new);
 
         AsyncStream::with_channel(move |sender| {
-            use crossbeam_utils::Backoff;
-            use std::future::Future;
-            use std::pin::Pin;
-            use std::task::{Context, Poll};
-
             macro_rules! process_with_middleware {
                 ($chunk:expr, $complete_on_error:expr) => {
                     if let Some(ref middleware) = middleware_stack {
@@ -306,115 +289,76 @@ impl H2ConnectionHelper {
                     }
                 };
             }
-            macro_rules! poll_until_ready {
-                ($future:expr, $error_msg:expr, $cx:expr, $backoff:expr) => {
-                    loop {
-                        match $future.as_mut().poll($cx) {
-                            Poll::Ready(Ok(result)) => break result,
-                            Poll::Ready(Err(e)) => {
-                                emit!(sender, HttpChunk::Error(format!("{}: {e}", $error_msg)));
-                                return;
-                            }
-                            Poll::Pending => $backoff.snooze(),
-                        }
-                    }
-                };
-            }
 
             crate::middleware::cache::set_emission_context(sender.clone());
-            let waker = futures::task::noop_waker();
-            let mut cx = Context::from_waker(&waker);
-            let backoff = Backoff::new();
-            let mut handshake_future = Box::pin(h2::client::handshake(io_stream));
-            let (h2_client, connection) =
-                poll_until_ready!(handshake_future, "H2 handshake failed", &mut cx, backoff);
-            spawn_task(move || {
-                let waker = futures::task::noop_waker();
-                let mut cx = Context::from_waker(&waker);
-                let backoff = Backoff::new();
-                let mut conn = connection;
-                loop {
-                    match Pin::new(&mut conn).poll(&mut cx) {
-                        Poll::Ready(Ok(()) | Err(_)) => break,
-                        Poll::Pending => backoff.snooze(),
-                    }
+            
+            // Execute H2 request using proper async runtime
+            let result = crate::runtime::GlobalRuntime::block_on(async {
+                // Perform H2 handshake
+                let (h2_client, connection) = h2::client::handshake(io_stream).await?;
+                
+                // Spawn connection driver
+                ystream::spawn_task(move || {
+                    let _ = crate::runtime::GlobalRuntime::block_on(async {
+                        connection.await
+                    });
+                });
+                
+                // Wait for client ready
+                let mut ready_client = h2_client.ready().await?;
+                
+                // Send request
+                let (response_future, mut request_stream) = ready_client
+                    .send_request(http_request, body_bytes.is_none())?;
+                
+                // Send body if present
+                if let Some(body) = body_bytes {
+                    request_stream.send_data(body, true)?;
                 }
+                
+                // Get response
+                let response = response_future.await?;
+                
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(response)
             });
-            let mut ready_future = Box::pin(h2_client.ready());
-            let mut ready_client =
-                poll_until_ready!(ready_future, "H2 ready error", &mut cx, backoff);
-            let (mut response_future, mut request_stream) =
-                match ready_client.send_request(http_request, body_bytes.is_none()) {
-                    Ok(result) => result,
-                    Err(e) => {
-                        emit!(sender, HttpChunk::Error(format!("Send request error: {e}")));
-                        return;
-                    }
-                };
-            if let Err(e) = request_stream.send_data(body_bytes.unwrap_or_default(), true) {
-                emit!(sender, HttpChunk::Error(format!("Send body error: {e}")));
-                return;
-            }
-            let response = poll_until_ready!(
-                Pin::new(&mut response_future),
-                "Response error",
-                &mut cx,
-                backoff
-            );
-            process_with_middleware!(
-                HttpChunk::Headers(response.status(), response.headers().clone()),
-                true
-            );
-            let mut body_stream = response.into_body();
-            loop {
-                match body_stream.poll_data(&mut cx) {
-                    Poll::Ready(Some(Ok(chunk))) => {
-                        process_with_middleware!(HttpChunk::Data(chunk.clone()), false);
-                        let _ = body_stream.flow_control().release_capacity(chunk.len());
-                    }
-                    Poll::Ready(Some(Err(e))) => {
-                        process_with_middleware!(
-                            HttpChunk::Error(format!("Body stream error: {e}")),
-                            false
-                        );
-                        if let Some(ref middleware) = middleware_stack {
-                            let _ = middleware.on_request_complete(&context, false);
-                        }
-                        crate::middleware::cache::clear_emission_context();
-                        return;
-                    }
-                    Poll::Ready(None) => {
-                        loop {
-                            match body_stream.poll_trailers(&mut cx) {
-                                Poll::Ready(Ok(Some(trailers))) => {
-                                    let trailers_chunk = HttpChunk::Trailers(trailers);
-                                    process_with_middleware!(trailers_chunk, false);
-                                    break;
-                                }
-                                Poll::Ready(Ok(None)) => break,
-                                Poll::Ready(Err(e)) => {
-                                    process_with_middleware!(
-                                        HttpChunk::Error(format!("Trailers error: {e}")),
-                                        false
-                                    );
-                                    if let Some(ref middleware) = middleware_stack {
-                                        let _ = middleware.on_request_complete(&context, false);
-                                    }
-                                    crate::middleware::cache::clear_emission_context();
-                                    return;
-                                }
-                                Poll::Pending => backoff.snooze(),
+            
+            match result {
+                Ok(Ok(response)) => {
+                    // Process headers
+                    process_with_middleware!(
+                        HttpChunk::Headers(response.status(), response.headers().clone()),
+                        true
+                    );
+                    
+                    // Process body stream
+                    let mut body_stream = response.into_body();
+                    loop {
+                        match crate::runtime::GlobalRuntime::block_on(async {
+                            body_stream.data().await
+                        }) {
+                            Ok(Some(Ok(chunk))) => {
+                                process_with_middleware!(HttpChunk::Body(chunk.clone()), false);
+                            }
+                            Ok(Some(Err(e))) => {
+                                emit!(sender, HttpChunk::Error(format!("Body stream error: {e}")));
+                                break;
+                            }
+                            Ok(None) => break,
+                            Err(_) => {
+                                emit!(sender, HttpChunk::Error("Runtime error".to_string()));
+                                break;
                             }
                         }
-                        break;
                     }
-                    Poll::Pending => backoff.snooze(),
+                }
+                Ok(Err(e)) => {
+                    emit!(sender, HttpChunk::Error(format!("H2 request failed: {e}")));
+                }
+                Err(_) => {
+                    emit!(sender, HttpChunk::Error("Runtime not initialized".to_string()));
                 }
             }
-            process_with_middleware!(HttpChunk::End, false);
-            if let Some(ref middleware) = middleware_stack {
-                let _ = middleware.on_request_complete(&context, true);
-            }
+            
             crate::middleware::cache::clear_emission_context();
         })
     }

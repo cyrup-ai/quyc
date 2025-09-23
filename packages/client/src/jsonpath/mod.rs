@@ -294,7 +294,7 @@ fn process_body_stream<T>(
         let needs_fallback = boundaries.is_empty() && !buffer_bytes_vec.is_empty();
 
         // Process boundaries and handle early return if sender is closed
-        if process_chunk_boundaries(boundaries, &buffer_bytes_vec, evaluator, sender).is_err() {
+        if process_chunk_boundaries(boundaries.clone(), &buffer_bytes_vec, evaluator, sender).is_err() {
             return;
         }
 
@@ -324,11 +324,24 @@ fn process_body_stream<T>(
             }
         }
 
-        // Clear processed bytes from buffer after boundary processing
-        let bytes_to_consume = buffer_bytes_vec.len();
-        if let Err(e) = json_array_stream.consume_bytes(bytes_to_consume) {
-            log::error!("Failed to consume bytes during boundary processing: {e}");
-            break;
+        // Consume bytes based on processing results
+        let bytes_to_consume = if !boundaries.is_empty() {
+            // If boundaries were found, consume up to the last boundary
+            boundaries.iter().map(|b| b.end).max().unwrap_or(0)
+        } else if needs_fallback {
+            // If fallback processing was used, consume all bytes to prevent infinite loop
+            buffer_bytes_vec.len()
+        } else {
+            // No processing occurred, don't consume anything yet
+            0
+        };
+
+        if bytes_to_consume > 0 {
+            if let Err(e) = json_array_stream.consume_bytes(bytes_to_consume) {
+                log::error!("Failed to consume {} bytes: {e}", bytes_to_consume);
+                break;
+            }
+            log::debug!("JSONPath consumed {} bytes from buffer", bytes_to_consume);
         }
     }
 
