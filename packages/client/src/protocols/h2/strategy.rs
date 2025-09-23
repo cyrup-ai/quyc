@@ -490,7 +490,7 @@ impl H2Strategy {
         Self::send_h2_request_cooperative(h2_client, http_request, context.body_bytes.clone(), &mut cx, &backoff)
     }
 
-    /// Send H2 request cooperatively
+    /// Send H2 request cooperatively with proper waking mechanism
     fn send_h2_request_cooperative(
         mut h2_client: h2::client::SendRequest<bytes::Bytes>,
         http_request: http::Request<()>,
@@ -529,22 +529,29 @@ impl H2Strategy {
             // Note: If body is empty, we already ended the stream in send_request() with end_of_stream=true
         // Note: If body_bytes is None, we already ended the stream in send_request() with end_of_stream=true
         
-        // Get response cooperatively
+        // Get response using spawn_task for proper async execution
         tracing::info!("H2 strategy: Waiting for H2 response");
-        let mut response_future = response_future;
-        let response = loop {
-            match Pin::new(&mut response_future).poll(cx) {
-                Poll::Ready(Ok(resp)) => {
-                    tracing::info!("H2 strategy: H2 response received with status: {}", resp.status());
-                    backoff.reset();
-                    break resp;
-                }
-                Poll::Ready(Err(e)) => return Err(format!("Response error: {e}")),
-                Poll::Pending => {
-                    tracing::debug!("H2 strategy: H2 response pending, backing off");
-                    backoff.snooze();
-                },
-            }
+        
+        // Use spawn_task to execute the response future properly
+        use ystream::spawn_task;
+        let response_task = spawn_task(move || {
+            // Create our own async runtime context for the response future
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+                
+            rt.block_on(response_future)
+                .map_err(|e| format!("Response error: {e}"))
+        });
+        
+        let response = match response_task.collect() {
+            Ok(Ok(resp)) => {
+                tracing::info!("H2 strategy: H2 response received with status: {}", resp.status());
+                resp
+            },
+            Ok(Err(e)) => return Err(e),
+            Err(e) => return Err(format!("Response task error: {e:?}")),
         };
             
         Ok((response.status(), response.headers().clone(), response.into_body()))
@@ -667,25 +674,33 @@ impl H2Strategy {
     ) -> HttpResponse {
         use crate::http::response::{HttpHeader, HttpBodyChunk};
         
-        // Create lazy streams for headers/body/trailers
-        let (headers_tx, headers_stream) = AsyncStream::<HttpHeader, 256>::channel();
-        let (body_tx, body_stream) = AsyncStream::<HttpBodyChunk, 1024>::channel();
-        let (trailers_tx, trailers_stream) = AsyncStream::<HttpHeader, 64>::channel();
-        
-        // Process headers immediately since they're available
-        spawn_task(move || {
-            for (name, value) in &headers {
-                let header = HttpHeader::new(name.clone(), value.clone());
-                if headers_tx.send(header).is_err() {
-                    break; // Receiver dropped, stop processing
+        // Create headers stream with immediate processing
+        let headers_stream = AsyncStream::<HttpHeader, 256>::with_channel({
+            let headers_clone = headers.clone();
+            move |headers_tx| {
+                for (name, value) in &headers_clone {
+                    let header = HttpHeader::new(name.clone(), value.clone());
+                    if headers_tx.send(header).is_err() {
+                        break; // Receiver dropped, stop processing
+                    }
                 }
             }
         });
         
-        // Process body and trailers lazily using direct h2::RecvStream processing
-        spawn_task(move || {
-            Self::process_h2_recv_stream_with_flow_control(body, body_tx, trailers_tx);
+        // Create body stream with awaited task processing
+        let body_stream = AsyncStream::<HttpBodyChunk, 1024>::with_channel({
+            move |body_tx| {
+                // Create trailers channel inside the body processing context
+                let (trailers_tx, _trailers_rx) = ystream::AsyncStream::<HttpHeader, 64>::channel();
+                
+                // Process the body directly using the elite polling loop
+                // This runs synchronously within the with_channel context to ensure proper synchronization
+                Self::process_h2_recv_stream_with_flow_control(body, body_tx, trailers_tx);
+            }
         });
+        
+        // Create empty trailers stream for now (can be enhanced later)
+        let trailers_stream = AsyncStream::<HttpHeader, 64>::with_channel(|_| {});
         
         HttpResponse::new(
             headers_stream,
@@ -862,18 +877,42 @@ impl ProtocolStrategy for H2Strategy {
         
         tracing::info!("H2 strategy: Starting direct H2 execution for {}:{}", context.host, context.port);
         
-        // Execute H2 request directly and get response components
-        match Self::execute_h2_request_direct(context, h2_config, tls_manager_clone) {
-            Ok((status, headers, body_stream, stream_id)) => {
-                tracing::info!("H2 strategy: Direct execution successful with status: {}", status);
+        // Use spawn_task + tokio runtime approach to fix infinite polling loop
+        tracing::info!("H2 strategy: Waiting for H2 response");
+
+        // Use spawn_task to execute the response future properly
+        use ystream::spawn_task;
+        let response_task = spawn_task(move || {
+            // Create our own async runtime context for the response future
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+                
+            rt.block_on(async {
+                Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager_clone)
+            }).map_err(|e| format!("Response error: {e}"))
+        });
+
+        match response_task.collect() {
+            Ok(Ok((status, headers, body_stream))) => {
+                tracing::info!("H2 strategy: H2 response received with status: {}", status);
+                // Generate stream ID for response tracking
+                let stream_id = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as u64)
+                    .unwrap_or(1);
                 // Use H2-specific internal conversion (TASK3 implementation)
                 Self::convert_h2_response_internal(status, headers, body_stream, stream_id)
-            }
-            Err(e) => {
-                tracing::error!("H2 strategy: Direct execution failed: {}", e);
-                // Create error response
+            },
+            Ok(Err(e)) => {
+                tracing::error!("H2 strategy: Response error: {}", e);
                 Self::create_error_response(e)
-            }
+            },
+            Err(e) => {
+                tracing::error!("H2 strategy: Response task error: {e:?}");
+                Self::create_error_response(format!("Response task error: {e:?}"))
+            },
         }
     }
     

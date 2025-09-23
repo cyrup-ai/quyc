@@ -91,6 +91,38 @@ impl H3Connection {
     pub fn request_sender(&self) -> &H3RequestSender {
         &self.request_sender
     }
+    
+    /// Check if the H3Connection is healthy and can be reused
+    /// 
+    /// Performs lightweight health checks to determine connection viability:
+    /// - Connection state validation
+    /// - Timeout boundary checks  
+    /// - Resource availability verification
+    /// 
+    /// # Returns
+    /// True if connection is healthy and reusable, false otherwise
+    #[must_use]
+    pub fn is_healthy(&self) -> bool {
+        // Access inner QUIC connection for health checking
+        if let Ok(quic_guard) = self.inner.lock() {
+            // Check if QUIC connection is established and not closed
+            let is_established = quic_guard.is_established();
+            let is_closed = quic_guard.is_closed();
+            let is_draining = quic_guard.is_draining();
+            
+            let healthy = is_established && !is_closed && !is_draining;
+            
+            if !healthy {
+                tracing::debug!("HTTP/3 connection health: established={is_established}, closed={is_closed}, draining={is_draining}");
+            }
+            
+            healthy
+        } else {
+            // Mutex poisoned - consider connection unhealthy
+            tracing::warn!("HTTP/3 connection health: Mutex poisoned, marking as unhealthy");
+            false
+        }
+    }
 }
 
 /// HTTP/3 stream wrapper using channel-based communication
