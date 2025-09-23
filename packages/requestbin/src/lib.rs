@@ -87,8 +87,12 @@ pub struct RequestbinConfig {
 
 impl Default for RequestbinConfig {
     fn default() -> Self {
+        // Use random port in range 40000-50000 to avoid conflicts
+        use rand::Rng;
+        let mut rng = rand::thread_rng();
+        let port = rng.gen_range(40000..50000);
         Self {
-            addr: SocketAddr::from(([127, 0, 0, 1], 3030)),
+            addr: SocketAddr::from(([127, 0, 0, 1], port)),
             enable_logging: true,
             enable_alt_svc: true,
         }

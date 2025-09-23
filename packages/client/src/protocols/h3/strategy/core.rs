@@ -511,14 +511,7 @@ impl H3Strategy {
     
 
 
-    /// Start background cleanup task for connection lifecycle management
-    /// 
-    /// Uses Arc<DashMap> reference sharing instead of cloning for optimal performance.
-    #[inline]
-    fn start_background_cleanup(&self) {
-        // No background task needed - cleanup happens inline during get_or_create_connection
-        // This avoids cloning the entire pool and eliminates unnecessary background overhead
-    }
+
     
     /// Execute H3 request cooperatively using ystream patterns with connection pooling
     fn execute_with_cooperative_runtime_owned(

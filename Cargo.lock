@@ -2623,6 +2623,7 @@ dependencies = [
  "indicatif",
  "quyc",
  "quyc_client",
+ "rand",
  "reqwest",
  "serde",
  "serde_json",

@@ -74,16 +74,10 @@ impl H2Strategy {
         let result = Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager);
         
         match result {
-            Ok((status, headers, body_stream)) => {
-                // Generate stream ID for response tracking
-                let stream_id = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos() as u64)
-                    .unwrap_or(1);
-                
+            Ok((status, headers, body_stream, real_stream_id)) => {
                 tracing::info!("H2 strategy: Direct execution successful - status: {}, headers: {}, stream_id: {}", 
-                    status, headers.len(), stream_id);
-                Ok((status, headers, body_stream, stream_id))
+                    status, headers.len(), real_stream_id);
+                Ok((status, headers, body_stream, real_stream_id))
             }
             Err(e) => {
                 tracing::error!("H2 strategy: Direct execution failed: {}", e);
@@ -150,8 +144,8 @@ impl H2Strategy {
         });
         
         match connection_task.collect() {
-            Ok(Ok((status, headers, body_stream))) => {
-                tracing::info!("H2 strategy: Successfully received response with status: {}", status);
+            Ok(Ok((status, headers, body_stream, stream_id))) => {
+                tracing::info!("H2 strategy: Successfully received response with status: {} for stream ID: {}", status, stream_id);
                 tracing::info!("H2 strategy: Response headers count: {}", headers.len());
                 for (name, value) in &headers {
                     tracing::info!("H2 strategy: Header: {} = {:?}", name, value);
@@ -319,7 +313,7 @@ impl H2Strategy {
         context: &RequestExecutionContext,
         h2_config: &H2Config,
         tls_manager: &TlsManager,
-    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream, u64), String> {
         tracing::info!("H2 strategy: execute_with_cooperative_runtime starting for {}:{}", context.host, context.port);
         
         // Create connection using enterprise TLS
@@ -417,7 +411,7 @@ impl H2Strategy {
         stream: H2StreamSync,
         h2_config: &H2Config,
         context: &RequestExecutionContext,
-    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream, u64), String> {
         // Build HTTP request
         let mut http_request = http::Request::builder()
             .method(&context.method)
@@ -497,7 +491,7 @@ impl H2Strategy {
         body_bytes: Option<Bytes>,
         cx: &mut Context,
         backoff: &Backoff,
-    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream), String> {
+    ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream, u64), String> {
         // Wait for client ready cooperatively
         tracing::info!("H2 strategy: Waiting for H2 client ready");
         loop {
@@ -518,6 +512,10 @@ impl H2Strategy {
         let (response_future, mut request_stream) = h2_client
             .send_request(http_request, body_bytes.is_none())
             .map_err(|e| format!("Send request error: {e}"))?;
+        
+        // Capture the REAL HTTP/2 stream ID from the h2 library
+        let real_stream_id = request_stream.stream_id();
+        tracing::debug!("H2 strategy: Using real HTTP/2 stream ID: {:?}", real_stream_id);
         
         // Send body if present and not already ended in send_request
         if let Some(body) = body_bytes
@@ -554,7 +552,9 @@ impl H2Strategy {
             Err(e) => return Err(format!("Response task error: {e:?}")),
         };
             
-        Ok((response.status(), response.headers().clone(), response.into_body()))
+        // Convert h2::StreamId to u64 for our internal tracking
+        let stream_id_u64 = u32::from(real_stream_id) as u64;
+        Ok((response.status(), response.headers().clone(), response.into_body(), stream_id_u64))
     }
 
     /// Drive H2 connection cooperatively for TCP connections
@@ -895,15 +895,10 @@ impl ProtocolStrategy for H2Strategy {
         });
 
         match response_task.collect() {
-            Ok(Ok((status, headers, body_stream))) => {
-                tracing::info!("H2 strategy: H2 response received with status: {}", status);
-                // Generate stream ID for response tracking
-                let stream_id = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos() as u64)
-                    .unwrap_or(1);
-                // Use H2-specific internal conversion (TASK3 implementation)
-                Self::convert_h2_response_internal(status, headers, body_stream, stream_id)
+            Ok(Ok((status, headers, body_stream, real_stream_id))) => {
+                tracing::info!("H2 strategy: H2 response received with status: {} for stream ID: {}", status, real_stream_id);
+                // Use the REAL HTTP/2 stream ID from the h2 library
+                Self::convert_h2_response_internal(status, headers, body_stream, real_stream_id)
             },
             Ok(Err(e)) => {
                 tracing::error!("H2 strategy: Response error: {}", e);
