@@ -1,18 +1,19 @@
 //! JSON example demonstrating ALL supported input types for Quyc::json()
 //!
 //! Shows comprehensive type support with automatic Content-Type detection:
-//! - Raw JSON strings (&str, String) 
+//! - Raw JSON strings (&str, String)
 //! - Serde serializable structs
 //! - Error handling for each type
 
-use std::collections::HashMap;
-use quyc::{Quyc, Auth};
-use requestbin::{RequestbinServer, JsonRequest, JsonResponse};
+use quyc::{Auth, Quyc};
+use requestbin::{JsonRequest, JsonResponse, RequestbinServer};
 use serde::Serialize;
+use std::collections::HashMap;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,7 +35,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show Content-Type detection
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Input: {}", raw_json);
     println!("   Content-Type: application/json (automatic)");
     println!("   Response: {:?}\n", string_response);
@@ -46,7 +47,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show Content-Type detection
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Input: {}", owned_json);
     println!("   Content-Type: application/json (automatic)");
     println!("   Response: {:?}\n", owned_response);
@@ -75,7 +76,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show automatic serialization
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Input: SimpleUser struct");
     println!("   Content-Type: application/json (automatic serde serialization)");
     println!("   Response: {:?}\n", simple_response);
@@ -106,7 +107,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show automatic nested serialization
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Input: ComplexUser with nested structs, Vec, HashMap");
     println!("   Content-Type: application/json (automatic nested serialization)");
     println!("   Response: {:?}\n", complex_response);
@@ -128,7 +129,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show serialization of requestbin types
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Input: JsonRequest (requestbin compatibility)");
     println!("   Content-Type: application/json (automatic)");
     println!("   Response: {:?}\n", request_response);
@@ -150,7 +151,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show auth headers + JSON serialization
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Input: SimpleUser with API key authentication");
     println!("   Content-Type: application/json + Authorization header");
     println!("   Response: {:?}\n", auth_response);
@@ -166,7 +167,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             roles: vec!["error".to_string()],
             settings: HashMap::new(),
         });
-    
+
     println!("   Input: Empty string (should trigger JsonError::EmptyInput)");
     println!("   Error Response: {:?}\n", empty_response);
 
@@ -182,7 +183,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             roles: vec!["parse_error".to_string()],
             settings: HashMap::new(),
         });
-    
+
     println!("   Input: Malformed JSON string");
     println!("   Error Response: {:?}\n", malformed_response);
 
@@ -190,7 +191,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     server.stop();
     println!("✅ ALL supported json() input types demonstrated!");
     println!("   • &str (raw JSON strings)");
-    println!("   • String (owned JSON strings)"); 
+    println!("   • String (owned JSON strings)");
     println!("   • T: serde::Serialize (automatic JSON serialization)");
     println!("   • Error handling for each type");
     Ok(())

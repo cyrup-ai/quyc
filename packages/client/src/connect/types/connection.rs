@@ -3,7 +3,6 @@
 //! Provides the core connection types with `MessageChunk` implementations
 //! for error handling and connection management.
 
-
 use std::net::SocketAddr;
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -127,13 +126,13 @@ impl Default for Conn {
 
 impl Conn {
     /// Returns whether this connection is through a proxy.
-    #[must_use] 
+    #[must_use]
     pub fn is_proxy(&self) -> bool {
         self.is_proxy
     }
 
     /// Returns TLS information for this connection if available.
-    #[must_use] 
+    #[must_use]
     pub fn tls_info(&self) -> Option<&TlsInfo> {
         self.tls_info.as_ref()
     }
@@ -183,7 +182,7 @@ pub trait ConnectionTrait: AsyncRead + AsyncWrite + std::fmt::Debug + Send + Syn
     ///
     /// Returns an IO error if the peer address cannot be determined.
     fn peer_addr(&self) -> std::io::Result<SocketAddr>;
-    
+
     /// Get the local address of this connection.
     ///
     /// # Errors
@@ -201,7 +200,7 @@ pub struct BrokenConnectionImpl {
 }
 
 impl BrokenConnectionImpl {
-    #[must_use] 
+    #[must_use]
     pub fn new(error_message: String) -> Self {
         Self { error_message }
     }

@@ -49,10 +49,8 @@ fn test_property_path_access() {
     assert!(matches!(null_path_result, PropertyAccessResult::NullValue));
 
     // Access missing property through path
-    let missing_path_result = NullSemantics::access_property_path(
-        &json,
-        &["store".to_string(), "missing".to_string()],
-    );
+    let missing_path_result =
+        NullSemantics::access_property_path(&json, &["store".to_string(), "missing".to_string()]);
     assert!(matches!(missing_path_result, PropertyAccessResult::Missing));
 
     // Access existing value through path
@@ -95,24 +93,28 @@ fn test_comparison_semantics() {
     let value_result = PropertyAccessResult::Value(serde_json::json!("test"));
 
     // Null vs null
-    assert!(
-        NullSemantics::compare_with_null_semantics(&null_result, &null_result)
-    );
+    assert!(NullSemantics::compare_with_null_semantics(
+        &null_result,
+        &null_result
+    ));
 
     // Missing vs missing
-    assert!(
-        NullSemantics::compare_with_null_semantics(&missing_result, &missing_result)
-    );
+    assert!(NullSemantics::compare_with_null_semantics(
+        &missing_result,
+        &missing_result
+    ));
 
     // Null vs missing (different)
-    assert!(
-        !NullSemantics::compare_with_null_semantics(&null_result, &missing_result)
-    );
+    assert!(!NullSemantics::compare_with_null_semantics(
+        &null_result,
+        &missing_result
+    ));
 
     // Value vs missing (different)
-    assert!(
-        !NullSemantics::compare_with_null_semantics(&value_result, &missing_result)
-    );
+    assert!(!NullSemantics::compare_with_null_semantics(
+        &value_result,
+        &missing_result
+    ));
 }
 
 #[test]

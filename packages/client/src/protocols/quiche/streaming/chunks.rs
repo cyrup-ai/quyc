@@ -22,7 +22,7 @@ pub struct QuicheConnectionChunk {
 
 impl QuicheConnectionChunk {
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn established(local: SocketAddr, peer: SocketAddr) -> Self {
         Self {
             local_addr: Some(local),
@@ -36,7 +36,7 @@ impl QuicheConnectionChunk {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn connection_ready(connection: QuicheConnection) -> Self {
         let local = connection.local_addr();
         let peer = connection.peer_addr();
@@ -52,7 +52,7 @@ impl QuicheConnectionChunk {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn connection_closed(local: SocketAddr, peer: SocketAddr) -> Self {
         Self {
             local_addr: Some(local),
@@ -66,7 +66,7 @@ impl QuicheConnectionChunk {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn timeout_event(timeout_ms: u64) -> Self {
         Self {
             local_addr: None,
@@ -80,7 +80,7 @@ impl QuicheConnectionChunk {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn streams_available(_readable_streams: Vec<u64>, _writable_streams: Vec<u64>) -> Self {
         Self {
             local_addr: None,

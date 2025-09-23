@@ -3,8 +3,8 @@
 //! Tests for complex filter expressions, bracket notation, and advanced
 //! JSONPath query patterns ensuring RFC 9535 compliance.
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::CoreJsonPathEvaluator;
+use serde_json::json;
 
 #[cfg(test)]
 mod tests {
@@ -50,7 +50,7 @@ mod tests {
             results.len(),
             results
         );
-        
+
         // RFC 9535 requires duplicate preservation
         assert_eq!(results.len(), 4);
         assert_eq!(results[0], json!(42)); // x
@@ -74,11 +74,19 @@ mod tests {
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate price filter");
-        
+
         assert_eq!(results.len(), 2);
         // Should contain Product B and Product C
-        assert!(results.iter().any(|v| v.get("name").unwrap() == "Product B"));
-        assert!(results.iter().any(|v| v.get("name").unwrap() == "Product C"));
+        assert!(
+            results
+                .iter()
+                .any(|v| v.get("name").unwrap() == "Product B")
+        );
+        assert!(
+            results
+                .iter()
+                .any(|v| v.get("name").unwrap() == "Product C")
+        );
     }
 
     #[test]
@@ -98,7 +106,7 @@ mod tests {
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate author filter");
-        
+
         assert_eq!(results.len(), 2);
         for result in &results {
             assert_eq!(result.get("author").unwrap(), "Author A");

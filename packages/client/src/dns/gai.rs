@@ -1,7 +1,7 @@
 use std::thread;
 use ystream::{AsyncStream, emit};
 
-use super::{Name, Resolve, DnsResult};
+use super::{DnsResult, Name, Resolve};
 
 #[allow(dead_code)]
 struct GaiAddrs {
@@ -37,7 +37,7 @@ impl Default for GaiResolver {
 impl Resolve for GaiResolver {
     fn resolve(&self, name: Name) -> AsyncStream<DnsResult, 1024> {
         let hostname = name.as_str().to_string();
-        
+
         AsyncStream::with_channel(move |sender| {
             thread::spawn(move || {
                 // Use synchronous DNS resolution via ToSocketAddrs
@@ -55,16 +55,18 @@ impl Resolve for GaiResolver {
                     }
                     Err(e) => {
                         // Always sanitize hostnames in error messages (no config required)
-                        let sanitized_hostname = if hostname.contains(".local") || 
-                                                   hostname.starts_with("192.168.") ||
-                                                   hostname.starts_with("10.") ||
-                                                   hostname.starts_with("172.") ||
-                                                   hostname == "localhost" {
+                        let sanitized_hostname = if hostname.contains(".local")
+                            || hostname.starts_with("192.168.")
+                            || hostname.starts_with("10.")
+                            || hostname.starts_with("172.")
+                            || hostname == "localhost"
+                        {
                             "[INTERNAL_HOST]".to_string()
                         } else {
                             hostname
                         };
-                        let error_msg = format!("GAI resolution failed for {sanitized_hostname}: {e}");
+                        let error_msg =
+                            format!("GAI resolution failed for {sanitized_hostname}: {e}");
                         emit!(sender, DnsResult::bad_chunk(error_msg));
                     }
                 }

@@ -5,8 +5,8 @@
 // fmt import removed - not used
 use std::sync::Arc;
 
-use ystream::prelude::*;
 use http::header::HeaderValue;
+use ystream::prelude::*;
 
 use super::core::NoProxy;
 use crate::Url;
@@ -40,22 +40,29 @@ impl MessageChunk for ProxyUrl {
                 .unwrap_or_else(|parse_error| {
                     log::error!("Critical: All proxy URL parsing failed: {parse_error}");
                     // Absolute last resort - return a synthetic URL
-                    crate::Url::parse("data:text/plain,proxy-url-error").unwrap_or_else(|data_error| {
-                        log::error!("Proxy URL data URL failed: {data_error}");
-                        crate::Url::parse("http://127.0.0.1/proxy-url-error").unwrap_or_else(|final_error| {
-                            log::error!("All proxy URL parsing failed: {final_error}");
-                            // Return a working URL that will fail gracefully during connection
-                            crate::Url::parse("http://localhost/").unwrap_or_else(|_| {
-                                // If even basic localhost fails, the URL system is completely broken
-                                // Create a file URL as final fallback
-                                crate::Url::from_file_path("/proxy-url-error").unwrap_or_else(|()| {
-                                    // Complete system failure - log and exit gracefully
-                                    log::error!("Critical: URL parsing system completely broken");
-                                    std::process::exit(1)
-                                })
-                            })
-                        })
-                    })
+                    crate::Url::parse("data:text/plain,proxy-url-error").unwrap_or_else(
+                        |data_error| {
+                            log::error!("Proxy URL data URL failed: {data_error}");
+                            crate::Url::parse("http://127.0.0.1/proxy-url-error").unwrap_or_else(
+                                |final_error| {
+                                    log::error!("All proxy URL parsing failed: {final_error}");
+                                    // Return a working URL that will fail gracefully during connection
+                                    crate::Url::parse("http://localhost/").unwrap_or_else(|_| {
+                                        // If even basic localhost fails, the URL system is completely broken
+                                        // Create a file URL as final fallback
+                                        crate::Url::from_file_path("/proxy-url-error")
+                                            .unwrap_or_else(|()| {
+                                                // Complete system failure - log and exit gracefully
+                                                log::error!(
+                                                    "Critical: URL parsing system completely broken"
+                                                );
+                                                std::process::exit(1)
+                                            })
+                                    })
+                                },
+                            )
+                        },
+                    )
                 }),
             error_message: Some(error),
         }
@@ -91,7 +98,7 @@ pub(crate) fn url_auth(url: &mut Url, username: &str, password: &str) {
 }
 
 /// Encode basic authentication credentials into a `HeaderValue`
-#[must_use] 
+#[must_use]
 pub fn encode_basic_auth(username: &str, password: &str) -> HeaderValue {
     use base64::Engine;
     let credentials = format!("{username}:{password}");
@@ -140,13 +147,13 @@ impl Custom {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn with_no_proxy(mut self, no_proxy: NoProxy) -> Self {
         self.no_proxy = Some(no_proxy);
         self
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn intercept(&self, url: &Url) -> Option<ProxyResult> {
         (self.func)(url)
     }

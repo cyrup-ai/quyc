@@ -43,7 +43,10 @@ impl WasmClientBuilder {
                 self.config.headers.insert(USER_AGENT, value);
             }
             Err(e) => {
-                self.config.error = Some(crate::Error::from(format!("Invalid user agent: {}", e.into())));
+                self.config.error = Some(crate::Error::from(format!(
+                    "Invalid user agent: {}",
+                    e.into()
+                )));
             }
         }
         self

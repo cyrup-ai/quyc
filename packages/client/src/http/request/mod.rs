@@ -12,15 +12,15 @@
 //! - `setters`: Builder methods and configuration setters
 //! - `utils`: Utility methods for request analysis
 
-pub mod types;
-pub mod url_utils;
 pub mod builder;
 pub mod factory;
 pub mod getters;
 pub mod setters;
+pub mod types;
+pub mod url_utils;
 pub mod utils;
 
 // Re-export all public types for backward compatibility
-pub use types::*;
 pub use builder::HttpRequestBuilder;
-pub use url_utils::{create_safe_url, SAFE_FALLBACK_URL};
+pub use types::*;
+pub use url_utils::{SAFE_FALLBACK_URL, create_safe_url};

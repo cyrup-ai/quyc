@@ -1,8 +1,8 @@
 //! Pure streams-first architecture - NO Futures, NO Result wrapping
 //! Transforms HTTP byte streams into individual JSON objects via `JSONPath`
 
-use ystream::prelude::MessageChunk;
 use serde::de::DeserializeOwned;
+use ystream::prelude::MessageChunk;
 
 use crate::prelude::*;
 
@@ -43,14 +43,14 @@ impl Default for StreamingBuilder {
 impl StreamingBuilder {
     /// Create new streaming builder
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Set buffer size for streaming
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn buffer_size(mut self, size: usize) -> Self {
         self.config.buffer_size = size;
         self
@@ -58,7 +58,7 @@ impl StreamingBuilder {
 
     /// Set chunk size for streaming
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn chunk_size(mut self, size: usize) -> Self {
         self.config.chunk_size = size;
         self
@@ -66,7 +66,7 @@ impl StreamingBuilder {
 
     /// Enable or disable compression
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn compression(mut self, enabled: bool) -> Self {
         self.config.enable_compression = enabled;
         self
@@ -74,7 +74,7 @@ impl StreamingBuilder {
 
     /// Set `JSONPath` expression for filtering
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn jsonpath(mut self, expression: &str) -> Self {
         self.jsonpath_expression = Some(expression.to_string());
         self
@@ -96,13 +96,16 @@ where
 {
     /// Create `JSONPath` stream from HTTP response - pure streams architecture
     #[inline]
-    #[must_use] 
-    pub fn new(http_response_stream: AsyncStream<crate::prelude::HttpResponse, 1>, _jsonpath_expr: String) -> Self {
+    #[must_use]
+    pub fn new(
+        http_response_stream: AsyncStream<crate::prelude::HttpResponse, 1>,
+        _jsonpath_expr: String,
+    ) -> Self {
         Self {
             inner: AsyncStream::with_channel(move |sender| {
                 std::thread::spawn(move || {
                     let mut buffer = Vec::new();
-                    
+
                     // Process HttpResponse from stream
                     for http_response in http_response_stream {
                         // Process body chunks from HttpResponse
@@ -122,7 +125,7 @@ where
                                     }
                                 }
                             }
-                            
+
                             if let Some(error) = body_chunk.error() {
                                 ystream::emit!(sender, T::bad_chunk(error.to_string()));
                                 return;

@@ -115,7 +115,8 @@ mod injection_attack_tests {
             let result = JsonPathParser::compile(malicious_path);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(malicious_path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(malicious_path)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -157,7 +158,8 @@ mod injection_attack_tests {
             let result = JsonPathParser::compile(filter);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(filter).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(filter)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -201,7 +203,8 @@ mod injection_attack_tests {
             match result {
                 Ok(_expr) => {
                     // Test that the compiled expression can safely process the JSON
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -252,7 +255,8 @@ mod injection_attack_tests {
             match result {
                 Ok(_expr) => {
                     // Test that Unicode paths can safely process the JSON data
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -305,7 +309,8 @@ mod resource_exhaustion_tests {
         for (path, _description) in large_data_tests {
             let start_time = std::time::Instant::now();
 
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -353,7 +358,8 @@ mod resource_exhaustion_tests {
         for (path, _description) in memory_test_paths {
             let start_time = std::time::Instant::now();
 
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -403,7 +409,8 @@ mod resource_exhaustion_tests {
         for (path, _description) in wildcard_stress_tests {
             let start_time = std::time::Instant::now();
 
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -451,7 +458,8 @@ mod resource_exhaustion_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(filter).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(filter)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -501,7 +509,8 @@ mod malformed_input_tests {
             println!("Testing malformed JSON: {}", malformed_json);
 
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new("$.key").expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new("$.key")
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(malformed_json);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -562,7 +571,8 @@ mod malformed_input_tests {
 
             for path in test_paths {
                 let result = std::panic::catch_unwind(|| {
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(edge_json);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -599,7 +609,8 @@ mod malformed_input_tests {
 
         for path in number_test_paths {
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(large_number_json);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -640,7 +651,8 @@ mod deep_nesting_tests {
             let start_time = std::time::Instant::now();
 
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data.clone());
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -690,7 +702,8 @@ mod deep_nesting_tests {
             let start_time = std::time::Instant::now();
 
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data.clone());
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -749,7 +762,8 @@ mod deep_nesting_tests {
             let start_time = std::time::Instant::now();
 
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data.clone());
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -807,7 +821,8 @@ mod regex_dos_prevention_tests {
             match result {
                 Ok(_) => {
                     let executionresult = std::panic::catch_unwind(|| {
-                        let mut stream = JsonArrayStream::<TestJsonValue>::new(pattern).expect("Valid JSONPath expression should compile successfully");
+                        let mut stream = JsonArrayStream::<TestJsonValue>::new(pattern)
+                            .expect("Valid JSONPath expression should compile successfully");
 
                         let chunk = Bytes::from(json_data);
                         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -874,7 +889,8 @@ mod regex_dos_prevention_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(pattern).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(pattern)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -930,7 +946,8 @@ mod regex_dos_prevention_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestJsonValue>::new(pattern).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestJsonValue>::new(pattern)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -1127,7 +1144,8 @@ mod parser_vulnerability_tests {
             let json_data_clone = _json_data.clone();
             let path_clone = path.to_string();
             let result = std::panic::catch_unwind(move || {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(&path_clone).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(&path_clone)
+                    .expect("Valid JSONPath expression should compile successfully");
                 // Limit JSON data to 1MB to prevent memory exhaustion
                 let limited_data = if json_data_clone.len() > 1024 * 1024 {
                     json_data_clone[..1024 * 1024].to_string()
@@ -1281,8 +1299,10 @@ mod error_recovery_tests {
             );
 
             // Verify stream creation still works
-            let streamresult =
-                std::panic::catch_unwind(|| JsonArrayStream::<TestJsonValue>::new("$.test").expect("Valid JSONPath expression should compile successfully"));
+            let streamresult = std::panic::catch_unwind(|| {
+                JsonArrayStream::<TestJsonValue>::new("$.test")
+                    .expect("Valid JSONPath expression should compile successfully")
+            });
             assert!(
                 streamresult.is_ok(),
                 "Stream creation should work after error from '{}' ({})",
@@ -1317,7 +1337,8 @@ mod error_recovery_tests {
 
             // Stream creation with invalid path should also fail consistently
             let streamresult = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(invalid_path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(invalid_path)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(json_data);
                 let _results: Vec<_> = stream.process_chunk_sync(&chunk);
             });
@@ -1358,7 +1379,8 @@ mod error_recovery_tests {
 
                 thread::spawn(move || {
                     for i in 0..100 {
-                        let mut stream = JsonArrayStream::<TestJsonValue>::new(&path).expect("Valid JSONPath expression should compile successfully");
+                        let mut stream = JsonArrayStream::<TestJsonValue>::new(&path)
+                            .expect("Valid JSONPath expression should compile successfully");
                         let chunk = Bytes::from(json_data.clone());
                         let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1394,7 +1416,8 @@ mod error_recovery_tests {
                 let result = std::panic::catch_unwind(|| {
                     let parseresult = JsonPathParser::compile(path);
                     if parseresult.is_ok() {
-                        let mut stream = JsonArrayStream::<TestJsonValue>::new(path).expect("Valid JSONPath expression should compile successfully");
+                        let mut stream = JsonArrayStream::<TestJsonValue>::new(path)
+                            .expect("Valid JSONPath expression should compile successfully");
                         let chunk = Bytes::from(r#"{"test": "data"}"#);
                         let _results: Vec<_> = stream.process_chunk_sync(&chunk);
                     }

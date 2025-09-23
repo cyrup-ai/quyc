@@ -41,7 +41,7 @@ where
 }
 
 /// Encode basic authentication credentials for compatibility
-#[must_use] 
+#[must_use]
 pub fn encode_basic_auth(username: &str, password: &str) -> String {
     let credentials = format!("{username}:{password}");
     BASE64_STANDARD.encode(credentials.as_bytes())

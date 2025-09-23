@@ -50,7 +50,7 @@ impl Default for HttpConfig {
             tracing_enabled: false,
             connection_reuse: ConnectionReuse::Aggressive,
             retry_policy: RetryPolicy::default(),
-            
+
             // UTF-8 validation security - strict by default for production safety
             utf8_validation_mode: SecurityMode::Strict,
 
@@ -65,9 +65,9 @@ impl Default for HttpConfig {
             h3_enable_grease: true,                       // Enable grease for protocol evolution
 
             // Compression level defaults - None uses library optimal defaults
-            gzip_level: None,     // Use flate2 default (level 6)
-            brotli_level: None,   // Use brotli default (level 6)
-            deflate_level: None,  // Use flate2 default (level 6)
+            gzip_level: None,    // Use flate2 default (level 6)
+            brotli_level: None,  // Use brotli default (level 6)
+            deflate_level: None, // Use flate2 default (level 6)
         }
     }
 }

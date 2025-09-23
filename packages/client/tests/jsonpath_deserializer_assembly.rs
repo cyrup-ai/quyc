@@ -17,7 +17,8 @@ mod assembly_tests {
 
         // Placeholder test to ensure module compiles
         let json_data = r#"{"test": "value"}"#;
-        let mut stream = JsonArrayStream::<Value>::new("$.test").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<Value>::new("$.test")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);

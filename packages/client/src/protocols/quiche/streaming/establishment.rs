@@ -3,15 +3,15 @@
 //! This module provides functions for establishing QUIC connections
 //! including client connection and server accept operations.
 
+use quiche::{Config, ConnectionId};
 use std::net::{SocketAddr, UdpSocket};
 use ystream::prelude::*;
-use quiche::{Config, ConnectionId};
 
 use super::chunks::QuicheConnectionChunk;
 use super::connection::QuicheConnection;
 
 /// Connect to server using synchronous Quiche APIs
-#[must_use] 
+#[must_use]
 pub fn connect_to_server(
     server_name: &str,
     scid: &ConnectionId,
@@ -25,7 +25,7 @@ pub fn connect_to_server(
     AsyncStream::with_channel(move |sender| {
         // Create proper ConnectionId from bytes using real quiche API
         let scid = quiche::ConnectionId::from_ref(&scid_owned);
-        
+
         // Use real quiche::connect method with proper signature
         match quiche::connect(Some(&server_name), &scid, local, peer, &mut config) {
             Ok(connection) => {
@@ -44,7 +44,7 @@ pub fn connect_to_server(
 }
 
 /// Accept Quiche connection using synchronous APIs
-#[must_use] 
+#[must_use]
 pub fn accept_connection(
     scid: &ConnectionId,
     odcid: Option<&ConnectionId>,
@@ -63,15 +63,9 @@ pub fn accept_connection(
         // Create proper ConnectionIds from bytes using real quiche API
         let scid = quiche::ConnectionId::from_vec(scid_owned);
         let odcid = odcid_owned.map(quiche::ConnectionId::from_vec);
-        
-        // Use real quiche::accept method with proper signature  
-        match quiche::accept(
-            &scid,
-            odcid.as_ref(),
-            local_addr,
-            peer_addr,
-            &mut config,
-        ) {
+
+        // Use real quiche::accept method with proper signature
+        match quiche::accept(&scid, odcid.as_ref(), local_addr, peer_addr, &mut config) {
             Ok(connection) => {
                 // Connection accepted successfully - emit it for use
                 let quiche_conn =

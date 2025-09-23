@@ -66,7 +66,7 @@ pub fn apply_filter_selector_owned(
 
 impl CoreJsonPathEvaluator {
     /// Collect all property names that exist across any item in the array
-    #[must_use] 
+    #[must_use]
     pub fn collect_existing_properties(&self, arr: &[Value]) -> std::collections::HashSet<String> {
         let mut properties = std::collections::HashSet::new();
 

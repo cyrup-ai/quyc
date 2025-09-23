@@ -45,51 +45,48 @@ impl HttpChunkCache {
 
     /// Serve cached chunks while preserving boundaries (replaces `entry_to_response`)
     pub fn serve_cached_chunks(
-        &self, 
+        &self,
         key: &CacheKey,
         context: crate::middleware::core::RequestContext,
         middleware_stack: Option<std::sync::Arc<crate::middleware::stack::MiddlewareStack>>,
     ) -> Option<ystream::AsyncStream<crate::http::response::HttpChunk, 1024>> {
-        use ystream::AsyncStream;
         use crate::http::response::HttpChunk;
-        
+        use ystream::AsyncStream;
+
         let hash_key = key.hash_key();
-        
+
         if let Some(entry_ref) = self.entries.get(&hash_key) {
             let entry = entry_ref.value().clone();
-            
+
             // Check expiration
             if entry.is_expired() {
                 self.entries.remove(&hash_key);
                 return None;
             }
-            
+
             // Record hit
             self.stats.hits.fetch_add(1, Ordering::Relaxed);
-            
+
             // ✅ SERVE CHUNKS INDIVIDUALLY - PRESERVING BOUNDARIES!
             Some(AsyncStream::with_channel(move |sender| {
                 // Emit headers chunk (same as live response)
-                let headers_chunk = HttpChunk::Headers(
-                    entry.status,
-                    entry.headers_as_map(),
-                );
-                
+                let headers_chunk = HttpChunk::Headers(entry.status, entry.headers_as_map());
+
                 if let Some(ref middleware) = middleware_stack {
                     let _ = middleware.process_chunk(&headers_chunk, &context);
                 }
                 ystream::emit!(sender, headers_chunk);
-                
+
                 // ✅ EMIT EACH BODY CHUNK INDIVIDUALLY (preserving boundaries!)
                 for chunk_data in entry.body_chunks {
                     let data_chunk = HttpChunk::Data(chunk_data);
-                    
+
                     if let Some(ref middleware) = middleware_stack {
                         let _ = middleware.process_chunk(&data_chunk, &context);
                     }
                     ystream::emit!(sender, data_chunk);
                 }
-                
+
                 // Emit end chunk
                 let end_chunk = HttpChunk::End;
                 if let Some(ref middleware) = middleware_stack {
@@ -103,23 +100,23 @@ impl HttpChunkCache {
         }
     }
 
-
     /// Check if response should be cached
     pub fn should_cache(&self, response: &HttpResponse) -> bool {
         // Don't cache error responses
         if response.is_error() {
             return false;
         }
-        
+
         // Check for explicit no-cache directives
         if let Some(cache_control) = response.header("cache-control") {
             let cache_control_str = cache_control.to_str().unwrap_or("");
             let cache_control_lower = cache_control_str.to_lowercase();
-            
+
             // Check for no-cache, no-store, or private directives
-            if cache_control_lower.contains("no-cache") 
-                || cache_control_lower.contains("no-store") 
-                || cache_control_lower.contains("private") {
+            if cache_control_lower.contains("no-cache")
+                || cache_control_lower.contains("no-store")
+                || cache_control_lower.contains("private")
+            {
                 tracing::debug!(
                     target: "quyc::cache::chunk_cache",
                     cache_control = cache_control_str,
@@ -127,20 +124,24 @@ impl HttpChunkCache {
                 );
                 return false;
             }
-            
+
             // Check for max-age=0 which effectively disables caching
             if cache_control_lower.contains("max-age=0") {
                 tracing::debug!(
-                    target: "quyc::cache::chunk_cache", 
+                    target: "quyc::cache::chunk_cache",
                     "Response has max-age=0, not caching"
                 );
                 return false;
             }
         }
-        
+
         // Check for Pragma: no-cache (HTTP/1.0 legacy)
         if let Some(pragma) = response.header("pragma")
-            && pragma.to_str().unwrap_or("").to_lowercase().contains("no-cache")
+            && pragma
+                .to_str()
+                .unwrap_or("")
+                .to_lowercase()
+                .contains("no-cache")
         {
             tracing::debug!(
                 target: "quyc::cache::chunk_cache",
@@ -148,7 +149,7 @@ impl HttpChunkCache {
             );
             return false;
         }
-        
+
         // Default to allowing caching for success responses
         true
     }
@@ -200,7 +201,7 @@ impl HttpChunkCache {
         }
 
         let hash_key = key.hash_key();
-        
+
         // Check if entry already exists (for memory accounting)
         let had_existing = self.entries.contains_key(&hash_key);
         let old_size = if had_existing {
@@ -210,30 +211,37 @@ impl HttpChunkCache {
         } else {
             0
         };
-        
+
         // Store the cache entry directly in SkipMap
         self.entries.insert(hash_key, entry.clone());
-        
+
         // Update memory and entry counters
         if had_existing {
             // Replaced existing entry - adjust memory usage
-            self.memory_usage.fetch_add(entry.size_bytes, Ordering::Relaxed);
+            self.memory_usage
+                .fetch_add(entry.size_bytes, Ordering::Relaxed);
             self.memory_usage.fetch_sub(old_size, Ordering::Relaxed);
         } else {
             // New entry
             self.entry_count.fetch_add(1, Ordering::Relaxed);
-            self.memory_usage.fetch_add(entry.size_bytes, Ordering::Relaxed);
+            self.memory_usage
+                .fetch_add(entry.size_bytes, Ordering::Relaxed);
         }
-        
+
         // Check if cache exceeds limits and evict if necessary
         let current_memory = self.memory_usage.load(Ordering::Relaxed);
         let entry_count_raw = self.entry_count.load(Ordering::Relaxed);
         let current_entries = usize::try_from(entry_count_raw).unwrap_or_else(|_| {
-            tracing::warn!("Entry count {} exceeds usize::MAX during limit check", entry_count_raw);
+            tracing::warn!(
+                "Entry count {} exceeds usize::MAX during limit check",
+                entry_count_raw
+            );
             usize::MAX
         });
-        
-        if current_memory >= self.config.max_memory_bytes || current_entries >= self.config.max_entries {
+
+        if current_memory >= self.config.max_memory_bytes
+            || current_entries >= self.config.max_entries
+        {
             let evicted = self.evict_lru_entries();
             tracing::debug!(
                 target: "quyc::cache::chunk_cache",
@@ -246,5 +254,4 @@ impl HttpChunkCache {
             );
         }
     }
-
 }

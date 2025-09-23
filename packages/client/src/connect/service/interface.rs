@@ -3,8 +3,8 @@
 //! Provides the main `connect()` method with elite polling patterns
 //! and connection result wrapping using pure `AsyncStream` architecture.
 
-use ystream::{AsyncStream, emit, spawn_task};
 use http::Uri;
+use ystream::{AsyncStream, emit, spawn_task};
 
 use super::super::chunks::TcpConnectionChunk;
 use super::core::ConnectorService;

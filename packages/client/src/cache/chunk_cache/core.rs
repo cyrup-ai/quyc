@@ -3,24 +3,24 @@
 //! Provides the main `HttpChunkCache` struct with lock-free storage using crossbeam `SkipMap`
 //! and atomic counters for concurrent operations.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crossbeam_skiplist::SkipMap;
 
 use super::super::{cache_config::CacheConfig, cache_entry::CacheEntry, cache_stats::CacheStats};
 
 /// Global cache instance for use across the HTTP client
-pub static GLOBAL_CACHE: std::sync::LazyLock<Arc<HttpChunkCache>> = 
+pub static GLOBAL_CACHE: std::sync::LazyLock<Arc<HttpChunkCache>> =
     std::sync::LazyLock::new(|| {
         let cache = Arc::new(HttpChunkCache::default());
-        
+
         // Start background cleanup task if auto_cleanup is enabled
         if cache.config.auto_cleanup {
             let _cleanup_handle = cache.clone().start_background_cleanup();
             // Note: Handle intentionally not stored - task manages its own lifecycle
         }
-        
+
         cache
     });
 
@@ -43,7 +43,7 @@ pub struct HttpChunkCache {
 
 impl HttpChunkCache {
     /// Create new chunk cache with configuration
-    #[must_use] 
+    #[must_use]
     pub fn new(config: CacheConfig) -> Self {
         Self {
             entries: SkipMap::new(),
@@ -64,7 +64,10 @@ impl HttpChunkCache {
     pub fn size_info(&self) -> (usize, u64, f64) {
         let entry_count = self.entry_count.load(Ordering::Relaxed);
         let entries = usize::try_from(entry_count).unwrap_or_else(|_| {
-            tracing::warn!("Entry count {} exceeds usize::MAX, clamping to maximum", entry_count);
+            tracing::warn!(
+                "Entry count {} exceeds usize::MAX, clamping to maximum",
+                entry_count
+            );
             usize::MAX
         });
         let memory = self.memory_usage.load(Ordering::Relaxed);
@@ -86,28 +89,30 @@ impl HttpChunkCache {
     /// # Errors
     ///
     /// Returns an error if the global runtime is not available or if spawning the cleanup task fails.
-    pub fn start_background_cleanup(self: Arc<Self>) -> Result<tokio::task::JoinHandle<()>, &'static str> {
+    pub fn start_background_cleanup(
+        self: Arc<Self>,
+    ) -> Result<tokio::task::JoinHandle<()>, &'static str> {
         if !self.config.auto_cleanup {
             return crate::runtime::GlobalRuntime::spawn(async {}); // No-op task
         }
-        
+
         let cache_weak = std::sync::Arc::downgrade(&self);
         let interval_duration = self.config.cleanup_interval;
-        
+
         crate::runtime::GlobalRuntime::spawn(async move {
-            use tokio::time::{interval, MissedTickBehavior};
-            
+            use tokio::time::{MissedTickBehavior, interval};
+
             let mut interval = interval(interval_duration);
             interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
-            
+
             loop {
                 interval.tick().await;
-                
+
                 if let Some(cache) = cache_weak.upgrade() {
                     let start = std::time::Instant::now();
                     cache.cleanup_expired();
                     let elapsed = start.elapsed();
-                    
+
                     tracing::debug!(
                         target: "quyc::cache::cleanup",
                         elapsed_ms = elapsed.as_millis(),
@@ -115,7 +120,7 @@ impl HttpChunkCache {
                     );
                 } else {
                     tracing::info!(
-                        target: "quyc::cache::cleanup", 
+                        target: "quyc::cache::cleanup",
                         "Cache dropped, stopping cleanup task"
                     );
                     break;

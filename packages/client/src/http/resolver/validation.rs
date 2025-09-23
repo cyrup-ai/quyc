@@ -5,7 +5,7 @@
 /// Validate hostname format for security
 ///
 /// # Errors
-/// 
+///
 /// Returns `String` error if:
 /// - Hostname is empty or contains only whitespace
 /// - Hostname exceeds maximum length (253 characters per DNS standards)
@@ -39,5 +39,3 @@ pub fn validate_hostname(hostname: &str) -> Result<(), String> {
 
     Ok(())
 }
-
-

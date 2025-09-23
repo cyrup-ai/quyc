@@ -31,11 +31,11 @@ impl Default for ProtocolConfig {
         Self {
             http2_prior_knowledge: false,
             http2_adaptive_window: true,
-            http3_max_idle_timeout_ms: 30000,  // 30 seconds
+            http3_max_idle_timeout_ms: 30000, // 30 seconds
             http3_enable_0rtt: true,
             http3_enable_early_data: true,
             compression_enabled: true,
-            compression_level: 6,  // Balanced compression
+            compression_level: 6, // Balanced compression
         }
     }
 }
@@ -45,15 +45,15 @@ impl ProtocolConfig {
     #[must_use]
     pub fn production() -> Self {
         Self {
-            compression_level: 4,  // Lower CPU usage
+            compression_level: 4, // Lower CPU usage
             ..Self::default()
         }
     }
-    
+
     /// Validate protocol configuration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if:
     /// - `compression_level` is greater than 9
     /// - `http3_max_idle_timeout_ms` is 0
@@ -62,11 +62,11 @@ impl ProtocolConfig {
         if self.compression_level > 9 {
             return Err("compression_level must be between 0 and 9".to_string());
         }
-        
+
         if self.http3_max_idle_timeout_ms == 0 {
             return Err("http3_max_idle_timeout_ms must be greater than 0".to_string());
         }
-        
+
         Ok(())
     }
 }
@@ -76,32 +76,32 @@ impl ProtocolConfigProvider for ProtocolConfig {
     fn http2_prior_knowledge(&self) -> bool {
         self.http2_prior_knowledge
     }
-    
+
     #[inline]
     fn http2_adaptive_window(&self) -> bool {
         self.http2_adaptive_window
     }
-    
+
     #[inline]
     fn http3_max_idle_timeout_ms(&self) -> u64 {
         self.http3_max_idle_timeout_ms
     }
-    
+
     #[inline]
     fn http3_enable_0rtt(&self) -> bool {
         self.http3_enable_0rtt
     }
-    
+
     #[inline]
     fn http3_enable_early_data(&self) -> bool {
         self.http3_enable_early_data
     }
-    
+
     #[inline]
     fn compression_enabled(&self) -> bool {
         self.compression_enabled
     }
-    
+
     #[inline]
     fn compression_level(&self) -> u32 {
         self.compression_level
@@ -116,32 +116,32 @@ impl ProtocolConfigProvider for StaticProtocolConfig {
     fn http2_prior_knowledge(&self) -> bool {
         false
     }
-    
+
     #[inline]
     fn http2_adaptive_window(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn http3_max_idle_timeout_ms(&self) -> u64 {
         30000
     }
-    
+
     #[inline]
     fn http3_enable_0rtt(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn http3_enable_early_data(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn compression_enabled(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn compression_level(&self) -> u32 {
         6

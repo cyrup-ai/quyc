@@ -17,11 +17,15 @@ mod recursive_tests {
 
         // Placeholder test to ensure module compiles
         let json_data = r#"{"a": {"b": {"c": "value"}}}"#;
-        let mut stream = JsonArrayStream::<Value>::new("$..c").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<Value>::new("$..c")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
-        assert!(!results.is_empty(), "Should extract value from recursive descent");
+        assert!(
+            !results.is_empty(),
+            "Should extract value from recursive descent"
+        );
     }
 }
 

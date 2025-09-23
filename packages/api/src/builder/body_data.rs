@@ -3,10 +3,8 @@
 //! This module provides the `IntoBodyData` trait system for handling String and bytes
 //! body data with automatic content-type detection and ownership-based APIs.
 
-use bytes::Bytes;
 use crate::builder::core::ContentType;
-
-
+use bytes::Bytes;
 
 /// Core trait for String and bytes body data conversion with ownership semantics
 ///
@@ -29,7 +27,10 @@ pub trait IntoBodyData {
 impl IntoBodyData for &str {
     #[inline]
     fn into_body_data(self) -> (Bytes, ContentType) {
-        (Bytes::copy_from_slice(self.as_bytes()), ContentType::TextPlain)
+        (
+            Bytes::copy_from_slice(self.as_bytes()),
+            ContentType::TextPlain,
+        )
     }
 }
 
@@ -58,7 +59,10 @@ impl IntoBodyData for Vec<u8> {
 impl IntoBodyData for &[u8] {
     #[inline]
     fn into_body_data(self) -> (Bytes, ContentType) {
-        (Bytes::copy_from_slice(self), ContentType::ApplicationOctetStream)
+        (
+            Bytes::copy_from_slice(self),
+            ContentType::ApplicationOctetStream,
+        )
     }
 }
 
@@ -69,8 +73,6 @@ impl IntoBodyData for () {
         (Bytes::new(), ContentType::ApplicationOctetStream)
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {

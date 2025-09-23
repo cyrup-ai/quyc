@@ -46,14 +46,14 @@ impl<S> QuycBuilder<S> {
             log::warn!("Failed to apply authentication: {e}");
             return self;
         }
-        
+
         // Add headers to request
         for (key, value) in headers {
             if let Some(key) = key {
                 self.request = self.request.header(key, value);
             }
         }
-        
+
         // Apply URL authentication if needed (for query params)
         let mut url = self.request.url().clone();
         if let Err(e) = auth_provider.apply_url_auth(&mut url) {
@@ -61,9 +61,7 @@ impl<S> QuycBuilder<S> {
         } else {
             self.request = self.request.with_url(url);
         }
-        
+
         self
     }
-
-
 }

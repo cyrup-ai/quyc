@@ -3,15 +3,15 @@
 //! This module provides packet processing functionality for incoming
 //! QUIC packets using the Quiche library.
 
-use std::net::SocketAddr;
 use bytes::Bytes;
-use ystream::prelude::*;
 use quiche::Connection;
+use std::net::SocketAddr;
+use ystream::prelude::*;
 
 use crate::protocols::quiche::chunks::QuichePacketChunk;
 
 /// Process incoming packets
-#[must_use] 
+#[must_use]
 pub fn process_incoming_packets(
     mut connection: Connection,
     packets: Vec<Bytes>,

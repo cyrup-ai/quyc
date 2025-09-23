@@ -1,5 +1,5 @@
 //! State machine processing errors
-//! 
+//!
 //! Extends the existing `JsonPathError` pattern for state machine-specific errors
 
 use std::fmt;
@@ -18,27 +18,33 @@ pub enum ProcessingError {
         max_depth: usize,
     },
     /// Circular reference detected in JSON structure
-    CycleDetected {
-        offset: usize,
-        hash: u64,
-    },
+    CycleDetected { offset: usize, hash: u64 },
     /// Need more data to continue processing
     IncompleteObject,
     /// Invalid state transition
-    InvalidState {
-        current: String,
-        expected: String,
-    },
+    InvalidState { current: String, expected: String },
 }
 
 impl fmt::Display for ProcessingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ProcessingError::TimeoutExceeded { duration_ms, max_allowed_ms } => {
-                write!(f, "Processing timeout: {duration_ms}ms exceeded limit of {max_allowed_ms}ms")
+            ProcessingError::TimeoutExceeded {
+                duration_ms,
+                max_allowed_ms,
+            } => {
+                write!(
+                    f,
+                    "Processing timeout: {duration_ms}ms exceeded limit of {max_allowed_ms}ms"
+                )
             }
-            ProcessingError::RecursionLimitExceeded { current_depth, max_depth } => {
-                write!(f, "Recursion limit exceeded: depth {current_depth} > max {max_depth}")
+            ProcessingError::RecursionLimitExceeded {
+                current_depth,
+                max_depth,
+            } => {
+                write!(
+                    f,
+                    "Recursion limit exceeded: depth {current_depth} > max {max_depth}"
+                )
             }
             ProcessingError::CycleDetected { offset, hash } => {
                 write!(f, "Cycle detected at offset {offset} (hash: 0x{hash:x})")
@@ -47,7 +53,10 @@ impl fmt::Display for ProcessingError {
                 write!(f, "Incomplete object detected, need more data")
             }
             ProcessingError::InvalidState { current, expected } => {
-                write!(f, "Invalid state: current '{current}', expected '{expected}'")
+                write!(
+                    f,
+                    "Invalid state: current '{current}', expected '{expected}'"
+                )
             }
         }
     }

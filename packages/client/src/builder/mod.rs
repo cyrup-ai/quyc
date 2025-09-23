@@ -20,7 +20,7 @@ pub mod trait_impls;
 // Re-export all public types and traits
 pub use body::{BodyBuilder, JsonBody, TextBody};
 pub use builder_core as core;
-pub use builder_core::{BodyNotSet, BodySet, ContentType, QuycBuilder, JsonPathStreaming};
+pub use builder_core::{BodyNotSet, BodySet, ContentType, JsonPathStreaming, QuycBuilder};
 pub use configuration::{BuilderConfig, RequestConfig};
 pub use content_types::ContentTypes;
 pub use execution::{ExecutionContext, RequestExecution};

@@ -3,9 +3,9 @@
 //! Instance methods for configuring proxy authentication, custom headers,
 //! and no-proxy rules with production-quality error handling.
 
-use http::{header::HeaderValue, HeaderMap};
-use super::types::Proxy;
 use super::super::core::types::NoProxy;
+use super::types::Proxy;
+use http::{HeaderMap, header::HeaderValue};
 
 impl Proxy {
     /// Set the `Proxy-Authorization` header using Basic auth.
@@ -55,7 +55,7 @@ impl Proxy {
     /// # fn run() -> Result<(), Box<dyn std::error::Error>> {
     /// let mut headers = http::HeaderMap::new();
     /// headers.insert("X-Custom", http::header::HeaderValue::from_static("value"));
-    /// 
+    ///
     /// let proxy = crate::proxy::Proxy::https("http://localhost:1234")?
     ///     .custom_headers(headers);
     /// # Ok(())
@@ -94,8 +94,6 @@ fn encode_basic_auth(username: &str, password: &str) -> HeaderValue {
     let credentials = format!("{username}:{password}");
     let encoded = base64::engine::general_purpose::STANDARD.encode(credentials.as_bytes());
     let auth_value = format!("Basic {encoded}");
-    
-    HeaderValue::from_str(&auth_value)
-        .unwrap_or_else(|_| HeaderValue::from_static("Basic invalid"))
-}
 
+    HeaderValue::from_str(&auth_value).unwrap_or_else(|_| HeaderValue::from_static("Basic invalid"))
+}

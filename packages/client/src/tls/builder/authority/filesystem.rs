@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use super::types::{CertificateAuthority, CaMetadata, CaSource};
+use super::types::{CaMetadata, CaSource, CertificateAuthority};
 use super::utils::{format_dn_hashmap, format_serial_number};
 use crate::tls::certificate::parse_certificate_from_pem;
 
@@ -22,7 +22,7 @@ pub struct AuthorityFilesystemBuilder {
 
 impl AuthorityFilesystemBuilder {
     /// Set common name for the certificate authority
-    #[must_use] 
+    #[must_use]
     pub fn common_name<S: Into<String>>(self, cn: S) -> Self {
         Self {
             common_name: Some(cn.into()),
@@ -31,7 +31,7 @@ impl AuthorityFilesystemBuilder {
     }
 
     /// Set key size for certificate authority creation
-    #[must_use] 
+    #[must_use]
     pub fn key_size(self, bits: u32) -> Self {
         Self {
             key_size: bits,
@@ -71,7 +71,9 @@ impl AuthorityFilesystemBuilder {
         }
     }
 
-    fn create_output_directory(&self) -> Result<(), super::responses::BoxedCertificateAuthorityResponse> {
+    fn create_output_directory(
+        &self,
+    ) -> Result<(), super::responses::BoxedCertificateAuthorityResponse> {
         if let Err(e) = std::fs::create_dir_all(&self.path) {
             return Err(Box::new(super::responses::CertificateAuthorityResponse {
                 success: false,
@@ -84,39 +86,45 @@ impl AuthorityFilesystemBuilder {
         Ok(())
     }
 
-    fn generate_ca_certificate(&self) -> Result<(String, String, String, std::time::SystemTime), super::responses::BoxedCertificateAuthorityResponse> {
+    fn generate_ca_certificate(
+        &self,
+    ) -> Result<
+        (String, String, String, std::time::SystemTime),
+        super::responses::BoxedCertificateAuthorityResponse,
+    > {
         let mut params = Self::setup_certificate_params()?;
         let common_name = self.setup_distinguished_name(&mut params);
         let now = Self::setup_validity_period(&mut params);
-        
+
         let key_pair = Self::generate_key_pair()?;
         let cert = Self::generate_self_signed_cert(&params, &key_pair)?;
-        
+
         let cert_pem = cert.pem();
         let key_pem = key_pair.serialize_pem();
-        
+
         Ok((cert_pem, key_pem, common_name, now))
     }
 
-    fn setup_certificate_params() -> Result<rcgen::CertificateParams, super::responses::BoxedCertificateAuthorityResponse> {
+    fn setup_certificate_params()
+    -> Result<rcgen::CertificateParams, super::responses::BoxedCertificateAuthorityResponse> {
         match rcgen::CertificateParams::new(vec![]) {
             Ok(mut params) => {
                 params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
                 Ok(params)
-            },
+            }
             Err(e) => Err(Box::new(super::responses::CertificateAuthorityResponse {
                 success: false,
                 authority: None,
                 operation: super::responses::CaOperation::CreateFailed,
                 issues: vec![format!("Failed to create certificate parameters: {}", e)],
                 files_created: vec![],
-            }))
+            })),
         }
     }
 
     fn setup_distinguished_name(&self, params: &mut rcgen::CertificateParams) -> String {
         use rcgen::{DistinguishedName, DnType};
-        
+
         let mut distinguished_name = DistinguishedName::new();
         let common_name = self.common_name.as_ref().unwrap_or(&self.name).clone();
         distinguished_name.push(DnType::CommonName, &common_name);
@@ -131,7 +139,8 @@ impl AuthorityFilesystemBuilder {
         now
     }
 
-    fn generate_key_pair() -> Result<rcgen::KeyPair, super::responses::BoxedCertificateAuthorityResponse> {
+    fn generate_key_pair()
+    -> Result<rcgen::KeyPair, super::responses::BoxedCertificateAuthorityResponse> {
         match rcgen::KeyPair::generate() {
             Ok(key_pair) => Ok(key_pair),
             Err(e) => Err(Box::new(super::responses::CertificateAuthorityResponse {
@@ -140,11 +149,14 @@ impl AuthorityFilesystemBuilder {
                 operation: super::responses::CaOperation::CreateFailed,
                 issues: vec![format!("Failed to generate key pair: {}", e)],
                 files_created: vec![],
-            }))
+            })),
         }
     }
 
-    fn generate_self_signed_cert(params: &rcgen::CertificateParams, key_pair: &rcgen::KeyPair) -> Result<rcgen::Certificate, super::responses::BoxedCertificateAuthorityResponse> {
+    fn generate_self_signed_cert(
+        params: &rcgen::CertificateParams,
+        key_pair: &rcgen::KeyPair,
+    ) -> Result<rcgen::Certificate, super::responses::BoxedCertificateAuthorityResponse> {
         match params.self_signed(key_pair) {
             Ok(cert) => Ok(cert),
             Err(e) => Err(Box::new(super::responses::CertificateAuthorityResponse {
@@ -153,11 +165,15 @@ impl AuthorityFilesystemBuilder {
                 operation: super::responses::CaOperation::CreateFailed,
                 issues: vec![format!("Failed to generate self-signed certificate: {}", e)],
                 files_created: vec![],
-            }))
+            })),
         }
     }
 
-    fn save_certificate_files(&self, cert_pem: &str, key_pem: &str) -> Result<Vec<PathBuf>, super::responses::BoxedCertificateAuthorityResponse> {
+    fn save_certificate_files(
+        &self,
+        cert_pem: &str,
+        key_pem: &str,
+    ) -> Result<Vec<PathBuf>, super::responses::BoxedCertificateAuthorityResponse> {
         let cert_path = self.path.join(format!("{}.crt", self.name));
         let key_path = self.path.join(format!("{}.key", self.name));
 
@@ -181,13 +197,16 @@ impl AuthorityFilesystemBuilder {
             }));
         }
 
-        Ok(vec![
-            cert_path.clone(),
-            key_path.clone(),
-        ])
+        Ok(vec![cert_path.clone(), key_path.clone()])
     }
 
-    fn create_authority_object(&self, cert_pem: String, key_pem: String, common_name: &str, now: SystemTime) -> CertificateAuthority {
+    fn create_authority_object(
+        &self,
+        cert_pem: String,
+        key_pem: String,
+        common_name: &str,
+        now: SystemTime,
+    ) -> CertificateAuthority {
         CertificateAuthority {
             name: self.name.clone(),
             certificate_pem: cert_pem,
@@ -218,7 +237,10 @@ impl AuthorityFilesystemBuilder {
                 success: false,
                 authority: None,
                 operation: super::responses::CaOperation::LoadFailed,
-                issues: vec![format!("Certificate file not found: {}", cert_path.display())],
+                issues: vec![format!(
+                    "Certificate file not found: {}",
+                    cert_path.display()
+                )],
                 files_created: vec![],
             };
         }
@@ -228,7 +250,10 @@ impl AuthorityFilesystemBuilder {
                 success: false,
                 authority: None,
                 operation: super::responses::CaOperation::LoadFailed,
-                issues: vec![format!("Private key file not found: {}", key_path.display())],
+                issues: vec![format!(
+                    "Private key file not found: {}",
+                    key_path.display()
+                )],
                 files_created: vec![],
             };
         }

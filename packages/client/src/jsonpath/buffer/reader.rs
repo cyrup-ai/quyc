@@ -26,28 +26,28 @@ impl<'a> BufferReader<'a> {
     ///
     /// This method returns an `IoRead` wrapper that can be used directly with
     /// `serde_json`'s streaming deserializer while maintaining zero-allocation principles.
-    #[must_use] 
+    #[must_use]
     pub fn into_io_read(self) -> IoRead<Self> {
         IoRead::new(self)
     }
 
     /// Get current position for debugging and monitoring
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn position(&self) -> usize {
         self.position
     }
 
     /// Get remaining bytes available for reading
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn remaining(&self) -> usize {
         self.buffer.len() - self.position
     }
 
     /// Check if reader has reached end of buffer
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_eof(&self) -> bool {
         self.position >= self.buffer.len()
     }

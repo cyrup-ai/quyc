@@ -1,6 +1,8 @@
 #[cfg(target_arch = "wasm32")]
 #[cfg(target_arch = "wasm32")]
-use web_sys::{Headers, Request as WebRequest, RequestInit, RequestMode, RequestCache, RequestCredentials};
+use web_sys::{
+    Headers, Request as WebRequest, RequestCache, RequestCredentials, RequestInit, RequestMode,
+};
 
 use super::RequestBuilder;
 

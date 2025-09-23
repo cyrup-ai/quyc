@@ -8,10 +8,10 @@
 //! - `builder`: `QuycBuilder` struct and generic methods
 //! - `constructors`: Constructor methods with complex URL fallback logic
 
-pub mod types;
-pub mod builder;  
+pub mod builder;
 pub mod constructors;
+pub mod types;
 
 // Re-export all public types for backward compatibility
-pub use types::*;
 pub use builder::*;
+pub use types::*;

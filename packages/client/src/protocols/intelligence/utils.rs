@@ -6,7 +6,7 @@
 use std::sync::atomic::AtomicUsize;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::types::{ProtocolIntelligence, ProtocolIntelligenceStats, IntelligenceConfig};
+use super::types::{IntelligenceConfig, ProtocolIntelligence, ProtocolIntelligenceStats};
 
 /// Get current timestamp in nanoseconds since `UNIX_EPOCH`
 pub(crate) fn current_timestamp_nanos() -> u64 {

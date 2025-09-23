@@ -441,7 +441,8 @@ mod ijson_boundary_tests {
             );
 
             // Then test execution
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(&expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(&expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

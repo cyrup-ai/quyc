@@ -185,7 +185,12 @@ impl QuycBuilder<BodyNotSet> {
                         }
                     );
                 });
-                return DownloadBuilder::new(error_stream, None, self.client.clone(), String::new());
+                return DownloadBuilder::new(
+                    error_stream,
+                    None,
+                    self.client.clone(),
+                    String::new(),
+                );
             }
         };
 
@@ -226,23 +231,35 @@ impl QuycBuilder<BodyNotSet> {
 
         // Set up partitions if needed
         if config.partition_count.unwrap_or(1) > 1 {
-            println!("🔧 DEBUG: Enabling partitioned download with {} partitions", config.partition_count.unwrap_or(1));
-            println!("🔧 DEBUG: Config download_directory: {:?}", config.download_directory);
-            println!("🔧 DEBUG: Config custom_filename: {:?}", config.custom_filename);
-            
+            println!(
+                "🔧 DEBUG: Enabling partitioned download with {} partitions",
+                config.partition_count.unwrap_or(1)
+            );
+            println!(
+                "🔧 DEBUG: Config download_directory: {:?}",
+                config.download_directory
+            );
+            println!(
+                "🔧 DEBUG: Config custom_filename: {:?}",
+                config.custom_filename
+            );
+
             // Generate target path for partitions (use temp directory if no custom path specified)
             let target_path = config
                 .download_directory
                 .clone()
                 .unwrap_or_else(|| PathBuf::from("./tmp"))
                 .join(config.custom_filename.as_deref().unwrap_or("download"));
-            
+
             println!("🔧 DEBUG: Partition target_path: {}", target_path.display());
 
             download_op = download_op.with_partitions(target_path);
             println!("🔧 DEBUG: Partition manager created successfully");
         } else {
-            println!("🔧 DEBUG: Using single download (partition_count: {})", config.partition_count.unwrap_or(1));
+            println!(
+                "🔧 DEBUG: Using single download (partition_count: {})",
+                config.partition_count.unwrap_or(1)
+            );
         }
 
         // Execute using existing implementation - returns HttpBodyChunk stream
@@ -290,6 +307,11 @@ impl QuycBuilder<BodyNotSet> {
             ystream::emit!(sender, HttpDownloadChunk::Complete);
         });
 
-        DownloadBuilder::new(download_stream, Some(config.clone()), self.client.clone(), config.url.clone())
+        DownloadBuilder::new(
+            download_stream,
+            Some(config.clone()),
+            self.client.clone(),
+            config.url.clone(),
+        )
     }
 }

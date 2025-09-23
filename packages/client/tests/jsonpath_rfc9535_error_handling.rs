@@ -16,9 +16,6 @@
 use bytes::Bytes;
 use quyc_client::jsonpath::{JsonArrayStream, JsonPathParser};
 
-
-
-
 /// Well-formedness vs Validity Error Tests
 #[cfg(test)]
 mod wellformedness_validity_tests {
@@ -129,7 +126,8 @@ mod wellformedness_validity_tests {
             let result = JsonPathParser::compile(invalid_path);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(invalid_path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(invalid_path)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -462,7 +460,8 @@ mod graceful_degradation_tests {
         ];
 
         for (path, expectedresults, _description) in partial_paths {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(path).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(path)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -505,7 +504,8 @@ mod graceful_degradation_tests {
 
         for (path, _description) in type_mismatch_paths {
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -548,7 +548,8 @@ mod graceful_degradation_tests {
 
         for (path, _description) in filter_error_paths {
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -578,7 +579,8 @@ mod graceful_degradation_tests {
 
         for (malformed_json, _description) in malformed_inputs {
             let result = std::panic::catch_unwind(|| {
-                let mut stream = JsonArrayStream::<serde_json::Value>::new("$.key").expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new("$.key")
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(malformed_json);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);

@@ -45,7 +45,8 @@ mod iregexp_basic_compliance {
             let result = JsonPathParser::compile(expr);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -209,7 +210,8 @@ mod match_vs_search_behavior {
                 println!("Both match() and search() syntax supported");
 
                 // Test match() - should only find exact "target"
-                let mut match_stream = JsonArrayStream::<serde_json::Value>::new(match_expr).expect("Valid JSONPath expression should compile successfully");
+                let mut match_stream = JsonArrayStream::<serde_json::Value>::new(match_expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(json_data);
                 let matchresults: Vec<_> = match_stream.process_chunk_sync(&chunk);
                 println!(
@@ -218,7 +220,8 @@ mod match_vs_search_behavior {
                 );
 
                 // Test search() - should find all containing "target"
-                let mut search_stream = JsonArrayStream::<serde_json::Value>::new(search_expr).expect("Valid JSONPath expression should compile successfully");
+                let mut search_stream = JsonArrayStream::<serde_json::Value>::new(search_expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(json_data);
                 let searchresults: Vec<_> = search_stream.process_chunk_sync(&chunk);
                 println!(
@@ -482,7 +485,8 @@ mod regex_performance_tests {
                 println!("Complex email pattern compiled in {:?}", compile_duration);
 
                 let execution_start = std::time::Instant::now();
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(&expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(&expr)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -529,7 +533,8 @@ mod regex_performance_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -576,7 +581,8 @@ mod regex_performance_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let _results: Vec<_> = stream.process_chunk_sync(&chunk);

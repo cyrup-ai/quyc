@@ -3,8 +3,8 @@
 //! This module provides thread-local buffer pools for zero-allocation compression
 //! operations with adaptive sizing based on usage patterns.
 
-use std::collections::VecDeque;
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Maximum buffer size to prevent memory exhaustion (16MB)
@@ -51,17 +51,19 @@ impl CompressionBufferPool {
                 return buffer;
             }
             // Buffer too small, don't keep it
-            self.total_allocated.fetch_sub(buffer.capacity(), Ordering::Relaxed);
+            self.total_allocated
+                .fetch_sub(buffer.capacity(), Ordering::Relaxed);
         }
 
         // Predict optimal size based on usage patterns
         let optimal_size = self.predict_optimal_size(min_size);
         let buffer = Vec::with_capacity(optimal_size);
-        self.total_allocated.fetch_add(optimal_size, Ordering::Relaxed);
-        
+        self.total_allocated
+            .fetch_add(optimal_size, Ordering::Relaxed);
+
         // Record size usage for future predictions
         self.record_size_usage(optimal_size);
-        
+
         buffer
     }
 
@@ -69,11 +71,13 @@ impl CompressionBufferPool {
     #[inline]
     pub(super) fn return_buffer(&mut self, buffer: Vec<u8>) {
         // Only keep buffer if pool isn't too large and buffer is reasonable size
-        if self.total_allocated.load(Ordering::Relaxed) < self.max_pool_size 
-            && buffer.capacity() <= MAX_BUFFER_SIZE {
+        if self.total_allocated.load(Ordering::Relaxed) < self.max_pool_size
+            && buffer.capacity() <= MAX_BUFFER_SIZE
+        {
             self.buffers.push_back(buffer);
         } else {
-            self.total_allocated.fetch_sub(buffer.capacity(), Ordering::Relaxed);
+            self.total_allocated
+                .fetch_sub(buffer.capacity(), Ordering::Relaxed);
         }
     }
 
@@ -116,24 +120,28 @@ impl BufferGuard {
     #[inline]
     pub(super) fn new(min_size: usize) -> Self {
         let buffer = BUFFER_POOL.with(|pool| pool.borrow_mut().get_buffer(min_size));
-        Self { buffer: Some(buffer) }
+        Self {
+            buffer: Some(buffer),
+        }
     }
 
     /// Gets a mutable reference to the underlying buffer
     #[inline]
     pub(super) fn as_mut(&mut self) -> Result<&mut Vec<u8>, crate::error::HttpError> {
-        self.buffer.as_mut().ok_or_else(|| 
+        self.buffer.as_mut().ok_or_else(|| {
             crate::error::HttpError::new(crate::error::types::Kind::Body)
-                .with("Buffer pool exhausted"))
+                .with("Buffer pool exhausted")
+        })
     }
 
     /// Gets an immutable reference to the underlying buffer
     #[inline]
     #[allow(dead_code)]
     pub(super) fn as_ref(&self) -> Result<&Vec<u8>, crate::error::HttpError> {
-        self.buffer.as_ref().ok_or_else(|| 
+        self.buffer.as_ref().ok_or_else(|| {
             crate::error::HttpError::new(crate::error::types::Kind::Body)
-                .with("Buffer pool exhausted"))
+                .with("Buffer pool exhausted")
+        })
     }
 }
 

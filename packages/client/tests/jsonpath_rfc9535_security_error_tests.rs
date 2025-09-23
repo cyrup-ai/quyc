@@ -68,7 +68,8 @@ mod parser_vulnerability_tests {
         for (malformed_json, _description) in malformed_variants {
             let expr = "$..*"; // Simple recursive descent
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(malformed_json);
 
             // Should not crash or panic, even with malformed input
@@ -115,7 +116,8 @@ mod parser_vulnerability_tests {
             // Intentionally leave incomplete (no closing braces)
 
             let expr = "$..*";
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(malformed_json.clone());
 
             let start_time = Instant::now();
@@ -191,7 +193,8 @@ mod parser_vulnerability_tests {
 
             // Test execution if compilation succeeds
             if result.is_ok() {
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(
                     r#"{"store":{"book":[{"title":"test","price":10,"author":"test"}]}}"#,
                 );
@@ -258,7 +261,8 @@ mod parser_vulnerability_tests {
             );
 
             if result.is_ok() {
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(
                     r#"{"store":{"book":[{"title":"test","price":10,"author":"test"}]}}"#,
                 );
@@ -312,7 +316,8 @@ mod utf8_decode_error_tests {
             json_bytes.extend_from_slice(b"\"}");
 
             let expr = "$.key";
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_bytes);
 
             let start_time = Instant::now();
@@ -364,7 +369,8 @@ mod utf8_decode_error_tests {
         ];
 
         for (expr, _json_data, _description) in boundary_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(_json_data);
 
             let start_time = Instant::now();
@@ -424,7 +430,8 @@ mod utf8_decode_error_tests {
         ];
 
         for (expr, _json_data, _description) in normalization_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(_json_data);
 
             let start_time = Instant::now();
@@ -477,7 +484,8 @@ mod memory_exhaustion_tests {
             json.push('}');
 
             let expr = "$..*"; // Recursive descent through all levels
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json);
 
             let start_time = Instant::now();
@@ -523,7 +531,8 @@ mod memory_exhaustion_tests {
             json.push('}');
 
             let expr = "$..*"; // Access all properties
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json);
 
             let start_time = Instant::now();
@@ -566,7 +575,8 @@ mod memory_exhaustion_tests {
             let json = format!(r#"{{"key": "{}"}}"#, large_value);
 
             let expr = "$.key";
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json);
 
             let start_time = Instant::now();
@@ -613,7 +623,8 @@ mod memory_exhaustion_tests {
             }
             json.push_str(r#""end": "marker"}}"#);
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json);
 
             let start_time = Instant::now();

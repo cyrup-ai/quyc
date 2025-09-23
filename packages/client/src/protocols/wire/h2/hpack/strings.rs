@@ -1,7 +1,7 @@
 //! HPACK string encoding and decoding with Huffman support
 
-use super::integers::{decode_hpack_integer, encode_hpack_integer};
 use super::huffman::huffman_decode;
+use super::integers::{decode_hpack_integer, encode_hpack_integer};
 
 /// Decode HPACK string (with optional Huffman decoding)
 ///
@@ -25,23 +25,24 @@ pub fn decode_hpack_string(data: &[u8]) -> Result<(String, usize), String> {
     if data.is_empty() {
         return Err("Empty string data".to_string());
     }
-    
+
     let huffman = data[0] & 0x80 == 0x80;
     let (length, length_bytes) = decode_hpack_integer(data, 0, 7)?;
-    
-    let length_usize = usize::try_from(length).map_err(|_| "String length too large".to_string())?;
+
+    let length_usize =
+        usize::try_from(length).map_err(|_| "String length too large".to_string())?;
     if length_bytes + length_usize > data.len() {
         return Err("String length exceeds data".to_string());
     }
-    
+
     let string_data = &data[length_bytes..length_bytes + length_usize];
-    
+
     let decoded = if huffman {
         huffman_decode(string_data)?
     } else {
         String::from_utf8_lossy(string_data).to_string()
     };
-    
+
     #[allow(clippy::cast_possible_truncation)]
     Ok((decoded, length_bytes + length as usize))
 }

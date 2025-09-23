@@ -3,8 +3,8 @@
 //! Tests for edge cases, duplicate preservation, error handling,
 //! and debugging utilities for JSONPath evaluation.
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::CoreJsonPathEvaluator;
+use serde_json::json;
 
 #[cfg(test)]
 mod tests {
@@ -36,13 +36,13 @@ mod tests {
     #[test]
     fn test_empty_results() {
         let json = json!({"data": {"x": 1}});
-        
+
         let evaluator = CoreJsonPathEvaluator::new("$.nonexistent")
             .expect("Failed to create evaluator for nonexistent property");
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate nonexistent property");
-        
+
         assert_eq!(results.len(), 0);
     }
 
@@ -60,7 +60,7 @@ mod tests {
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate null value");
-        
+
         assert_eq!(results.len(), 1);
         assert_eq!(results[0], json!(null));
     }
@@ -84,7 +84,7 @@ mod tests {
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate deep nesting");
-        
+
         assert_eq!(results.len(), 1);
         assert_eq!(results[0], json!("deep_value"));
     }
@@ -100,7 +100,7 @@ mod tests {
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate mixed array");
-        
+
         assert_eq!(results.len(), 5);
         assert_eq!(results[0], json!(1));
         assert_eq!(results[1], json!("string"));
@@ -123,10 +123,18 @@ mod tests {
             .expect("Failed to evaluate performance test");
         let elapsed = start.elapsed();
 
-        println!("Performance test: {} results in {:?}", results.len(), elapsed);
+        println!(
+            "Performance test: {} results in {:?}",
+            results.len(),
+            elapsed
+        );
         assert_eq!(results.len(), 1000);
-        
+
         // Ensure reasonable performance (should complete in under 1 second)
-        assert!(elapsed.as_secs() < 1, "Performance test took too long: {:?}", elapsed);
+        assert!(
+            elapsed.as_secs() < 1,
+            "Performance test took too long: {:?}",
+            elapsed
+        );
     }
 }

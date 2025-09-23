@@ -7,17 +7,17 @@ use super::types::{JsonStreamState, ProcessResult, StreamStateMachine};
 use crate::jsonpath::error::stream_error;
 
 /// Process byte while navigating to `JSONPath` target
-pub fn process_navigating_byte(
-    machine: &mut StreamStateMachine,
-    byte: u8,
-) -> ProcessResult {
+pub fn process_navigating_byte(machine: &mut StreamStateMachine, byte: u8) -> ProcessResult {
     match byte {
         b'{' => {
             machine.enter_object();
             ProcessResult::Continue
         }
         b'[' => {
-            log::debug!("State machine: Found array start '[' at depth {}", machine.stats.current_depth);
+            log::debug!(
+                "State machine: Found array start '[' at depth {}",
+                machine.stats.current_depth
+            );
             machine.enter_array();
             let should_stream = super::utils::is_target_array(machine);
             log::debug!("State machine: is_target_array returned: {should_stream}");
@@ -95,7 +95,13 @@ pub fn process_object_byte(
 fn process_opening_brace(machine: &mut StreamStateMachine) -> ProcessResult {
     // Only process structural braces when not inside strings
     let mut should_process_brace = false;
-    if let JsonStreamState::ProcessingObject { in_string, escaped, brace_depth, .. } = &mut machine.state {
+    if let JsonStreamState::ProcessingObject {
+        in_string,
+        escaped,
+        brace_depth,
+        ..
+    } = &mut machine.state
+    {
         should_process_brace = !*in_string || *escaped;
         if should_process_brace {
             *brace_depth += 1;
@@ -108,11 +114,21 @@ fn process_opening_brace(machine: &mut StreamStateMachine) -> ProcessResult {
     ProcessResult::Continue
 }
 
-fn process_closing_brace(machine: &mut StreamStateMachine, absolute_offset: usize) -> ProcessResult {
+fn process_closing_brace(
+    machine: &mut StreamStateMachine,
+    absolute_offset: usize,
+) -> ProcessResult {
     // Only process structural braces when not inside strings
     let mut should_process_brace = false;
     let mut target_depth = 0;
-    if let JsonStreamState::ProcessingObject { in_string, escaped, brace_depth, depth, .. } = &mut machine.state {
+    if let JsonStreamState::ProcessingObject {
+        in_string,
+        escaped,
+        brace_depth,
+        depth,
+        ..
+    } = &mut machine.state
+    {
         should_process_brace = !*in_string || *escaped;
         target_depth = *depth;
         if should_process_brace && *brace_depth > 0 {
@@ -120,7 +136,7 @@ fn process_closing_brace(machine: &mut StreamStateMachine, absolute_offset: usiz
         }
         *escaped = false; // Reset escape state
     }
-    
+
     if should_process_brace {
         machine.exit_object();
         // Object is complete when we exit back to the target depth
@@ -141,7 +157,10 @@ fn process_closing_brace(machine: &mut StreamStateMachine, absolute_offset: usiz
 
 fn process_string_quote(machine: &mut StreamStateMachine) -> ProcessResult {
     // Handle string boundary detection for accurate object parsing
-    if let JsonStreamState::ProcessingObject { in_string, escaped, .. } = &mut machine.state {
+    if let JsonStreamState::ProcessingObject {
+        in_string, escaped, ..
+    } = &mut machine.state
+    {
         if !*escaped {
             // Toggle string state on unescaped quote
             *in_string = !*in_string;
@@ -170,7 +189,10 @@ fn process_property_separator(machine: &mut StreamStateMachine) -> ProcessResult
 
 fn process_escape_character(machine: &mut StreamStateMachine) -> ProcessResult {
     // Handle escape sequences in strings
-    if let JsonStreamState::ProcessingObject { in_string, escaped, .. } = &mut machine.state {
+    if let JsonStreamState::ProcessingObject {
+        in_string, escaped, ..
+    } = &mut machine.state
+    {
         if *in_string {
             // Set escape state only when inside a string
             *escaped = true;
@@ -188,7 +210,10 @@ fn process_escape_character(machine: &mut StreamStateMachine) -> ProcessResult {
 
 fn process_regular_character(machine: &mut StreamStateMachine, byte: u8) -> ProcessResult {
     // Validate escape sequences and reset escape state
-    if let JsonStreamState::ProcessingObject { escaped, in_string, .. } = &mut machine.state {
+    if let JsonStreamState::ProcessingObject {
+        escaped, in_string, ..
+    } = &mut machine.state
+    {
         if *escaped && *in_string {
             // Validate escape sequence character
             match byte {
@@ -224,10 +249,7 @@ fn process_regular_character(machine: &mut StreamStateMachine, byte: u8) -> Proc
 }
 
 /// Process byte in finishing state
-pub fn process_finishing_byte(
-    _machine: &mut StreamStateMachine,
-    byte: u8,
-) -> ProcessResult {
+pub fn process_finishing_byte(_machine: &mut StreamStateMachine, byte: u8) -> ProcessResult {
     match byte {
         b' ' | b'\t' | b'\n' | b'\r' => ProcessResult::Continue, // Skip whitespace
         b'}' | b']' => {
@@ -244,5 +266,3 @@ pub fn process_finishing_byte(
         }
     }
 }
-
-

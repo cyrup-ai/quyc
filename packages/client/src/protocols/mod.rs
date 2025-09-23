@@ -4,6 +4,7 @@
 
 #![allow(dead_code)]
 
+pub mod auto_strategy;
 pub mod connection;
 pub mod core;
 pub mod frames;
@@ -13,7 +14,6 @@ pub mod intelligence;
 pub mod quiche;
 pub mod strategy;
 pub mod strategy_trait;
-pub mod auto_strategy;
 pub mod transport;
 pub mod wire;
 
@@ -21,7 +21,7 @@ pub mod wire;
 pub use core::{HttpVersion, TimeoutConfig};
 
 // Re-export intelligence cache
-pub use intelligence::{ProtocolIntelligence, DomainCapabilities, IntelligenceConfig};
+pub use intelligence::{DomainCapabilities, IntelligenceConfig, ProtocolIntelligence};
 
 // Re-export connection types
 pub use connection::{Connection, ConnectionManager};
@@ -30,13 +30,11 @@ pub use h3::{H3Connection, H3Stream};
 pub use quiche::{QuicheConnectionChunk, QuichePacketChunk, QuicheStreamChunk};
 
 // Re-export configuration types
-pub use strategy::{H2Config, H3Config, QuicheConfig, HttpProtocolStrategy};
+pub use strategy::{H2Config, H3Config, HttpProtocolStrategy, QuicheConfig};
 
 // Re-export transport types
 pub use transport::{TransportConnection, TransportManager, TransportType};
 pub use wire::{H2FrameParser, H3FrameParser};
-
-
 
 // Include tests
 #[cfg(test)]

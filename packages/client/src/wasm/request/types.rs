@@ -6,25 +6,25 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use http::{Method, HeaderMap, HeaderName, HeaderValue};
+use http::{HeaderMap, HeaderName, HeaderValue, Method};
 use url::Url;
 use ystream::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
-use web_sys::{Headers, Request as WebRequest, RequestCredentials, RequestCache, RequestMode};
+use web_sys::{Headers, Request as WebRequest, RequestCache, RequestCredentials, RequestMode};
 
 use super::Body;
-use crate::http::request::{HttpRequest, RequestBody, RequestAuth};
+use crate::http::request::{HttpRequest, RequestAuth, RequestBody};
 
 /// WASM-specific request wrapper that extends HttpRequest with browser capabilities
-/// 
+///
 /// This is the CANONICAL WasmRequest implementation that consolidates all
 /// WASM-specific request handling into a single, comprehensive type.
 #[derive(Debug, Clone)]
 pub struct WasmRequest {
     /// Core HTTP request
     pub inner: HttpRequest,
-    
+
     /// WASM-specific options
     #[cfg(target_arch = "wasm32")]
     pub credentials: Option<RequestCredentials>,
@@ -44,7 +44,7 @@ pub struct WasmRequest {
     pub keep_alive: bool,
     #[cfg(target_arch = "wasm32")]
     pub signal: Option<web_sys::AbortSignal>,
-    
+
     /// Non-WASM fallback fields
     #[cfg(not(target_arch = "wasm32"))]
     pub credentials: Option<String>,
@@ -52,7 +52,7 @@ pub struct WasmRequest {
     pub cache: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     pub mode: Option<String>,
-    
+
     /// Error message for MessageChunk implementation
     pub error_message: Option<String>,
 }
@@ -101,28 +101,52 @@ impl WasmRequest {
     #[inline]
     pub fn get<U: TryInto<Url>>(url: U) -> Result<Self, U::Error> {
         let url = url.try_into()?;
-        Ok(Self::new(HttpRequest::new(Method::GET, url, None, None, None)))
+        Ok(Self::new(HttpRequest::new(
+            Method::GET,
+            url,
+            None,
+            None,
+            None,
+        )))
     }
 
     /// Create POST request
     #[inline]
     pub fn post<U: TryInto<Url>>(url: U) -> Result<Self, U::Error> {
         let url = url.try_into()?;
-        Ok(Self::new(HttpRequest::new(Method::POST, url, None, None, None)))
+        Ok(Self::new(HttpRequest::new(
+            Method::POST,
+            url,
+            None,
+            None,
+            None,
+        )))
     }
 
     /// Create PUT request
     #[inline]
     pub fn put<U: TryInto<Url>>(url: U) -> Result<Self, U::Error> {
         let url = url.try_into()?;
-        Ok(Self::new(HttpRequest::new(Method::PUT, url, None, None, None)))
+        Ok(Self::new(HttpRequest::new(
+            Method::PUT,
+            url,
+            None,
+            None,
+            None,
+        )))
     }
 
     /// Create DELETE request
     #[inline]
     pub fn delete<U: TryInto<Url>>(url: U) -> Result<Self, U::Error> {
         let url = url.try_into()?;
-        Ok(Self::new(HttpRequest::new(Method::DELETE, url, None, None, None)))
+        Ok(Self::new(HttpRequest::new(
+            Method::DELETE,
+            url,
+            None,
+            None,
+            None,
+        )))
     }
 
     // Delegate core HTTP methods to inner HttpRequest
@@ -336,7 +360,7 @@ impl WasmRequest {
     /// Convert to web_sys::Request
     pub fn to_web_request(&self) -> Result<WebRequest, wasm_bindgen::JsValue> {
         let mut init = web_sys::RequestInit::new();
-        
+
         // Set method
         init.method(self.inner.method().as_str());
 
@@ -352,7 +376,7 @@ impl WasmRequest {
             match body {
                 RequestBody::Bytes(bytes) => {
                     let array = js_sys::Uint8Array::new_with_length(
-                        u32::try_from(bytes.len()).unwrap_or(u32::MAX)
+                        u32::try_from(bytes.len()).unwrap_or(u32::MAX),
                     );
                     array.copy_from(bytes);
                     init.body(Some(&array));
@@ -442,14 +466,14 @@ pub struct WasmRequestBuilder {
     headers: HeaderMap,
     body: Option<RequestBody>,
     timeout: Option<Duration>,
-    
+
     #[cfg(target_arch = "wasm32")]
     credentials: Option<RequestCredentials>,
     #[cfg(target_arch = "wasm32")]
     cache: Option<RequestCache>,
     #[cfg(target_arch = "wasm32")]
     mode: Option<RequestMode>,
-    
+
     #[cfg(not(target_arch = "wasm32"))]
     credentials: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -527,7 +551,8 @@ impl WasmRequestBuilder {
         let method = self.method.ok_or("Method is required")?;
         let url = self.url.ok_or("URL is required")?;
 
-        let mut http_request = HttpRequest::new(method, url, None, None, None).headers(self.headers);
+        let mut http_request =
+            HttpRequest::new(method, url, None, None, None).headers(self.headers);
 
         if let Some(body) = self.body {
             match body {
@@ -587,8 +612,8 @@ impl MessageChunk for WasmRequest {
                         }
                         return default_req;
                     }
-                }
-            }
+                },
+            },
         };
         let mut inner = HttpRequest::new(Method::GET, error_url, None, None, None);
         inner.error = Some(error);

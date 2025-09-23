@@ -21,7 +21,7 @@ pub mod builder;
 pub use builder::{CertificateAuthority, Tls};
 
 // Public TLS manager for enterprise connections
-pub use tls_manager::{TlsManager, TlsConfig};
+pub use tls_manager::{TlsConfig, TlsManager};
 
 // Public error types for TLS operations
 pub use errors::TlsError;

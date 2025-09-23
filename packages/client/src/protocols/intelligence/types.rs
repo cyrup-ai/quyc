@@ -136,20 +136,20 @@ pub struct AltSvcEndpoint {
 
 impl AltSvcEndpoint {
     /// Check if endpoint has expired based on `max_age`
-    #[must_use] 
+    #[must_use]
     pub fn is_expired(&self) -> bool {
         match self.discovered_at.elapsed() {
             Ok(elapsed) => elapsed > self.max_age,
             Err(_) => true, // Clock issues, consider expired
         }
     }
-    
+
     /// Check if endpoint is currently valid for use
-    #[must_use] 
+    #[must_use]
     pub fn is_valid(&self) -> bool {
         !self.is_expired() && self.validation_status == AltSvcValidationStatus::Valid
     }
-    
+
     /// Update validation status
     pub fn set_validation_status(&mut self, status: AltSvcValidationStatus) {
         self.validation_status = status;
@@ -167,7 +167,7 @@ impl Default for AtomicProtocolSupport {
 
 impl AtomicProtocolSupport {
     /// Create new atomic protocol support tracker
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             is_supported: AtomicBool::new(false),
@@ -182,7 +182,7 @@ impl AtomicProtocolSupport {
 
 impl DomainCapabilities {
     /// Create new domain capabilities tracker
-    #[must_use] 
+    #[must_use]
     pub fn new(domain: String) -> Self {
         Self {
             domain,
@@ -208,13 +208,17 @@ impl DomainCapabilities {
 impl Clone for ProtocolIntelligenceStats {
     fn clone(&self) -> Self {
         use std::sync::atomic::Ordering;
-        
+
         Self {
             domains_tracked: AtomicUsize::new(self.domains_tracked.load(Ordering::Relaxed)),
             cache_hits: AtomicUsize::new(self.cache_hits.load(Ordering::Relaxed)),
             cache_misses: AtomicUsize::new(self.cache_misses.load(Ordering::Relaxed)),
-            protocol_discoveries: AtomicUsize::new(self.protocol_discoveries.load(Ordering::Relaxed)),
-            failed_attempts_prevented: AtomicUsize::new(self.failed_attempts_prevented.load(Ordering::Relaxed)),
+            protocol_discoveries: AtomicUsize::new(
+                self.protocol_discoveries.load(Ordering::Relaxed),
+            ),
+            failed_attempts_prevented: AtomicUsize::new(
+                self.failed_attempts_prevented.load(Ordering::Relaxed),
+            ),
         }
     }
 }

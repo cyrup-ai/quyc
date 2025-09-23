@@ -30,38 +30,38 @@ impl HttpRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use url::Url;
     use serde_json::json;
     use std::collections::HashMap;
+    use url::Url;
 
     #[test]
     fn test_has_body() {
-        let url = Url::parse("https://example.com").unwrap();
-        
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
+
         let empty_request = HttpRequest::get(url.clone());
         assert!(!empty_request.has_body());
-        
+
         let request_with_body = empty_request.body_text("test");
         assert!(request_with_body.has_body());
     }
 
     #[test]
     fn test_content_length_bytes() {
-        let url = Url::parse("https://example.com").unwrap();
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
         let request = HttpRequest::post(url).body_bytes("hello world".as_bytes());
         assert_eq!(request.content_length(), Some(11));
     }
 
     #[test]
     fn test_content_length_text() {
-        let url = Url::parse("https://example.com").unwrap();
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
         let request = HttpRequest::post(url).body_text("hello world");
         assert_eq!(request.content_length(), Some(11));
     }
 
     #[test]
     fn test_content_length_json() {
-        let url = Url::parse("https://example.com").unwrap();
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
         let data = json!({"key": "value"});
         let request = HttpRequest::post(url).json(&data);
         assert!(request.content_length().is_some());
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn test_content_length_form() {
-        let url = Url::parse("https://example.com").unwrap();
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
         let mut form = HashMap::new();
         form.insert("key".to_string(), "value".to_string());
         let request = HttpRequest::post(url).form(form);
@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn test_content_length_none() {
-        let url = Url::parse("https://example.com").unwrap();
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
         let request = HttpRequest::get(url);
         assert_eq!(request.content_length(), None);
     }

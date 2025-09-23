@@ -171,7 +171,7 @@ impl Utf8Handler {
     /// Handles UTF-8 BOM and other encoding markers that might appear
     /// in `JSONPath` expressions loaded from files.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn handle_bom(input: &[u8]) -> &[u8] {
         // UTF-8 BOM: EF BB BF
         if input.len() >= 3 && input[0] == 0xEF && input[1] == 0xBB && input[2] == 0xBF {

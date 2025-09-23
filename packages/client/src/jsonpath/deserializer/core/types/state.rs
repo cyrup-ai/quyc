@@ -1,4 +1,4 @@
-use crate::jsonpath::{parser::JsonPathExpression, ast::JsonSelector};
+use crate::jsonpath::{ast::JsonSelector, parser::JsonPathExpression};
 
 /// Current state of the JSON deserializer
 #[derive(Debug, Clone, PartialEq)]
@@ -21,35 +21,35 @@ pub struct StreamingJsonPathState {
     // === EXISTING INTEGRATION ===
     /// `JSONPath` expression selectors (from `CoreJsonPathEvaluator`)
     pub selectors: Vec<JsonSelector>,
-    
+
     /// Current position in the compiled `JSONPath` selector chain
     /// IMPLEMENTED: Tracks which selector in the expression we're evaluating  
     pub current_selector_index: usize,
-    
+
     /// Maximum number of selectors in the compiled expression
     pub max_selector_count: usize,
-    
-    // === RECURSIVE DESCENT INTEGRATION ===  
+
+    // === RECURSIVE DESCENT INTEGRATION ===
     /// Whether we're currently processing a recursive descent (..) operation
     /// IMPLEMENTED: Controls depth-first search behavior for ".." operator
     pub in_recursive_descent: bool,
-    
+
     /// Stack of recursive descent contexts for nested ".." operations
     /// IMPLEMENTED: Handles complex patterns like "$..[*]..[*]"
     pub recursive_descent_stack: Vec<RecursiveDescentFrame>,
-    
+
     // === NAVIGATION STATE INTEGRATION ===
     /// Navigation history for pattern backtracking and path reconstruction\
     /// IMPLEMENTED: Enables efficient backtracking in complex `JSONPath` expressions
     pub path_breadcrumbs: Vec<PathNavigationFrame>,
-    
+
     // === PERFORMANCE TRACKING ===
     /// Current JSON depth level for performance optimization
     pub current_depth: usize,
-    
+
     /// Maximum allowed depth to prevent stack overflow  
     pub max_depth: usize,
-    
+
     /// Performance metrics for streaming evaluation
     pub evaluation_stats: StreamingStats,
 }
@@ -59,19 +59,19 @@ pub struct StreamingJsonPathState {
 pub struct RecursiveDescentFrame {
     /// Depth level where recursive descent started
     pub start_depth: usize,
-    
+
     /// Current depth level in the recursive search
     pub current_depth: usize,
-    
+
     /// Index of the selector that triggered recursive descent
     pub triggering_selector_index: usize,
-    
+
     /// `JSONPath` of the node where recursive descent began
     pub origin_path: String,
-    
+
     /// Whether this frame should continue searching deeper
     pub should_continue: bool,
-    
+
     /// Stack of nodes visited during this recursive descent
     pub visited_nodes: Vec<String>,
 }
@@ -81,16 +81,16 @@ pub struct RecursiveDescentFrame {
 pub struct PathNavigationFrame {
     /// Property key or array index
     pub segment: PathSegment,
-    
+
     /// Depth level of this navigation frame
     pub depth: usize,
-    
+
     /// JSON path from root to this point
     pub accumulated_path: String,
-    
+
     /// Whether this frame represents a match
     pub is_match: bool,
-    
+
     /// Selector index that created this frame
     pub selector_index: usize,
 }
@@ -141,7 +141,7 @@ pub enum SelectorAdvanceResult {
 
 impl StreamingJsonPathState {
     /// Create new state from compiled `JSONPath` expression
-    #[must_use] 
+    #[must_use]
     pub fn new(compiled_expression: &JsonPathExpression) -> Self {
         Self {
             selectors: compiled_expression.selectors().to_vec(),
@@ -167,7 +167,7 @@ impl StreamingJsonPathState {
     }
 
     /// Check if state indicates completion of `JSONPath` expression evaluation
-    #[must_use] 
+    #[must_use]
     pub fn is_expression_complete(&self) -> bool {
         self.current_selector_index >= self.max_selector_count
     }
@@ -175,10 +175,12 @@ impl StreamingJsonPathState {
     /// Update depth tracking
     pub fn enter_depth(&mut self) {
         self.current_depth += 1;
-        self.evaluation_stats.max_depth_reached = 
-            self.evaluation_stats.max_depth_reached.max(self.current_depth);
+        self.evaluation_stats.max_depth_reached = self
+            .evaluation_stats
+            .max_depth_reached
+            .max(self.current_depth);
     }
-    
+
     pub fn exit_depth(&mut self) {
         if self.current_depth > 0 {
             self.current_depth -= 1;

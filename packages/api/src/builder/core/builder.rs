@@ -12,8 +12,7 @@ use ystream::prelude::ChunkHandler;
 use url::Url;
 
 use super::types::{
-    HttpChunk, HttpClient, HttpError, HttpRequest, HttpChunkHandler,
-    ContentType, BodyNotSet
+    BodyNotSet, ContentType, HttpChunk, HttpChunkHandler, HttpClient, HttpError, HttpRequest,
 };
 
 /// Main Quyc builder for constructing HTTP requests with fluent API
@@ -148,8 +147,6 @@ impl<S> QuycBuilder<S> {
         self.request = self.request.with_retry_attempts(attempts);
         self
     }
-
-
 }
 
 /// Implement `ChunkHandler` trait for `QuycBuilder` to support `cyrup_sugars` `on_chunk` pattern
@@ -163,7 +160,7 @@ impl<S> ChunkHandler<HttpChunk, HttpError> for QuycBuilder<S> {
     }
 }
 
-impl<S> fmt::Debug for QuycBuilder<S> 
+impl<S> fmt::Debug for QuycBuilder<S>
 where
     S: fmt::Debug,
 {

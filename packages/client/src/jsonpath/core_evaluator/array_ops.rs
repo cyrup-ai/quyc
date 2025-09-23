@@ -13,7 +13,7 @@ impl CoreJsonPathEvaluator {
     /// Evaluate array access expressions with comprehensive selector support
     ///
     /// # Errors
-    /// 
+    ///
     /// Returns `JsonPathError` if:
     /// - Array indices are invalid or out of bounds
     /// - Property path evaluation fails during recursive descent
@@ -60,14 +60,15 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Parse array expression into path and selector components
-    #[must_use] 
+    #[must_use]
     pub fn parse_array_expression(&self, expr: &str) -> Option<(String, String)> {
         if let Some(bracket_start) = expr.rfind('[')
-            && let Some(bracket_end) = expr[bracket_start..].find(']') {
-                let path = expr[..bracket_start].to_string();
-                let selector = expr[bracket_start + 1..bracket_start + bracket_end].to_string();
-                return Some((path, selector));
-            }
+            && let Some(bracket_end) = expr[bracket_start..].find(']')
+        {
+            let path = expr[..bracket_start].to_string();
+            let selector = expr[bracket_start + 1..bracket_start + bracket_end].to_string();
+            return Some((path, selector));
+        }
         None
     }
 
@@ -94,9 +95,9 @@ impl CoreJsonPathEvaluator {
                 // Negative index - count from end (e.g., -1 means last element)
                 // Safe conversion: -index is guaranteed positive since index < 0
                 let abs_index = usize::try_from(-index).map_err(|_| {
-                    crate::jsonpath::error::JsonPathError::invalid_index(
-                        format!("Negative index {index} too large to convert")
-                    )
+                    crate::jsonpath::error::JsonPathError::invalid_index(format!(
+                        "Negative index {index} too large to convert"
+                    ))
                 })?;
                 if abs_index <= arr.len() && abs_index > 0 {
                     arr.len() - abs_index
@@ -107,9 +108,9 @@ impl CoreJsonPathEvaluator {
                 // Safe conversion: index >= 0 guaranteed by else branch
                 use std::convert::TryInto;
                 index.try_into().map_err(|_| {
-                    crate::jsonpath::error::JsonPathError::invalid_index(
-                        format!("Index {index} too large for platform")
-                    )
+                    crate::jsonpath::error::JsonPathError::invalid_index(format!(
+                        "Index {index} too large for platform"
+                    ))
                 })?
             };
 
@@ -157,7 +158,9 @@ impl CoreJsonPathEvaluator {
         let end = if parts[1].is_empty() {
             i64::try_from(arr.len()).unwrap_or(i64::MAX)
         } else {
-            parts[1].parse::<i64>().unwrap_or_else(|_| i64::try_from(arr.len()).unwrap_or(i64::MAX))
+            parts[1]
+                .parse::<i64>()
+                .unwrap_or_else(|_| i64::try_from(arr.len()).unwrap_or(i64::MAX))
         };
 
         let start_idx = if start < 0 {
@@ -248,7 +251,7 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Collect all values recursively for comprehensive traversal
-    #[must_use] 
+    #[must_use]
     pub fn collect_all_values(&self, json: &Value) -> Vec<Value> {
         let mut results = Vec::new();
         self.collect_all_values_recursive(json, &mut results);

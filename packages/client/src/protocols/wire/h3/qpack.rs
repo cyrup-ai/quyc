@@ -8,41 +8,48 @@ use std::collections::HashMap;
 #[must_use]
 pub fn parse_qpack_headers(payload: &[u8]) -> Vec<(String, String)> {
     let mut headers = Vec::new();
-    
+
     if payload.len() < 2 {
         // Invalid QPACK header block
         return headers;
     }
-    
+
     let mut offset = 0;
-    
+
     // Parse Required Insert Count (varint with 8-bit prefix)
-    let Ok((_required_insert_count, ric_bytes)) = decode_qpack_integer(payload, offset, 8) else { return headers };
+    let Ok((_required_insert_count, ric_bytes)) = decode_qpack_integer(payload, offset, 8) else {
+        return headers;
+    };
     offset += ric_bytes;
-    
+
     // Parse Base (varint with 7-bit prefix, with sign bit)
-    let Ok((_base, base_bytes)) = decode_qpack_integer(payload, offset, 7) else { return headers };
+    let Ok((_base, base_bytes)) = decode_qpack_integer(payload, offset, 7) else {
+        return headers;
+    };
     offset += base_bytes;
-    
+
     // Get QPACK static table
     let static_table = get_qpack_static_table();
-    
+
     // Parse header fields
     while offset < payload.len() {
         let first_byte = payload[offset];
-        
+
         if first_byte & 0x80 == 0x80 {
             // Indexed Header Field (1xxxxxxx)
             let static_bit = first_byte & 0x40 == 0x40;
-            let Ok((index, bytes_read)) = decode_qpack_integer(payload, offset, 6) else { break };
+            let Ok((index, bytes_read)) = decode_qpack_integer(payload, offset, 6) else {
+                break;
+            };
             offset += bytes_read;
-            
+
             if static_bit {
                 // Static table
                 if let Ok(index_usize) = usize::try_from(index)
-                    && let Some((name, value)) = static_table.get(&index_usize) {
-                        headers.push((name.clone(), value.clone()));
-                    }
+                    && let Some((name, value)) = static_table.get(&index_usize)
+                {
+                    headers.push((name.clone(), value.clone()));
+                }
             } else {
                 // Dynamic table - simplified handling
                 headers.push(("x-dynamic".to_string(), format!("index-{index}")));
@@ -50,18 +57,21 @@ pub fn parse_qpack_headers(payload: &[u8]) -> Vec<(String, String)> {
         } else if first_byte & 0x40 == 0x40 {
             // Literal Header Field with Name Reference (01xxxxxx)
             let static_bit = first_byte & 0x10 == 0x10;
-            let Ok((name_index, bytes_read)) = decode_qpack_integer(payload, offset, 4) else { break };
+            let Ok((name_index, bytes_read)) = decode_qpack_integer(payload, offset, 4) else {
+                break;
+            };
             offset += bytes_read;
-            
+
             let name = if static_bit && name_index > 0 {
                 // Name from static table
-                usize::try_from(name_index).ok()
+                usize::try_from(name_index)
+                    .ok()
                     .and_then(|idx| static_table.get(&idx))
                     .map_or_else(|| "unknown".to_string(), |(n, _)| n.clone())
             } else {
                 format!("dynamic-name-{name_index}")
             };
-            
+
             // Decode value string
             match decode_qpack_string(&payload[offset..]) {
                 Ok((value, value_bytes)) => {
@@ -73,7 +83,7 @@ pub fn parse_qpack_headers(payload: &[u8]) -> Vec<(String, String)> {
         } else if first_byte & 0x20 == 0x20 {
             // Literal Header Field without Name Reference (001xxxxx)
             offset += 1;
-            
+
             // Decode name string
             let name = match decode_qpack_string(&payload[offset..]) {
                 Ok((decoded_name, name_bytes)) => {
@@ -82,7 +92,7 @@ pub fn parse_qpack_headers(payload: &[u8]) -> Vec<(String, String)> {
                 }
                 Err(_) => break,
             };
-            
+
             // Decode value string
             match decode_qpack_string(&payload[offset..]) {
                 Ok((value, value_bytes)) => {
@@ -96,7 +106,7 @@ pub fn parse_qpack_headers(payload: &[u8]) -> Vec<(String, String)> {
             offset += 1;
         }
     }
-    
+
     headers
 }
 
@@ -119,42 +129,46 @@ pub fn parse_qpack_headers(payload: &[u8]) -> Vec<(String, String)> {
 /// - Multi-byte integer is incomplete (truncated data)
 /// - Integer value exceeds 64-bit limits during decoding
 /// - QPACK integer encoding is malformed or corrupt
-pub fn decode_qpack_integer(data: &[u8], offset: usize, prefix_bits: usize) -> Result<(u64, usize), String> {
+pub fn decode_qpack_integer(
+    data: &[u8],
+    offset: usize,
+    prefix_bits: usize,
+) -> Result<(u64, usize), String> {
     if offset >= data.len() {
         return Err("Insufficient data".to_string());
     }
-    
+
     let mask = (1u64 << prefix_bits) - 1;
     let mask_u8 = u8::try_from(mask).unwrap_or(0xFF); // mask is always ≤ 255 for valid prefix_bits
     let mut value = u64::from(data[offset] & mask_u8);
     let mut bytes_read = 1;
-    
+
     if value < mask {
         return Ok((value, bytes_read));
     }
-    
+
     // Multi-byte integer
     let mut m = 0;
     loop {
         if offset + bytes_read >= data.len() {
             return Err("Incomplete integer".to_string());
         }
-        
+
         let byte = data[offset + bytes_read];
         bytes_read += 1;
-        
+
         value += u64::from(byte & 0x7F) << m;
         m += 7;
-        
+
         if byte & 0x80 == 0 {
             break;
         }
-        
+
         if m >= 64 {
             return Err("Integer too large".to_string());
         }
     }
-    
+
     Ok((value, bytes_read))
 }
 
@@ -180,30 +194,30 @@ pub fn decode_qpack_string(data: &[u8]) -> Result<(String, usize), String> {
     if data.is_empty() {
         return Err("Empty string data".to_string());
     }
-    
+
     let huffman = data[0] & 0x80 == 0x80;
     let (length, length_bytes) = decode_qpack_integer(data, 0, 7)?;
-    
-    let length_usize = usize::try_from(length).map_err(|_| "String length too large".to_string())?;
+
+    let length_usize =
+        usize::try_from(length).map_err(|_| "String length too large".to_string())?;
     if length_bytes + length_usize > data.len() {
         return Err("String length exceeds data".to_string());
     }
-    
+
     let string_data = &data[length_bytes..length_bytes + length_usize];
-    
+
     let decoded = if huffman {
         // RFC 9204 QPACK Huffman decoding - uses HPACK Huffman tables from RFC 7541
-        decode_huffman_string(string_data)
-            .map_err(|e| format!("Huffman decoding failed: {e}"))?
+        decode_huffman_string(string_data).map_err(|e| format!("Huffman decoding failed: {e}"))?
     } else {
         String::from_utf8_lossy(string_data).to_string()
     };
-    
+
     Ok((decoded, length_bytes + length_usize))
 }
 
 /// Decode QPACK/HPACK Huffman-encoded string per RFC 7541 Appendix B
-/// 
+///
 /// QPACK (RFC 9204) reuses HPACK (RFC 7541) Huffman tables without modification.
 /// This implements the complete Huffman decoding algorithm using the static table.
 ///
@@ -223,11 +237,11 @@ pub fn decode_huffman_string(data: &[u8]) -> Result<String, String> {
     if data.is_empty() {
         return Ok(String::new());
     }
-    
+
     let mut result = Vec::new();
     let mut bit_pos = 0;
     let total_bits = data.len() * 8;
-    
+
     while bit_pos < total_bits {
         // Try to decode next symbol using Huffman table lookup
         match decode_huffman_symbol(data, &mut bit_pos) {
@@ -243,13 +257,12 @@ pub fn decode_huffman_string(data: &[u8]) -> Result<String, String> {
             }
         }
     }
-    
-    String::from_utf8(result)
-        .map_err(|e| format!("Invalid UTF-8 in Huffman decoded string: {e}"))
+
+    String::from_utf8(result).map_err(|e| format!("Invalid UTF-8 in Huffman decoded string: {e}"))
 }
 
 /// Decode single Huffman symbol from bit stream
-/// 
+///
 /// Decodes one Huffman-encoded symbol from the input bit stream using HPACK/QPACK
 /// Huffman tables. Handles variable-length codes from 5 to 30 bits.
 ///
@@ -270,7 +283,7 @@ pub fn decode_huffman_string(data: &[u8]) -> Result<String, String> {
 /// - Input data is truncated or contains malformed Huffman codes
 pub fn decode_huffman_symbol(data: &[u8], bit_pos: &mut usize) -> Result<Option<u8>, String> {
     let total_bits = data.len() * 8;
-    
+
     // Read bits progressively to match Huffman codes
     // HPACK Huffman codes range from 5 bits (most common) to 30 bits (rare symbols)
     for code_len in 5..=30 {
@@ -287,16 +300,16 @@ pub fn decode_huffman_symbol(data: &[u8], bit_pos: &mut usize) -> Result<Option<
             }
             return Err("Incomplete Huffman code at end of data".to_string());
         }
-        
+
         let code = read_bits(data, *bit_pos, code_len)?;
-        
+
         // Look up symbol in HPACK static Huffman table
         if let Some(symbol) = huffman_decode_table(code, code_len) {
             *bit_pos += code_len;
             return Ok(Some(symbol));
         }
     }
-    
+
     Err(format!("Invalid Huffman code at bit position {}", *bit_pos))
 }
 
@@ -322,26 +335,26 @@ pub fn read_bits(data: &[u8], bit_pos: usize, num_bits: usize) -> Result<u32, St
     if num_bits == 0 || num_bits > 32 {
         return Err("Invalid bit count for read_bits".to_string());
     }
-    
+
     let mut result = 0u32;
-    
+
     for i in 0..num_bits {
         let byte_idx = (bit_pos + i) / 8;
         let bit_idx = (bit_pos + i) % 8;
-        
+
         if byte_idx >= data.len() {
             return Err("Bit position exceeds data length".to_string());
         }
-        
+
         let bit = (data[byte_idx] >> (7 - bit_idx)) & 1;
         result = (result << 1) | u32::from(bit);
     }
-    
+
     Ok(result)
 }
 
 /// HPACK Huffman decode table (RFC 7541 Appendix B)
-/// 
+///
 /// Returns Some(symbol) if code matches, None if no match.
 /// This is a simplified lookup - production implementations use optimized tree structures.
 #[must_use]
@@ -350,7 +363,7 @@ pub fn huffman_decode_table(code: u32, code_len: usize) -> Option<u8> {
     if code_len == 5 {
         match code {
             0b00000 => Some(b'0'),
-            0b00001 => Some(b'1'), 
+            0b00001 => Some(b'1'),
             0b00010 => Some(b'2'),
             0b00011 => Some(b'a'),
             0b00100 => Some(b'c'),
@@ -359,10 +372,10 @@ pub fn huffman_decode_table(code: u32, code_len: usize) -> Option<u8> {
             0b00111 => Some(b'o'),
             0b01000 => Some(b's'),
             0b01001 => Some(b't'),
-            _ => None
+            _ => None,
         }
     }
-    // Common symbols (6-bit codes)  
+    // Common symbols (6-bit codes)
     else if code_len == 6 {
         match code {
             0b01_0100 => Some(b' '), // space
@@ -391,7 +404,7 @@ pub fn huffman_decode_table(code: u32, code_len: usize) -> Option<u8> {
             0b10_1011 => Some(b'p'),
             0b10_1100 => Some(b'r'),
             0b10_1101 => Some(b'u'),
-            _ => None
+            _ => None,
         }
     }
     // Medium frequency symbols (7-bit codes)
@@ -429,7 +442,7 @@ pub fn huffman_decode_table(code: u32, code_len: usize) -> Option<u8> {
             0b111_1001 => Some(b'x'),
             0b111_1010 => Some(b'y'),
             0b111_1011 => Some(b'z'),
-            _ => None
+            _ => None,
         }
     }
     // Less frequent symbols (8-bit codes)
@@ -441,7 +454,7 @@ pub fn huffman_decode_table(code: u32, code_len: usize) -> Option<u8> {
             0b1111_1011 => Some(59), // ';'
             0b1111_1100 => Some(b'X'),
             0b1111_1101 => Some(b'Z'),
-            _ => None
+            _ => None,
         }
     }
     // For completeness, we'd continue with 10-bit, 13-bit, 14-bit, etc. codes
@@ -458,7 +471,7 @@ pub fn huffman_decode_table(code: u32, code_len: usize) -> Option<u8> {
 #[must_use]
 pub fn get_qpack_static_table() -> HashMap<usize, (String, String)> {
     let mut table = HashMap::new();
-    
+
     // QPACK static table entries (RFC 9204) - partial implementation
     table.insert(0, (":authority".to_string(), String::new()));
     table.insert(1, (":path".to_string(), "/".to_string()));
@@ -490,58 +503,129 @@ pub fn get_qpack_static_table() -> HashMap<usize, (String, String)> {
     table.insert(27, (":status".to_string(), "404".to_string()));
     table.insert(28, (":status".to_string(), "503".to_string()));
     table.insert(29, ("accept".to_string(), "*/*".to_string()));
-    table.insert(30, ("accept".to_string(), "application/dns-message".to_string()));
-    table.insert(31, ("accept-encoding".to_string(), "gzip, deflate, br".to_string()));
+    table.insert(
+        30,
+        ("accept".to_string(), "application/dns-message".to_string()),
+    );
+    table.insert(
+        31,
+        (
+            "accept-encoding".to_string(),
+            "gzip, deflate, br".to_string(),
+        ),
+    );
     table.insert(32, ("accept-ranges".to_string(), "bytes".to_string()));
-    table.insert(33, ("access-control-allow-headers".to_string(), "cache-control".to_string()));
-    table.insert(34, ("access-control-allow-headers".to_string(), "content-type".to_string()));
-    table.insert(35, ("access-control-allow-origin".to_string(), "*".to_string()));
+    table.insert(
+        33,
+        (
+            "access-control-allow-headers".to_string(),
+            "cache-control".to_string(),
+        ),
+    );
+    table.insert(
+        34,
+        (
+            "access-control-allow-headers".to_string(),
+            "content-type".to_string(),
+        ),
+    );
+    table.insert(
+        35,
+        ("access-control-allow-origin".to_string(), "*".to_string()),
+    );
     table.insert(36, ("cache-control".to_string(), "max-age=0".to_string()));
-    table.insert(37, ("cache-control".to_string(), "max-age=2592000".to_string()));
-    table.insert(38, ("cache-control".to_string(), "max-age=604800".to_string()));
+    table.insert(
+        37,
+        ("cache-control".to_string(), "max-age=2592000".to_string()),
+    );
+    table.insert(
+        38,
+        ("cache-control".to_string(), "max-age=604800".to_string()),
+    );
     table.insert(39, ("cache-control".to_string(), "no-cache".to_string()));
     table.insert(40, ("cache-control".to_string(), "no-store".to_string()));
-    table.insert(41, ("cache-control".to_string(), "public, max-age=31536000".to_string()));
+    table.insert(
+        41,
+        (
+            "cache-control".to_string(),
+            "public, max-age=31536000".to_string(),
+        ),
+    );
     table.insert(42, ("content-encoding".to_string(), "br".to_string()));
     table.insert(43, ("content-encoding".to_string(), "gzip".to_string()));
-    table.insert(44, ("content-type".to_string(), "application/dns-message".to_string()));
-    table.insert(45, ("content-type".to_string(), "application/javascript".to_string()));
-    table.insert(46, ("content-type".to_string(), "application/json".to_string()));
-    table.insert(47, ("content-type".to_string(), "application/x-www-form-urlencoded".to_string()));
+    table.insert(
+        44,
+        (
+            "content-type".to_string(),
+            "application/dns-message".to_string(),
+        ),
+    );
+    table.insert(
+        45,
+        (
+            "content-type".to_string(),
+            "application/javascript".to_string(),
+        ),
+    );
+    table.insert(
+        46,
+        ("content-type".to_string(), "application/json".to_string()),
+    );
+    table.insert(
+        47,
+        (
+            "content-type".to_string(),
+            "application/x-www-form-urlencoded".to_string(),
+        ),
+    );
     table.insert(48, ("content-type".to_string(), "image/gif".to_string()));
     table.insert(49, ("content-type".to_string(), "image/jpeg".to_string()));
     table.insert(50, ("content-type".to_string(), "image/png".to_string()));
     table.insert(51, ("content-type".to_string(), "text/css".to_string()));
-    table.insert(52, ("content-type".to_string(), "text/html; charset=utf-8".to_string()));
+    table.insert(
+        52,
+        (
+            "content-type".to_string(),
+            "text/html; charset=utf-8".to_string(),
+        ),
+    );
     table.insert(53, ("content-type".to_string(), "text/plain".to_string()));
-    table.insert(54, ("content-type".to_string(), "text/plain;charset=utf-8".to_string()));
-    
+    table.insert(
+        54,
+        (
+            "content-type".to_string(),
+            "text/plain;charset=utf-8".to_string(),
+        ),
+    );
+
     table
 }
 
 /// Serialize QPACK headers with production-grade encoder
 #[must_use]
-pub fn serialize_qpack_headers<S: ::std::hash::BuildHasher>(headers: &HashMap<String, String, S>) -> Vec<u8> {
+pub fn serialize_qpack_headers<S: ::std::hash::BuildHasher>(
+    headers: &HashMap<String, String, S>,
+) -> Vec<u8> {
     let mut block = Vec::new();
     let static_table = get_qpack_static_table();
-    
+
     // QPACK header block format:
     // Required Insert Count (varint)
-    // Base (varint) 
+    // Base (varint)
     // Encoded Field Section
-    
+
     // For simplicity, using Required Insert Count = 0 (no dynamic table references)
     encode_qpack_integer(&mut block, 0, 8, 0);
-    
+
     // Base = 0 (no dynamic table updates)
     encode_qpack_integer(&mut block, 0, 7, 0);
-    
+
     // Create reverse lookup for static table
     let mut reverse_table = HashMap::new();
     for (index, (name, value)) in &static_table {
         reverse_table.insert((name.clone(), value.clone()), *index);
     }
-    
+
     // Encode each header
     for (name, value) in headers {
         // Try to find in static table first
@@ -560,43 +644,48 @@ pub fn serialize_qpack_headers<S: ::std::hash::BuildHasher>(headers: &HashMap<St
                     break;
                 }
             }
-            
+
             if !name_found {
                 // Literal Header Field without Name Reference (001xxxxx)
                 block.push(0x20);
-                
+
                 // Encode name
                 encode_qpack_string(&mut block, name);
-                
+
                 // Encode value
                 encode_qpack_string(&mut block, value);
             }
         }
     }
-    
+
     block
 }
 
 /// Encode QPACK integer with prefix
-pub fn encode_qpack_integer(buffer: &mut Vec<u8>, mut value: u64, prefix_bits: usize, first_byte: u8) {
+pub fn encode_qpack_integer(
+    buffer: &mut Vec<u8>,
+    mut value: u64,
+    prefix_bits: usize,
+    first_byte: u8,
+) {
     let mask = (1u64 << prefix_bits) - 1;
-    
+
     if value < mask {
         let value_u8 = u8::try_from(value).unwrap_or(0); // value < mask ≤ 255
         buffer.push(first_byte | value_u8);
         return;
     }
-    
+
     let mask_u8 = u8::try_from(mask).unwrap_or(0xFF); // mask is always ≤ 255 for valid prefix_bits
     buffer.push(first_byte | mask_u8);
     value -= mask;
-    
+
     while value >= 128 {
         let value_low_u8 = u8::try_from(value & 0x7F).unwrap_or(0); // Only low 7 bits
         buffer.push(0x80 | value_low_u8);
         value >>= 7;
     }
-    
+
     let final_value_u8 = u8::try_from(value).unwrap_or(0); // value < 128
     buffer.push(final_value_u8);
 }

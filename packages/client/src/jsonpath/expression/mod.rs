@@ -14,5 +14,3 @@ pub mod evaluation;
 
 // Re-export the main type for backward compatibility
 pub use core::JsonPathExpression;
-
-

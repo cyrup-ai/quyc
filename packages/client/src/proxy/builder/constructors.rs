@@ -3,9 +3,9 @@
 //! Static methods for creating different types of proxy configurations
 //! including HTTP, HTTPS, all-traffic, and custom proxy interceptors.
 
-use super::types::{Proxy, ProxyIntercept};
 use super::super::into_proxy::IntoProxy;
 use super::super::url_handling::Custom;
+use super::types::{Proxy, ProxyIntercept};
 
 impl Proxy {
     /// Proxy all HTTP traffic to the passed URL.
@@ -22,9 +22,9 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if the proxy URL is invalid or cannot be parsed.
     pub fn http<U: IntoProxy>(proxy_scheme: U) -> std::result::Result<Proxy, crate::HttpError> {
         Ok(Proxy::new(ProxyIntercept::Http(proxy_scheme.into_proxy()?)))
@@ -44,12 +44,14 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if the proxy URL is invalid or cannot be parsed.
     pub fn https<U: IntoProxy>(proxy_scheme: U) -> std::result::Result<Proxy, crate::HttpError> {
-        Ok(Proxy::new(ProxyIntercept::Https(proxy_scheme.into_proxy()?)))
+        Ok(Proxy::new(ProxyIntercept::Https(
+            proxy_scheme.into_proxy()?,
+        )))
     }
 
     /// Proxy **all** traffic to the passed URL.
@@ -69,9 +71,9 @@ impl Proxy {
     /// # }
     /// # fn main() {}
     /// ```
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if the proxy URL is invalid or cannot be parsed.
     pub fn all<U: IntoProxy>(proxy_scheme: U) -> std::result::Result<Proxy, crate::HttpError> {
         Ok(Proxy::new(ProxyIntercept::All(proxy_scheme.into_proxy()?)))
@@ -107,4 +109,3 @@ impl Proxy {
         })))
     }
 }
-

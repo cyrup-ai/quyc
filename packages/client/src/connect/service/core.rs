@@ -7,7 +7,6 @@
 
 use std::time::Duration;
 
-
 use hyper_util::client::legacy::connect::HttpConnector;
 // native_tls removed - using rustls universally
 #[cfg(feature = "__rustls")]
@@ -107,10 +106,7 @@ impl ConnectorService {
             user_agent,
             local_address,
             interface,
-            tcp_flags: TcpFlags {
-                nodelay,
-                tls_info,
-            },
+            tcp_flags: TcpFlags { nodelay, tls_info },
             connect_timeout,
             happy_eyeballs_timeout,
         })

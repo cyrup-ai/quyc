@@ -21,7 +21,7 @@ impl fmt::Debug for Escape<'_> {
 }
 
 /// HTML escape function for compatibility
-#[must_use] 
+#[must_use]
 pub fn html_escape(input: &str) -> String {
     input
         .replace('&', "&amp;")
@@ -34,7 +34,7 @@ pub fn html_escape(input: &str) -> String {
 /// URL decode function for compatibility
 ///
 /// # Errors
-/// 
+///
 /// Returns `std::fmt::Error` if:
 /// - Input contains invalid percent-encoding sequences
 /// - Decoded bytes do not form valid UTF-8 strings
@@ -46,7 +46,7 @@ pub fn url_decode(input: &str) -> Result<String, std::fmt::Error> {
 }
 
 /// URL encode function for compatibility
-#[must_use] 
+#[must_use]
 pub fn url_encode(input: &str) -> String {
     urlencoding::encode(input).into_owned()
 }

@@ -1,8 +1,8 @@
 //! Pure streams-first execution - NO Futures, NO Result wrapping
 //! All operations return unwrapped `AsyncStreams` per fluent-ai architecture
 
-use ystream::{AsyncStream, prelude::MessageChunk};
 use serde::de::DeserializeOwned;
+use ystream::{AsyncStream, prelude::MessageChunk};
 
 /// Execution context for HTTP requests
 pub struct ExecutionContext {

@@ -6,14 +6,15 @@
 //! - Raw bytes Vec<u8>
 //! - Serde serializable structs (automatic form serialization)
 
-use std::collections::HashMap;
 use quyc::Quyc;
-use requestbin::{RequestbinServer, FormResponse};
+use requestbin::{FormResponse, RequestbinServer};
 use serde::Serialize;
+use std::collections::HashMap;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -30,24 +31,26 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // TYPE 1: URL-encoded form string (&str) → Content-Type: application/x-www-form-urlencoded
     println!("1️⃣ Type: &str (URL-encoded form string)");
-    let form_string = "product_id=LAPTOP_001&quantity=3&price=999.99&category=electronics&in_stock=true";
+    let form_string =
+        "product_id=LAPTOP_001&quantity=3&price=999.99&category=electronics&in_stock=true";
     let string_response: FormResponse = Quyc::form(form_string)
         .debug() // Show Content-Type detection
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: {}", form_string);
     println!("   Content-Type: application/x-www-form-urlencoded (automatic)");
     println!("   Response: {:?}\n", string_response);
 
     // TYPE 2: Owned form String → Content-Type: application/x-www-form-urlencoded
     println!("2️⃣ Type: String (owned URL-encoded form string)");
-    let owned_form = "user_id=456&action=login&timestamp=2025-01-18T12:00:00Z&remember_me=true".to_string();
+    let owned_form =
+        "user_id=456&action=login&timestamp=2025-01-18T12:00:00Z&remember_me=true".to_string();
     let owned_response: FormResponse = Quyc::form(owned_form.clone())
         .debug() // Show Content-Type detection
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: {}", owned_form);
     println!("   Content-Type: application/x-www-form-urlencoded (automatic)");
     println!("   Response: {:?}\n", owned_response);
@@ -56,7 +59,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     println!("3️⃣ Type: &[(&str, &str); N] (array tuples)");
     let tuple_array = [
         ("user_id", "789"),
-        ("action", "update_profile"), 
+        ("action", "update_profile"),
         ("timestamp", "2025-01-18T12:00:00Z"),
         ("email_verified", "true"),
         ("notification_settings", "email,sms"),
@@ -65,19 +68,21 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show automatic URL encoding from tuples
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: Array of 5 tuples (automatic URL encoding)");
     println!("   Content-Type: application/x-www-form-urlencoded (automatic)");
     println!("   Response: {:?}\n", tuple_response);
 
     // TYPE 4: Raw bytes Vec<u8> → Content-Type: application/x-www-form-urlencoded
     println!("4️⃣ Type: Vec<u8> (raw form bytes)");
-    let form_bytes = "raw_field=raw_value&binary_data=encoded&byte_count=42".as_bytes().to_vec();
+    let form_bytes = "raw_field=raw_value&binary_data=encoded&byte_count=42"
+        .as_bytes()
+        .to_vec();
     let bytes_response: FormResponse = Quyc::form(form_bytes.clone())
         .debug() // Show raw bytes handling
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: Vec<u8> with {} bytes", form_bytes.len());
     println!("   Content-Type: application/x-www-form-urlencoded (automatic)");
     println!("   Response: {:?}\n", bytes_response);
@@ -102,7 +107,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show automatic serde → form conversion
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: LoginForm struct");
     println!("   Content-Type: application/x-www-form-urlencoded (automatic serde serialization)");
     println!("   Response: {:?}\n", simple_response);
@@ -144,7 +149,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show complex nested serialization
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: RegistrationForm with nested structs and Vec");
     println!("   Content-Type: application/x-www-form-urlencoded (automatic nested serialization)");
     println!("   Response: {:?}\n", complex_response);
@@ -163,7 +168,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show HashMap serialization
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Input: HashMap with {} fields", hash_form.len());
     println!("   Content-Type: application/x-www-form-urlencoded (automatic)");
     println!("   Response: {:?}\n", hash_response);
@@ -179,7 +184,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             items: vec!["Error: empty form".to_string()],
             discount_applied: false,
         });
-    
+
     println!("   Input: Empty string (should trigger FormError::EmptyInput)");
     println!("   Error Response: {:?}\n", empty_response);
 
@@ -195,7 +200,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             items: vec!["Error: invalid encoding".to_string()],
             discount_applied: false,
         });
-    
+
     println!("   Input: Form with invalid URL encoding");
     println!("   Error Response: {:?}\n", invalid_response);
 

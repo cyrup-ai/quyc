@@ -179,7 +179,7 @@ pub fn map_quic_error(error: quiche::Error) -> HttpError {
 ///
 /// Determines whether the operation should be retried based on the error type.
 /// Helps implement intelligent retry policies for transient failures.
-#[must_use] 
+#[must_use]
 pub fn is_recoverable_error(error: &HttpError) -> bool {
     match &error.inner.kind {
         // Connection and timeout errors may be recoverable with backoff
@@ -217,7 +217,7 @@ pub fn is_recoverable_error(error: &HttpError) -> bool {
 ///
 /// Implements exponential backoff with jitter for retry policies.
 /// Returns None if the error should not be retried.
-#[must_use] 
+#[must_use]
 pub fn get_retry_delay(error: &HttpError, attempt: u32) -> Option<std::time::Duration> {
     if !is_recoverable_error(error) {
         return None;
@@ -242,7 +242,7 @@ pub fn get_retry_delay(error: &HttpError, attempt: u32) -> Option<std::time::Dur
 ///
 /// Provides the appropriate error code to send in QUIC `CONNECTION_CLOSE`
 /// frames based on the HTTP/3 or QUIC error type.
-#[must_use] 
+#[must_use]
 pub fn get_connection_close_code(error: &quiche::h3::Error) -> u64 {
     match error {
         quiche::h3::Error::Done => 0x100,                     // H3_NO_ERROR
@@ -275,7 +275,7 @@ pub fn get_connection_close_code(error: &quiche::h3::Error) -> u64 {
 ///
 /// Provides human-readable error descriptions while preserving
 /// technical details for debugging purposes.
-#[must_use] 
+#[must_use]
 pub fn format_user_error(error: &HttpError) -> String {
     match &error.inner.kind {
         Kind::Connect => {
@@ -338,12 +338,14 @@ mod tests {
         // First attempt should have delay
         let delay1 = get_retry_delay(&network_error, 0);
         assert!(delay1.is_some());
-        assert!(delay1.unwrap().as_millis() >= 100);
+        let delay1_value = delay1.expect("First retry attempt should have delay");
+        assert!(delay1_value.as_millis() >= 100);
 
         // Second attempt should have longer delay
         let delay2 = get_retry_delay(&network_error, 1);
         assert!(delay2.is_some());
-        assert!(delay2.unwrap() > delay1.unwrap());
+        let delay2_value = delay2.expect("Second retry attempt should have delay");
+        assert!(delay2_value > delay1_value);
 
         // Too many attempts should return None
         let delay_none = get_retry_delay(&network_error, 5);

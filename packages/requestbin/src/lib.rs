@@ -14,13 +14,13 @@ use axum::{
 use tokio::task::JoinHandle;
 use tracing::debug;
 
-pub mod types;
 pub mod handlers;
 pub mod middleware;
+pub mod types;
 
-pub use types::*;
 pub use handlers::*;
-pub use middleware::{requestbin_logger, add_alt_svc_header};
+pub use middleware::{add_alt_svc_header, requestbin_logger};
+pub use types::*;
 
 /// Custom error type for RequestbinServer operations
 #[derive(Debug)]
@@ -121,8 +121,14 @@ impl RequestbinServer {
             .route("/put/form", put(handle_put_form))
             .route("/put/binary", put(handle_put_binary))
             .route("/put/body", put(handle_put_body))
-            .route("/download/file.csv", get(handle_csv_download).head(handle_csv_download_head))
-            .route("/download/large-file.bin", get(handle_large_file_download).head(handle_large_file_download_head));
+            .route(
+                "/download/file.csv",
+                get(handle_csv_download).head(handle_csv_download_head),
+            )
+            .route(
+                "/download/large-file.bin",
+                get(handle_large_file_download).head(handle_large_file_download_head),
+            );
 
         if config.enable_logging {
             app = app.layer(axum_middleware::from_fn(requestbin_logger));
@@ -136,13 +142,16 @@ impl RequestbinServer {
 
         let listener = tokio::net::TcpListener::bind(config.addr).await?;
         let actual_addr = listener.local_addr()?;
-        
+
         println!("🔧 Server bound to {}", actual_addr);
-        debug!("RequestbinServer successfully bound to address: {}", actual_addr);
-        
+        debug!(
+            "RequestbinServer successfully bound to address: {}",
+            actual_addr
+        );
+
         // Create oneshot channel for server startup signaling
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
-        
+
         debug!("Starting RequestbinServer task with readiness signaling");
         let server_handle = quyc_client::runtime::GlobalRuntime::spawn(async move {
             println!("🚀 Server task started, calling axum::serve...");
@@ -150,23 +159,28 @@ impl RequestbinServer {
             let _ = ready_tx.send(());
             // axum::serve runs forever, any errors will bubble up through JoinHandle
             axum::serve(listener, app).await
-        }).map_err(|e| RequestbinError::TaskPanic(format!("Failed to spawn server task: {}", e)))?;
+        })
+        .map_err(|e| RequestbinError::TaskPanic(format!("Failed to spawn server task: {}", e)))?;
 
         // Wait for server to signal readiness or timeout
         tokio::time::timeout(Duration::from_secs(10), ready_rx)
             .await
             .map_err(|_| RequestbinError::StartupTimeout)?
-            .map_err(|_| RequestbinError::TaskPanic("Server startup signaling failed".to_string()))?;
-        
+            .map_err(|_| {
+                RequestbinError::TaskPanic("Server startup signaling failed".to_string())
+            })?;
+
         debug!("RequestbinServer readiness signal received successfully");
-        
+
         // Check if server task finished early (indicating failure)
         if server_handle.is_finished() {
             // Task completed unexpectedly, check what went wrong
             match server_handle.await {
                 Ok(Ok(())) => {
                     // Server completed successfully (should never happen with axum::serve)
-                    return Err(RequestbinError::TaskPanic("Server completed unexpectedly".to_string()));
+                    return Err(RequestbinError::TaskPanic(
+                        "Server completed unexpectedly".to_string(),
+                    ));
                 }
                 Ok(Err(io_err)) => {
                     // axum::serve returned an IO error
@@ -174,7 +188,10 @@ impl RequestbinServer {
                 }
                 Err(join_err) => {
                     // Task panicked
-                    return Err(RequestbinError::TaskPanic(format!("Server task panicked: {}", join_err)));
+                    return Err(RequestbinError::TaskPanic(format!(
+                        "Server task panicked: {}",
+                        join_err
+                    )));
                 }
             }
         }
@@ -187,35 +204,52 @@ impl RequestbinServer {
 
         let base_url = format!("http://{}", actual_addr);
         let health_url = format!("{}/hello", base_url);
-        
-        debug!("Starting RequestbinServer health check against: {}", health_url);
-        
+
+        debug!(
+            "Starting RequestbinServer health check against: {}",
+            health_url
+        );
+
         // Retry health check up to 10 times with 100ms delays
         let mut last_error = None;
         for attempt in 0..10 {
-            debug!("RequestbinServer health check attempt {} of 10", attempt + 1);
+            debug!(
+                "RequestbinServer health check attempt {} of 10",
+                attempt + 1
+            );
             match client.get(&health_url).send().await {
                 Ok(response) => {
                     if response.status().is_success() {
                         // Server is responding successfully
-                        debug!("RequestbinServer health check passed on attempt {}, server is ready", attempt + 1);
+                        debug!(
+                            "RequestbinServer health check passed on attempt {}, server is ready",
+                            attempt + 1
+                        );
                         return Ok(RequestbinServer {
                             addr: actual_addr,
                             handle: server_handle,
                         });
                     } else {
                         let error_msg = format!("Server returned status: {}", response.status());
-                        debug!("RequestbinServer health check attempt {} failed: {}", attempt + 1, error_msg);
+                        debug!(
+                            "RequestbinServer health check attempt {} failed: {}",
+                            attempt + 1,
+                            error_msg
+                        );
                         last_error = Some(error_msg);
                     }
                 }
                 Err(e) => {
                     let error_msg = format!("Request failed: {}", e);
-                    debug!("RequestbinServer health check attempt {} failed: {}", attempt + 1, error_msg);
+                    debug!(
+                        "RequestbinServer health check attempt {} failed: {}",
+                        attempt + 1,
+                        error_msg
+                    );
                     last_error = Some(error_msg);
                 }
             }
-            
+
             // Wait before next attempt (except on last attempt)
             if attempt < 9 {
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -224,7 +258,10 @@ impl RequestbinServer {
 
         // All health check attempts failed
         let error_msg = last_error.unwrap_or_else(|| "Unknown health check failure".to_string());
-        Err(RequestbinError::HealthCheckFailed(format!("Server not responding after 10 attempts: {}", error_msg)))
+        Err(RequestbinError::HealthCheckFailed(format!(
+            "Server not responding after 10 attempts: {}",
+            error_msg
+        )))
     }
 
     /// Get the base URL for this server
@@ -234,7 +271,11 @@ impl RequestbinServer {
 
     /// Get a specific endpoint URL
     pub fn url(&self, path: &str) -> String {
-        let path = if path.starts_with('/') { path } else { &format!("/{}", path) };
+        let path = if path.starts_with('/') {
+            path
+        } else {
+            &format!("/{}", path)
+        };
         format!("{}{}", self.base_url(), path)
     }
 

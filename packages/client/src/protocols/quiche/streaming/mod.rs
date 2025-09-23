@@ -15,16 +15,16 @@
 pub mod chunks;
 pub mod connection;
 pub mod establishment;
-pub mod streams;
-pub mod packets;
 pub mod io;
+pub mod packets;
+pub mod streams;
 pub mod wrappers;
 
 // Re-export all public types for backward compatibility
 pub use chunks::QuicheConnectionChunk;
 pub use connection::QuicheConnection;
-pub use establishment::{connect_to_server, accept_connection};
-pub use streams::{read_readable_streams, open_bidirectional_stream, open_unidirectional_stream};
-pub use packets::process_incoming_packets;
+pub use establishment::{accept_connection, connect_to_server};
 pub use io::{read_stream_data, write_stream_data};
+pub use packets::process_incoming_packets;
+pub use streams::{open_bidirectional_stream, open_unidirectional_stream, read_readable_streams};
 pub use wrappers::{QuicheConnectionWrapper, QuicheStreamWrapper};

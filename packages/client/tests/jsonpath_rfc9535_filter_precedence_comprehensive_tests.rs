@@ -125,9 +125,11 @@ mod logical_precedence_tests {
 
         for (implicit_precedence, explicit_precedence, _description) in precedence_tests {
             let mut implicit_stream =
-                JsonArrayStream::<serde_json::Value>::new(implicit_precedence).expect("Valid JSONPath expression should compile successfully");
+                JsonArrayStream::<serde_json::Value>::new(implicit_precedence)
+                    .expect("Valid JSONPath expression should compile successfully");
             let mut explicit_stream =
-                JsonArrayStream::<serde_json::Value>::new(explicit_precedence).expect("Valid JSONPath expression should compile successfully");
+                JsonArrayStream::<serde_json::Value>::new(explicit_precedence)
+                    .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let implicitresults: Vec<_> = implicit_stream.process_chunk_sync(&chunk);
@@ -188,9 +190,11 @@ mod logical_precedence_tests {
             negation_tests
         {
             let mut implicit_stream =
-                JsonArrayStream::<serde_json::Value>::new(implicit_precedence).expect("Valid JSONPath expression should compile successfully");
+                JsonArrayStream::<serde_json::Value>::new(implicit_precedence)
+                    .expect("Valid JSONPath expression should compile successfully");
             let mut explicit_stream =
-                JsonArrayStream::<serde_json::Value>::new(explicit_precedence).expect("Valid JSONPath expression should compile successfully");
+                JsonArrayStream::<serde_json::Value>::new(explicit_precedence)
+                    .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let implicitresults: Vec<_> = implicit_stream.process_chunk_sync(&chunk);
@@ -258,8 +262,10 @@ mod logical_precedence_tests {
         ];
 
         for (implicit_assoc, explicit_assoc, expected_count, _description) in associativity_tests {
-            let mut implicit_stream = JsonArrayStream::<serde_json::Value>::new(implicit_assoc).expect("Valid JSONPath expression should compile successfully");
-            let mut explicit_stream = JsonArrayStream::<serde_json::Value>::new(explicit_assoc).expect("Valid JSONPath expression should compile successfully");
+            let mut implicit_stream = JsonArrayStream::<serde_json::Value>::new(implicit_assoc)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut explicit_stream = JsonArrayStream::<serde_json::Value>::new(explicit_assoc)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let implicitresults: Vec<_> = implicit_stream.process_chunk_sync(&chunk);
@@ -323,8 +329,10 @@ mod logical_precedence_tests {
         ];
 
         for (parenthesized, natural, _description) in parentheses_tests {
-            let mut paren_stream = JsonArrayStream::<serde_json::Value>::new(parenthesized).expect("Valid JSONPath expression should compile successfully");
-            let mut natural_stream = JsonArrayStream::<serde_json::Value>::new(natural).expect("Valid JSONPath expression should compile successfully");
+            let mut paren_stream = JsonArrayStream::<serde_json::Value>::new(parenthesized)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut natural_stream = JsonArrayStream::<serde_json::Value>::new(natural)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let parenresults: Vec<_> = paren_stream.process_chunk_sync(&chunk);
@@ -379,7 +387,8 @@ mod logical_truth_table_tests {
         ];
 
         for (expr, expected_ids, _description) in and_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -428,7 +437,8 @@ mod logical_truth_table_tests {
         ];
 
         for (expr, expected_ids, _description) in or_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -470,7 +480,8 @@ mod logical_truth_table_tests {
         ];
 
         for (expr, expected_ids, _description) in not_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -521,8 +532,10 @@ mod logical_truth_table_tests {
         ];
 
         for (de_morgan_left, de_morgan_right, _description) in de_morgan_tests {
-            let mut left_stream = JsonArrayStream::<serde_json::Value>::new(de_morgan_left).expect("Valid JSONPath expression should compile successfully");
-            let mut right_stream = JsonArrayStream::<serde_json::Value>::new(de_morgan_right).expect("Valid JSONPath expression should compile successfully");
+            let mut left_stream = JsonArrayStream::<serde_json::Value>::new(de_morgan_left)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut right_stream = JsonArrayStream::<serde_json::Value>::new(de_morgan_right)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let leftresults: Vec<_> = left_stream.process_chunk_sync(&chunk);
@@ -592,7 +605,8 @@ mod complex_logical_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(LOGIC_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -631,7 +645,8 @@ mod complex_logical_tests {
             let result = JsonPathParser::compile(expr);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(LOGIC_TEST_JSON);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
                     println!(

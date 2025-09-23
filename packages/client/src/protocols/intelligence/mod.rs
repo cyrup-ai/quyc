@@ -12,12 +12,12 @@
 //! - `domain_capabilities`: Per-domain protocol management
 //! - `intelligence_cache`: Main intelligence cache operations
 
-pub mod types;
-pub mod utils;
-pub mod atomic_support;
 pub mod alt_svc;
+pub mod atomic_support;
 pub mod domain_capabilities;
 pub mod intelligence_cache;
+pub mod types;
+pub mod utils;
 
 // Re-export all public types for backward compatibility
 pub use types::*;

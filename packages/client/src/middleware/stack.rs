@@ -3,16 +3,16 @@
 //! Provides `MiddlewareStack` for composing multiple middleware in a specific order.
 //! Ensures proper request/response processing through all middleware layers.
 
-use super::{Middleware, RequestContext, ChunkProcessResult};
-use crate::prelude::*;
+use super::{ChunkProcessResult, Middleware, RequestContext};
 use crate::http::response::types::HttpChunk;
+use crate::prelude::*;
 
 /// Manages ordered execution of multiple middleware
-/// 
+///
 /// `MiddlewareStack` allows composing multiple middleware implementations in a
 /// specific order. Request processing flows through middleware in registration
 /// order, while response chunk processing also flows through in the same order.
-/// 
+///
 /// The stack ensures:
 /// - Proper error handling at each middleware layer
 /// - Request modification chain (each middleware sees previous modifications)
@@ -26,25 +26,25 @@ pub struct MiddlewareStack {
 
 impl MiddlewareStack {
     /// Create new empty middleware stack
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             middlewares: Vec::new(),
         }
     }
-    
+
     /// Add middleware to the stack
-    /// 
+    ///
     /// Middleware are processed in the order they're added:
     /// - Request processing: first added → last added
     /// - Chunk processing: first added → last added
-    /// 
+    ///
     /// # Arguments
     /// * `middleware` - Middleware implementation to add
-    /// 
+    ///
     /// # Returns
     /// Self for method chaining
-    /// 
+    ///
     /// # Example
     /// ```
     /// let stack = MiddlewareStack::new()
@@ -57,34 +57,34 @@ impl MiddlewareStack {
         self.middlewares.push(Box::new(middleware));
         self
     }
-    
+
     /// Add middleware by reference (for already-boxed middleware)
-    #[must_use] 
+    #[must_use]
     pub fn add_boxed(mut self, middleware: Box<dyn Middleware>) -> Self {
         self.middlewares.push(middleware);
         self
     }
-    
+
     /// Get the number of middleware in the stack
-    #[must_use] 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.middlewares.len()
     }
-    
+
     /// Check if the stack is empty
-    #[must_use] 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.middlewares.is_empty()
     }
-    
+
     /// Process request through all middleware in order
-    /// 
+    ///
     /// Each middleware receives the request as modified by previous middleware.
     /// If any middleware returns an error, processing stops and the error is returned.
-    /// 
+    ///
     /// # Arguments
     /// * `request` - Initial HTTP request
-    /// 
+    ///
     /// # Returns
     /// * `Ok(HttpRequest)` - Final modified request after all middleware
     /// * `Err(HttpError)` - Error from any middleware in the chain
@@ -93,7 +93,7 @@ impl MiddlewareStack {
     /// Returns `HttpError` if any middleware in the chain fails during request processing
     pub fn process_request(&self, request: HttpRequest) -> crate::error::Result<HttpRequest> {
         let mut processed = request;
-        
+
         for (index, middleware) in self.middlewares.iter().enumerate() {
             match middleware.process_request(processed) {
                 Ok(modified_request) => {
@@ -110,21 +110,21 @@ impl MiddlewareStack {
                 }
             }
         }
-        
+
         Ok(processed)
     }
-    
+
     /// Process chunk through all middleware in order
-    /// 
+    ///
     /// All middleware receive the same chunk (chunks are not modified by middleware).
     /// If any middleware returns Suppress, the stack returns Suppress immediately.
     /// Errors from individual middleware are logged but don't stop processing
     /// through remaining middleware (non-fatal errors).
-    /// 
+    ///
     /// # Arguments
     /// * `chunk` - Response chunk to process
     /// * `context` - Request context for correlation
-    /// 
+    ///
     /// # Returns
     /// * `Ok(ChunkProcessResult::Continue)` - All middleware processed successfully, continue emission
     /// * `Ok(ChunkProcessResult::Suppress)` - At least one middleware suppressed the chunk
@@ -132,7 +132,11 @@ impl MiddlewareStack {
     ///
     /// # Errors
     /// Returns `HttpError` for fatal errors that should stop chunk processing
-    pub fn process_chunk(&self, chunk: &HttpChunk, context: &RequestContext) -> crate::error::Result<ChunkProcessResult> {
+    pub fn process_chunk(
+        &self,
+        chunk: &HttpChunk,
+        context: &RequestContext,
+    ) -> crate::error::Result<ChunkProcessResult> {
         for (index, middleware) in self.middlewares.iter().enumerate() {
             match middleware.process_chunk(chunk, context) {
                 Ok(ChunkProcessResult::Continue) => {
@@ -161,15 +165,15 @@ impl MiddlewareStack {
                 }
             }
         }
-        
+
         Ok(ChunkProcessResult::Continue)
     }
-    
+
     /// Notify all middleware of request start
-    /// 
+    ///
     /// Called once per request when processing begins.
     /// Useful for middleware initialization, timing, resource allocation, etc.
-    /// 
+    ///
     /// # Arguments
     /// * `context` - Request context for the starting request
     ///
@@ -188,22 +192,26 @@ impl MiddlewareStack {
                 // Continue with remaining middleware
             }
         }
-        
+
         Ok(())
     }
-    
+
     /// Notify all middleware of request completion
-    /// 
+    ///
     /// Called once per request when processing completes (success or failure).
     /// Useful for cleanup, metrics finalization, resource release, etc.
-    /// 
+    ///
     /// # Arguments
     /// * `context` - Request context for the completing request
     /// * `success` - Whether the request completed successfully
     ///
     /// # Errors
     /// Returns `HttpError` if middleware cleanup fails (currently logs and continues)
-    pub fn on_request_complete(&self, context: &RequestContext, success: bool) -> crate::error::Result<()> {
+    pub fn on_request_complete(
+        &self,
+        context: &RequestContext,
+        success: bool,
+    ) -> crate::error::Result<()> {
         for (index, middleware) in self.middlewares.iter().enumerate() {
             if let Err(e) = middleware.on_request_complete(context, success) {
                 tracing::warn!(
@@ -217,7 +225,7 @@ impl MiddlewareStack {
                 // Continue with remaining middleware
             }
         }
-        
+
         Ok(())
     }
 }

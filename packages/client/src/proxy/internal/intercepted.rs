@@ -3,10 +3,10 @@
 //! This module contains the Intercepted type for managing
 //! proxy connection information and authentication.
 
-use std::fmt;
-use http::{header::HeaderValue, HeaderMap};
 use super::super::core::types::Extra;
 use super::proxy_scheme::ProxyScheme;
+use http::{HeaderMap, header::HeaderValue};
+use std::fmt;
 
 /// Intercepted connection information
 pub struct Intercepted {
@@ -24,9 +24,11 @@ impl Intercepted {
     }
 
     pub fn uri(&self) -> http::Uri {
-        self.inner.uri().as_str().parse().unwrap_or_else(|_| {
-            http::Uri::from_static("http://invalid")
-        })
+        self.inner
+            .uri()
+            .as_str()
+            .parse()
+            .unwrap_or_else(|_| http::Uri::from_static("http://invalid"))
     }
 
     pub fn basic_auth(&self) -> Option<&HeaderValue> {
@@ -39,14 +41,14 @@ impl Intercepted {
             let credentials = format!("{username}:{password}");
             let encoded = base64::engine::general_purpose::STANDARD.encode(credentials.as_bytes());
             let auth_value = format!("Basic {encoded}");
-            
+
             match HeaderValue::from_str(&auth_value) {
                 Ok(header_value) => {
                     // Store in a static location for lifetime management
                     use std::sync::OnceLock;
                     static AUTH_HEADER: OnceLock<HeaderValue> = OnceLock::new();
                     Some(AUTH_HEADER.get_or_init(|| header_value))
-                },
+                }
                 Err(_) => None,
             }
         } else {

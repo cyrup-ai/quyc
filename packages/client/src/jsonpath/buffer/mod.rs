@@ -60,7 +60,7 @@ impl StreamBuffer {
 
         // Detect potential buffer corruption
         let initial_len = self.buffer.len();
-        
+
         // Safe operation using bounds-checked advance
         self.buffer.advance(bytes_consumed);
         self.last_boundary = 0; // Reset boundary tracking
@@ -80,7 +80,7 @@ impl StreamBuffer {
 
         // Shrink buffer if it's grown too large and is mostly empty
         self.capacity_manager.maybe_shrink(&mut self.buffer);
-        
+
         Ok(())
     }
 
@@ -116,7 +116,7 @@ impl StreamBuffer {
                 operation: "peek".to_string(),
             });
         }
-        
+
         Ok(&self.buffer[offset..end_pos])
     }
 
@@ -135,7 +135,7 @@ impl StreamBuffer {
     /// Returns `BufferError::CapacityExceeded` if the new size would exceed maximum capacity.
     pub fn extend_from_slice(&mut self, bytes: &[u8]) -> BufferResult<()> {
         let new_size = self.buffer.len().saturating_add(bytes.len());
-        
+
         // Check against maximum capacity
         if new_size > self.capacity_manager.max_capacity {
             return Err(BufferError::CapacityExceeded {
@@ -177,7 +177,7 @@ impl StreamBuffer {
                 operation: "set_read_position".to_string(),
             });
         }
-        
+
         // Additional validation for internal consistency
         if position > usize::try_from(self.total_processed).unwrap_or(usize::MAX) {
             return Err(BufferError::CorruptionDetected {
@@ -189,20 +189,20 @@ impl StreamBuffer {
                 context: "read_position consistency check".to_string(),
             });
         }
-        
+
         Ok(())
     }
 
     /// Get current buffer size in bytes
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn current_size(&self) -> usize {
         self.buffer.len()
     }
 
     /// Get current buffer capacity in bytes
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn capacity(&self) -> usize {
         self.buffer.capacity()
     }
@@ -212,14 +212,14 @@ impl StreamBuffer {
     /// Returns a byte slice view of the current buffer contents.
     /// Useful for direct parsing operations.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.buffer[..]
     }
 
     /// Get total bytes processed since creation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn total_bytes_processed(&self) -> u64 {
         self.total_processed
     }
@@ -232,7 +232,7 @@ impl StreamBuffer {
     ///
     /// Returns `true` if buffer contains at least `min_bytes` of data.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn has_data(&self, min_bytes: usize) -> bool {
         self.buffer.len() >= min_bytes
     }
@@ -241,7 +241,7 @@ impl StreamBuffer {
     ///
     /// Scans for complete JSON objects (balanced braces) to optimize parsing attempts.
     /// Returns positions of potential object boundaries for batch processing.
-    #[must_use] 
+    #[must_use]
     pub fn find_object_boundaries(&self) -> Vec<usize> {
         let mut boundaries = Vec::new();
         let mut brace_depth = 0;
@@ -276,27 +276,27 @@ impl StreamBuffer {
     ///
     /// Returns None if position is beyond buffer length
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn get_byte_at(&self, position: usize) -> Option<u8> {
         self.buffer.get(position).copied()
     }
 
     /// Get current buffer length for bounds checking
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.buffer.len()
     }
 
     /// Check if buffer is empty
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.buffer.is_empty()
     }
 
     /// Get buffer utilization statistics for monitoring
-    #[must_use] 
+    #[must_use]
     pub fn stats(&self) -> BufferStats {
         BufferStats {
             current_size: self.buffer.len(),
@@ -309,7 +309,7 @@ impl StreamBuffer {
     }
 
     /// Get detailed capacity management statistics for advanced monitoring
-    #[must_use] 
+    #[must_use]
     pub fn capacity_stats(&self) -> CapacityStats {
         CapacityStats {
             initial_capacity: self.capacity_manager.initial_capacity,
@@ -328,5 +328,3 @@ impl Default for StreamBuffer {
         Self::new()
     }
 }
-
-

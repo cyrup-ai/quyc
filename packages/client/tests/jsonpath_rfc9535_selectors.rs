@@ -25,7 +25,8 @@ mod name_selector_tests {
         );
 
         let json_data = r#"{"store": {"book": [{"category": "fiction"}]}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$['store']").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$['store']")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -42,7 +43,8 @@ mod name_selector_tests {
         );
 
         let json_data = r#"{"store": {"book": [{"category": "fiction"}]}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$[\"store\"]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$[\"store\"]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -56,7 +58,8 @@ mod name_selector_tests {
         assert!(result.is_ok(), "Dot notation should be valid");
 
         let json_data = r#"{"store": {"book": [{"category": "fiction"}]}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -104,7 +107,8 @@ mod name_selector_tests {
     fn test_nonexistent_property_selection() {
         // RFC 9535: Name selector should select at most one member
         let json_data = r#"{"store": {"book": []}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.nonexistent").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.nonexistent")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -125,7 +129,8 @@ mod wildcard_selector_tests {
     fn test_object_wildcard_selection() {
         // RFC 9535: Wildcard selects all children of object
         let json_data = r#"{"store": {"book": [], "bicycle": {"color": "red"}}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -140,7 +145,8 @@ mod wildcard_selector_tests {
     fn test_array_wildcard_selection() {
         // RFC 9535: Wildcard selects all elements of array
         let json_data = r#"{"books": [{"id": 1}, {"id": 2}, {"id": 3}]}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.books[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.books[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -155,7 +161,8 @@ mod wildcard_selector_tests {
     fn test_root_wildcard_selection() {
         // RFC 9535: Root wildcard should select all top-level children
         let json_data = r#"{"a": 1, "b": 2, "c": 3}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -170,7 +177,8 @@ mod wildcard_selector_tests {
     fn test_wildcard_on_primitive_values() {
         // RFC 9535: Wildcard on primitive values should return empty nodelist
         let json_data = r#"{"value": 42}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.value[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.value[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -188,7 +196,8 @@ mod wildcard_selector_tests {
         assert!(result.is_ok(), "Dot-star notation should be valid");
 
         let json_data = r#"{"store": {"book": [], "bicycle": {}}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store.*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -217,7 +226,8 @@ mod index_selector_tests {
         ];
 
         for (expr, expected_index, expected_value) in test_cases {
-            let mut stream = JsonArrayStream::<StringWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<StringWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -247,7 +257,8 @@ mod index_selector_tests {
         ];
 
         for (expr, expected_value) in test_cases {
-            let mut stream = JsonArrayStream::<StringWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<StringWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -279,7 +290,8 @@ mod index_selector_tests {
         ];
 
         for expr in out_of_bounds_cases {
-            let mut stream = JsonArrayStream::<StringWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<StringWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -297,7 +309,8 @@ mod index_selector_tests {
     fn test_index_on_non_array() {
         // RFC 9535: Index selector on non-array should return empty nodelist
         let json_data = r#"{"store": {"name": "bookstore"}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store[0]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store[0]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -315,7 +328,8 @@ mod index_selector_tests {
         assert!(result.is_ok(), "Index 0 should be valid");
 
         let json_data = r#"{"books": ["first"]}"#;
-        let mut stream = JsonArrayStream::<StringWrapper>::new("$.books[0]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<StringWrapper>::new("$.books[0]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);

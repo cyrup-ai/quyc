@@ -21,7 +21,7 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Find property recursively in JSON structure
-    #[must_use] 
+    #[must_use]
     pub fn find_property_recursive(&self, json: &Value, property: &str) -> Vec<Value> {
         PropertyOperations::find_property_recursive(json, property)
     }

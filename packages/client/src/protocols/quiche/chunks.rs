@@ -80,7 +80,7 @@ impl QuicheConnectionEvent {
     }
 
     /// Create a bad chunk (alias for `bad_chunk` from `MessageChunk` trait)
-    #[must_use] 
+    #[must_use]
     pub fn bad_chunk(error_message: String) -> Self {
         <Self as MessageChunk>::bad_chunk(error_message)
     }
@@ -118,13 +118,30 @@ impl Default for QuicheConnectionEvent {
 /// QUICHE packet chunk for packet-level events
 #[derive(Debug, Clone)]
 pub enum QuichePacketChunk {
-    Received { packet_id: u64, size: usize },
-    Sent { packet_id: u64, size: usize },
-    Lost { packet_id: u64 },
-    Acked { packet_id: u64 },
-    Error { packet_id: u64, message: Arc<str> },
+    Received {
+        packet_id: u64,
+        size: usize,
+    },
+    Sent {
+        packet_id: u64,
+        size: usize,
+    },
+    Lost {
+        packet_id: u64,
+    },
+    Acked {
+        packet_id: u64,
+    },
+    Error {
+        packet_id: u64,
+        message: Arc<str>,
+    },
     /// Data chunk for download operations
-    Data { chunk: Vec<u8>, downloaded: u64, total_size: Option<u64> },
+    Data {
+        chunk: Vec<u8>,
+        downloaded: u64,
+        total_size: Option<u64>,
+    },
     /// Completion marker for download streams
     Complete,
 }
@@ -203,17 +220,17 @@ pub enum QuicheStreamChunk {
 }
 
 impl QuicheStreamChunk {
-    #[must_use] 
+    #[must_use]
     pub fn stream_opened(stream_id: u64, _bidirectional: bool) -> Self {
         Self::Opened { stream_id }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn readable_stream(stream_id: u64) -> Self {
         Self::Opened { stream_id }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn stream_data(stream_id: u64, data: Vec<u8>, fin: bool) -> Self {
         if fin {
             Self::Closed { stream_id }
@@ -222,7 +239,7 @@ impl QuicheStreamChunk {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn stream_finished(stream_id: u64) -> Self {
         Self::Closed { stream_id }
     }
@@ -312,19 +329,19 @@ impl QuicheConnectionEvent {
 }
 
 impl QuicheWriteResult {
-    #[must_use] 
+    #[must_use]
     pub fn write_complete(stream_id: u64) -> Self {
         let packet_id = stream_id; // Use stream_id as packet_id for traceability
         Self::Sent { packet_id, size: 0 }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn write_blocked(stream_id: u64) -> Self {
         let packet_id = stream_id; // Use stream_id as packet_id for traceability
         Self::Lost { packet_id } // Use Lost variant to indicate blocked write
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn bytes_written(stream_id: u64, bytes_written: usize, _fin: bool) -> Self {
         let packet_id = stream_id; // Use stream_id as packet_id for traceability
         Self::Sent {

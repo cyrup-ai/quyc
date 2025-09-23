@@ -3,8 +3,8 @@
 //! Tests for array wildcards, indexing, negative indexing, and array-specific
 //! JSONPath operations ensuring proper RFC 9535 compliance.
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::CoreJsonPathEvaluator;
+use serde_json::json;
 
 #[cfg(test)]
 mod tests {

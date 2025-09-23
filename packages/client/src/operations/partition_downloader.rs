@@ -10,10 +10,9 @@ use crate::{
 };
 
 use http::{HeaderMap, HeaderValue, Method};
-use tokio::{sync::mpsc, io::AsyncWriteExt};
 use std::path::Path;
+use tokio::{io::AsyncWriteExt, sync::mpsc};
 use url::Url;
-
 
 /// Downloads a single partition using H2/H3 adapter pattern
 ///
@@ -38,26 +37,33 @@ pub async fn stream_partition(
     chunk_sender: mpsc::Sender<PartitionChunk>,
 ) -> Result<(), String> {
     let part_path = part_file_path.as_ref().to_path_buf();
-    
-    println!("🔧 DEBUG: stream_partition {partition_id} starting - range: {}-{}, file: {}", 
-             range.start, range.end, part_path.display());
-    
+
+    println!(
+        "🔧 DEBUG: stream_partition {partition_id} starting - range: {}-{}, file: {}",
+        range.start,
+        range.end,
+        part_path.display()
+    );
+
     // Check existing file and calculate adjusted range
-    let Some(adjusted_start) = check_existing_file(&part_path, &range, partition_id, &chunk_sender).await? else {
+    let Some(adjusted_start) =
+        check_existing_file(&part_path, &range, partition_id, &chunk_sender).await?
+    else {
         println!("🔧 DEBUG: stream_partition {partition_id} already complete");
         return Ok(()); // Already complete
     };
-    
+
     // Create HTTP request with range headers
-    let request = create_range_request(&url, adjusted_start, range.end, partition_id, &chunk_sender)?;
-    
+    let request =
+        create_range_request(&url, adjusted_start, range.end, partition_id, &chunk_sender)?;
+
     // Execute request and get stream
     let response = client.execute(request);
     let stream = response.into_body_stream();
-    
+
     // Open file for writing
     let mut file = open_part_file(&part_path, partition_id, &chunk_sender).await?;
-    
+
     // Process the stream
     process_partition_stream(
         stream,
@@ -66,7 +72,8 @@ pub async fn stream_partition(
         range.end,
         partition_id,
         &chunk_sender,
-    ).await
+    )
+    .await
 }
 
 /// Check existing .part file and calculate adjusted start position
@@ -90,14 +97,14 @@ async fn check_existing_file(
     } else {
         0
     };
-    
+
     let adjusted_start = range.start + existing_size;
     if adjusted_start > range.end {
         // Part file is already complete
         let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
         return Ok(None);
     }
-    
+
     Ok(Some(adjusted_start))
 }
 
@@ -121,7 +128,7 @@ fn create_range_request(
         });
         return Err("Invalid range header".to_string());
     }
-    
+
     // Parse URL
     let parsed_url = match Url::parse(url) {
         Ok(url) => url,
@@ -133,7 +140,7 @@ fn create_range_request(
             return Err(format!("Invalid URL: {e}"));
         }
     };
-    
+
     Ok(HttpRequest::new(
         Method::GET,
         parsed_url,
@@ -177,12 +184,12 @@ async fn process_partition_stream(
 ) -> Result<(), String> {
     let mut bytes_written = 0u64;
     let total_expected = range_end - adjusted_start + 1;
-    
+
     // Use proper async stream consumption pattern
     while let Some(chunk) = stream.next().await {
         let chunk_data = chunk.data.clone();
         let chunk_size = chunk_data.len() as u64;
-        
+
         // Write chunk to .part file incrementally
         if let Err(e) = file.write_all(&chunk_data).await {
             let _ = chunk_sender.try_send(PartitionChunk::Error {
@@ -191,9 +198,9 @@ async fn process_partition_stream(
             });
             return Err(e.to_string());
         }
-        
+
         bytes_written += chunk_size;
-        
+
         // Send chunk through channel for processing
         let partition_chunk = PartitionChunk::Data {
             partition_id,
@@ -201,24 +208,26 @@ async fn process_partition_stream(
             offset: adjusted_start + bytes_written - chunk_size,
             is_final: bytes_written >= total_expected,
         };
-        
+
         if chunk_sender.try_send(partition_chunk).is_err() {
             // Channel closed, stop download
             break;
         }
-        
+
         // Check if partition is complete
         if bytes_written >= total_expected {
-            println!("🔧 DEBUG: stream_partition {partition_id} completed - wrote {bytes_written} bytes");
+            println!(
+                "🔧 DEBUG: stream_partition {partition_id} completed - wrote {bytes_written} bytes"
+            );
             let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
             break;
         }
     }
-    
+
     // Send completion if we got here without reaching total_expected
     println!("🔧 DEBUG: stream_partition {partition_id} completed (fallback path)");
     let _ = chunk_sender.try_send(PartitionChunk::Complete { partition_id });
-    
+
     // Ensure file is flushed
     if let Err(e) = file.flush().await {
         let _ = chunk_sender.try_send(PartitionChunk::Error {
@@ -227,7 +236,7 @@ async fn process_partition_stream(
         });
         return Err(e.to_string());
     }
-    
+
     Ok(())
 }
 
@@ -242,44 +251,41 @@ pub enum PartitionChunk {
         is_final: bool,
     },
     /// Partition download completed
-    Complete {
-        partition_id: u8,
-    },
+    Complete { partition_id: u8 },
     /// Partition download failed
-    Error {
-        partition_id: u8,
-        error: String,
-    },
+    Error { partition_id: u8, error: String },
 }
 
 impl PartitionChunk {
     /// Convert to `HttpBodyChunk` for compatibility with existing streams
     pub fn to_body_chunk(&self) -> Option<HttpBodyChunk> {
         match self {
-            PartitionChunk::Data { data, offset, is_final, .. } => {
-                Some(HttpBodyChunk::new(data.clone(), *offset, *is_final))
-            }
+            PartitionChunk::Data {
+                data,
+                offset,
+                is_final,
+                ..
+            } => Some(HttpBodyChunk::new(data.clone(), *offset, *is_final)),
             _ => None,
         }
     }
-    
+
     /// Get partition ID for this chunk
     pub fn partition_id(&self) -> u8 {
         match self {
-            PartitionChunk::Data { partition_id, .. } |
-            PartitionChunk::Complete { partition_id } |
-            PartitionChunk::Error { partition_id, .. } => *partition_id,
+            PartitionChunk::Data { partition_id, .. }
+            | PartitionChunk::Complete { partition_id }
+            | PartitionChunk::Error { partition_id, .. } => *partition_id,
         }
     }
-    
+
     /// Check if this chunk indicates completion
     pub fn is_complete(&self) -> bool {
         matches!(self, PartitionChunk::Complete { .. })
     }
-    
+
     /// Check if this chunk indicates an error
     pub fn is_error(&self) -> bool {
         matches!(self, PartitionChunk::Error { .. })
     }
 }
-

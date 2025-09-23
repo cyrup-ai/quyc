@@ -12,7 +12,7 @@ pub fn init_example() {
     INIT.call_once(|| {
         // Initialize rustls crypto provider
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        
+
         // Initialize env_logger for http3's native debug logging
         unsafe {
             std::env::set_var("RUST_LOG", "http3=debug,hyper=debug,quyc=debug");

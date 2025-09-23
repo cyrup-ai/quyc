@@ -6,7 +6,7 @@ use std::collections::HashMap;
 #[must_use]
 pub fn get_hpack_static_table() -> HashMap<usize, (String, String)> {
     let mut table = HashMap::new();
-    
+
     // HPACK static table entries (RFC 7541)
     table.insert(1, (":authority".to_string(), String::new()));
     table.insert(2, (":method".to_string(), "GET".to_string()));
@@ -23,11 +23,17 @@ pub fn get_hpack_static_table() -> HashMap<usize, (String, String)> {
     table.insert(13, (":status".to_string(), "404".to_string()));
     table.insert(14, (":status".to_string(), "500".to_string()));
     table.insert(15, ("accept-charset".to_string(), String::new()));
-    table.insert(16, ("accept-encoding".to_string(), "gzip, deflate".to_string()));
+    table.insert(
+        16,
+        ("accept-encoding".to_string(), "gzip, deflate".to_string()),
+    );
     table.insert(17, ("accept-language".to_string(), String::new()));
     table.insert(18, ("accept-ranges".to_string(), String::new()));
     table.insert(19, ("accept".to_string(), String::new()));
-    table.insert(20, ("access-control-allow-origin".to_string(), String::new()));
+    table.insert(
+        20,
+        ("access-control-allow-origin".to_string(), String::new()),
+    );
     table.insert(21, ("age".to_string(), String::new()));
     table.insert(22, ("allow".to_string(), String::new()));
     table.insert(23, ("authorization".to_string(), String::new()));
@@ -69,6 +75,6 @@ pub fn get_hpack_static_table() -> HashMap<usize, (String, String)> {
     table.insert(59, ("vary".to_string(), String::new()));
     table.insert(60, ("via".to_string(), String::new()));
     table.insert(61, ("www-authenticate".to_string(), String::new()));
-    
+
     table
 }

@@ -3,25 +3,20 @@
 //! Validates individual partition checksums and integrity before assembly
 //! to detect corruption early and retry specific partitions.
 
-use std::collections::HashMap;
-use std::path::Path;
-use sha2::{Sha256, Digest};
-use crc32c::crc32c;
 use crate::{
     error::HttpError,
-    operations::{
-        download_metadata::{DownloadMetadata, PartitionInfo},
-    },
+    operations::download_metadata::{DownloadMetadata, PartitionInfo},
 };
+use crc32c::crc32c;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::path::Path;
 
 /// Result of partition integrity check
 #[derive(Debug, Clone)]
 pub enum IntegrityCheckResult {
     /// Partition is valid and ready for assembly
-    Valid {
-        checksum: String,
-        size_bytes: u64,
-    },
+    Valid { checksum: String, size_bytes: u64 },
     /// Partition is corrupted and needs retry
     Corrupted {
         corruption_type: CorruptionType,
@@ -44,10 +39,7 @@ pub enum IntegrityCheckResult {
 #[derive(Debug, Clone)]
 pub enum CorruptionType {
     /// File size doesn't match expected range
-    SizeMismatch {
-        expected: u64,
-        actual: u64,
-    },
+    SizeMismatch { expected: u64, actual: u64 },
     /// Checksum validation failed
     ChecksumMismatch {
         expected: String,
@@ -60,14 +52,9 @@ pub enum CorruptionType {
         actual_size: u64,
     },
     /// File contains unexpected data
-    DataCorruption {
-        offset: u64,
-        description: String,
-    },
+    DataCorruption { offset: u64, description: String },
     /// File cannot be read
-    ReadError {
-        error: String,
-    },
+    ReadError { error: String },
 }
 
 /// Recommended action for corruption
@@ -131,23 +118,23 @@ pub struct IntegrityChecker {
 
 impl IntegrityChecker {
     /// Create new integrity checker with default configuration
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             config: IntegrityConfig::default(),
             checksum_cache: HashMap::new(),
         }
     }
-    
+
     /// Create new integrity checker with custom configuration
-    #[must_use] 
+    #[must_use]
     pub fn with_config(config: IntegrityConfig) -> Self {
         Self {
             config,
             checksum_cache: HashMap::new(),
         }
     }
-    
+
     /// Check integrity of a single partition
     ///
     /// # Errors
@@ -166,7 +153,7 @@ impl IntegrityChecker {
                 recommended_action: CorruptionAction::RetryPartition,
             });
         }
-        
+
         // Get file metadata
         let file_metadata = match tokio::fs::metadata(&partition.file_path).await {
             Ok(metadata) => metadata,
@@ -176,32 +163,37 @@ impl IntegrityChecker {
                         error: format!("Failed to read file metadata: {e}"),
                     },
                     recommended_action: CorruptionAction::RetryPartition,
-                    details: format!("Cannot access partition file: {}", partition.file_path.display()),
+                    details: format!(
+                        "Cannot access partition file: {}",
+                        partition.file_path.display()
+                    ),
                 });
             }
         };
-        
+
         let actual_size = file_metadata.len();
         let expected_size = partition.end_byte - partition.start_byte + 1;
-        
+
         // Check file size if enabled
         if self.config.verify_size
-            && let Some(check_result) = Self::check_file_size(actual_size, expected_size, partition) {
-                return Ok(check_result);
-            }
-        
+            && let Some(check_result) = Self::check_file_size(actual_size, expected_size, partition)
+        {
+            return Ok(check_result);
+        }
+
         // Calculate and verify checksum
-        match self.calculate_and_verify_checksum(partition, actual_size).await {
-            Ok(checksum) => {
-                Ok(IntegrityCheckResult::Valid {
-                    checksum,
-                    size_bytes: actual_size,
-                })
-            },
+        match self
+            .calculate_and_verify_checksum(partition, actual_size)
+            .await
+        {
+            Ok(checksum) => Ok(IntegrityCheckResult::Valid {
+                checksum,
+                size_bytes: actual_size,
+            }),
             Err(check_result) => Ok(check_result),
         }
     }
-    
+
     /// Check if file size matches expected range
     fn check_file_size(
         actual_size: u64,
@@ -241,7 +233,7 @@ impl IntegrityChecker {
             std::cmp::Ordering::Equal => None, // Size is correct
         }
     }
-    
+
     /// Calculate and verify checksum for partition
     async fn calculate_and_verify_checksum(
         &mut self,
@@ -249,7 +241,7 @@ impl IntegrityChecker {
         file_size: u64,
     ) -> Result<String, IntegrityCheckResult> {
         let file_path_str = partition.file_path.display().to_string();
-        
+
         // Check cache first if enabled
         if self.config.cache_checksums {
             let cache_key = format!("{file_path_str}:{file_size}");
@@ -257,45 +249,56 @@ impl IntegrityChecker {
                 return Ok(cached_checksum.clone());
             }
         }
-        
+
         // Calculate checksum based on algorithm
         let calculated_checksum = match self.config.checksum_algorithm {
             ChecksumAlgorithm::Sha256 => {
-                self.calculate_sha256_checksum(&partition.file_path, file_size).await?
-            },
+                self.calculate_sha256_checksum(&partition.file_path, file_size)
+                    .await?
+            }
             ChecksumAlgorithm::Crc32c => {
-                self.calculate_crc32c_checksum(&partition.file_path, file_size).await?
-            },
+                self.calculate_crc32c_checksum(&partition.file_path, file_size)
+                    .await?
+            }
             ChecksumAlgorithm::SizeOnly => {
                 format!("size:{file_size}") // Just use size as "checksum"
-            },
+            }
         };
-        
+
         // Cache the checksum if enabled
         if self.config.cache_checksums {
             let cache_key = format!("{file_path_str}:{file_size}");
-            self.checksum_cache.insert(cache_key, calculated_checksum.clone());
+            self.checksum_cache
+                .insert(cache_key, calculated_checksum.clone());
         }
-        
+
         // Verify against expected checksum if available
         if let Some(expected_checksum) = &partition.checksum
-            && *expected_checksum != calculated_checksum {
-                return Err(IntegrityCheckResult::Corrupted {
-                    corruption_type: CorruptionType::ChecksumMismatch {
-                        expected: expected_checksum.clone(),
-                        actual: calculated_checksum,
-                        algorithm: self.config.checksum_algorithm.clone(),
-                    },
-                    recommended_action: CorruptionAction::RetryPartition,
-                    details: format!("Checksum verification failed for partition {}", partition.index),
-                });
-            }
-        
+            && *expected_checksum != calculated_checksum
+        {
+            return Err(IntegrityCheckResult::Corrupted {
+                corruption_type: CorruptionType::ChecksumMismatch {
+                    expected: expected_checksum.clone(),
+                    actual: calculated_checksum,
+                    algorithm: self.config.checksum_algorithm.clone(),
+                },
+                recommended_action: CorruptionAction::RetryPartition,
+                details: format!(
+                    "Checksum verification failed for partition {}",
+                    partition.index
+                ),
+            });
+        }
+
         Ok(calculated_checksum)
     }
-    
+
     /// Calculate SHA-256 checksum for a file
-    async fn calculate_sha256_checksum(&self, file_path: &Path, file_size: u64) -> Result<String, IntegrityCheckResult> {
+    async fn calculate_sha256_checksum(
+        &self,
+        file_path: &Path,
+        file_size: u64,
+    ) -> Result<String, IntegrityCheckResult> {
         if file_size <= self.config.max_memory_size {
             // Small files: read into memory
             self.calculate_sha256_in_memory(file_path).await
@@ -304,9 +307,12 @@ impl IntegrityChecker {
             self.calculate_sha256_streaming(file_path).await
         }
     }
-    
+
     /// Calculate SHA-256 checksum by reading file into memory
-    async fn calculate_sha256_in_memory(&self, file_path: &Path) -> Result<String, IntegrityCheckResult> {
+    async fn calculate_sha256_in_memory(
+        &self,
+        file_path: &Path,
+    ) -> Result<String, IntegrityCheckResult> {
         let file_contents = match tokio::fs::read(file_path).await {
             Ok(contents) => contents,
             Err(e) => {
@@ -319,17 +325,20 @@ impl IntegrityChecker {
                 });
             }
         };
-        
+
         let mut hasher = Sha256::new();
         hasher.update(&file_contents);
         let result = hasher.finalize();
         Ok(hex::encode(result))
     }
-    
+
     /// Calculate SHA-256 checksum using streaming approach
-    async fn calculate_sha256_streaming(&self, file_path: &Path) -> Result<String, IntegrityCheckResult> {
+    async fn calculate_sha256_streaming(
+        &self,
+        file_path: &Path,
+    ) -> Result<String, IntegrityCheckResult> {
         use tokio::io::{AsyncReadExt, BufReader};
-        
+
         let file = match tokio::fs::File::open(file_path).await {
             Ok(file) => file,
             Err(e) => {
@@ -342,17 +351,17 @@ impl IntegrityChecker {
                 });
             }
         };
-        
+
         let mut reader = BufReader::new(file);
         let mut hasher = Sha256::new();
         let mut buffer = vec![0u8; 64 * 1024]; // 64KB buffer
-        
+
         loop {
             match reader.read(&mut buffer).await {
                 Ok(0) => break, // End of file
                 Ok(bytes_read) => {
                     hasher.update(&buffer[..bytes_read]);
-                },
+                }
                 Err(e) => {
                     return Err(IntegrityCheckResult::Corrupted {
                         corruption_type: CorruptionType::ReadError {
@@ -364,13 +373,17 @@ impl IntegrityChecker {
                 }
             }
         }
-        
+
         let result = hasher.finalize();
         Ok(hex::encode(result))
     }
-    
+
     /// Calculate CRC32C checksum for a file
-    async fn calculate_crc32c_checksum(&self, file_path: &Path, file_size: u64) -> Result<String, IntegrityCheckResult> {
+    async fn calculate_crc32c_checksum(
+        &self,
+        file_path: &Path,
+        file_size: u64,
+    ) -> Result<String, IntegrityCheckResult> {
         if file_size <= self.config.max_memory_size {
             // Small files: read into memory
             let file_contents = match tokio::fs::read(file_path).await {
@@ -385,7 +398,7 @@ impl IntegrityChecker {
                     });
                 }
             };
-            
+
             let checksum = crc32c(&file_contents);
             Ok(format!("{checksum:08x}"))
         } else {
@@ -393,11 +406,14 @@ impl IntegrityChecker {
             self.calculate_crc32c_streaming(file_path).await
         }
     }
-    
+
     /// Calculate CRC32C checksum using streaming approach
-    async fn calculate_crc32c_streaming(&self, file_path: &Path) -> Result<String, IntegrityCheckResult> {
+    async fn calculate_crc32c_streaming(
+        &self,
+        file_path: &Path,
+    ) -> Result<String, IntegrityCheckResult> {
         use tokio::io::{AsyncReadExt, BufReader};
-        
+
         let file = match tokio::fs::File::open(file_path).await {
             Ok(file) => file,
             Err(e) => {
@@ -410,17 +426,17 @@ impl IntegrityChecker {
                 });
             }
         };
-        
+
         let mut reader = BufReader::new(file);
         let mut checksum = 0u32;
         let mut buffer = vec![0u8; 64 * 1024]; // 64KB buffer
-        
+
         loop {
             match reader.read(&mut buffer).await {
                 Ok(0) => break, // End of file
                 Ok(bytes_read) => {
                     checksum = crc32c_append(checksum, &buffer[..bytes_read]);
-                },
+                }
                 Err(e) => {
                     return Err(IntegrityCheckResult::Corrupted {
                         corruption_type: CorruptionType::ReadError {
@@ -432,10 +448,10 @@ impl IntegrityChecker {
                 }
             }
         }
-        
+
         Ok(format!("{checksum:08x}"))
     }
-    
+
     /// Check integrity of all partitions in a download
     ///
     /// # Errors
@@ -448,23 +464,26 @@ impl IntegrityChecker {
         metadata: &DownloadMetadata,
     ) -> Result<HashMap<u8, IntegrityCheckResult>, HttpError> {
         let mut results = HashMap::new();
-        
+
         for partition in &metadata.partitions {
             let result = self.partition_integrity_check(partition).await?;
             results.insert(partition.index, result);
         }
-        
+
         Ok(results)
     }
-    
+
     /// Get summary of integrity check results
-    #[must_use] 
-    pub fn get_integrity_summary(&self, results: &HashMap<u8, IntegrityCheckResult>) -> IntegritySummary {
+    #[must_use]
+    pub fn get_integrity_summary(
+        &self,
+        results: &HashMap<u8, IntegrityCheckResult>,
+    ) -> IntegritySummary {
         let mut valid_count = 0;
         let mut corrupted_count = 0;
         let mut missing_count = 0;
         let mut unknown_count = 0;
-        
+
         for result in results.values() {
             match result {
                 IntegrityCheckResult::Valid { .. } => valid_count += 1,
@@ -473,7 +492,7 @@ impl IntegrityChecker {
                 IntegrityCheckResult::Unknown { .. } => unknown_count += 1,
             }
         }
-        
+
         IntegritySummary {
             total_partitions: results.len(),
             valid_count,
@@ -496,19 +515,19 @@ pub struct IntegritySummary {
 
 impl IntegritySummary {
     /// Check if all partitions are valid
-    #[must_use] 
+    #[must_use]
     pub fn all_valid(&self) -> bool {
         self.valid_count == self.total_partitions
     }
-    
+
     /// Check if any partitions need attention
-    #[must_use] 
+    #[must_use]
     pub fn needs_attention(&self) -> bool {
         self.corrupted_count > 0 || self.missing_count > 0
     }
-    
+
     /// Get completion percentage
-    #[must_use] 
+    #[must_use]
     pub fn completion_percentage(&self) -> f64 {
         if self.total_partitions == 0 {
             100.0
@@ -518,7 +537,7 @@ impl IntegritySummary {
             let valid_f64 = self.valid_count as f64;
             #[allow(clippy::cast_precision_loss)]
             let total_f64 = self.total_partitions as f64;
-            
+
             (valid_f64 / total_f64) * 100.0
         }
     }

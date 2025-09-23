@@ -2,13 +2,13 @@
 //!
 //! Contains all HTTP method handlers that demonstrate various request/response patterns
 
-use std::collections::HashMap;
 use axum::{
     body::Body,
     extract::{Form, Json},
     http::{HeaderMap, StatusCode},
     response::{Json as ResponseJson, Response},
 };
+use std::collections::HashMap;
 use tokio_stream::StreamExt;
 
 use crate::types::*;
@@ -65,7 +65,12 @@ pub async fn handle_csv_download() -> Response<String> {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body("Error building response".to_string())
-                .unwrap()
+                .unwrap_or_else(|_| {
+                    // This should never fail - basic response building
+                    panic!(
+                        "Critical HTTP response building failure: unable to create error response"
+                    )
+                })
         })
 }
 
@@ -82,7 +87,12 @@ pub async fn handle_csv_download_head() -> Response<String> {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body("".to_string())
-                .unwrap()
+                .unwrap_or_else(|_| {
+                    // This should never fail - basic response building
+                    panic!(
+                        "Critical HTTP response building failure: unable to create error response"
+                    )
+                })
         })
 }
 
@@ -92,7 +102,7 @@ pub async fn handle_large_file_download() -> Response<Body> {
     let total_size = 2 * 1024 * 1024; // 2MB
     let chunk_size = 64 * 1024; // 64KB chunks
     let chunks_count = total_size / chunk_size;
-    
+
     // Create streaming body with artificial delays
     let stream = tokio_stream::iter(0..chunks_count)
         .throttle(std::time::Duration::from_millis(100)) // 100ms delay per chunk
@@ -101,34 +111,50 @@ pub async fn handle_large_file_download() -> Response<Body> {
             let chunk = vec![0x42u8; chunk_size]; // Fill with 'B' bytes
             Ok::<bytes::Bytes, axum::Error>(chunk.into())
         });
-    
+
     Response::builder()
         .header("content-type", "application/octet-stream")
         .header("content-length", total_size.to_string())
-        .header("content-disposition", "attachment; filename=\"large-file.bin\"")
+        .header(
+            "content-disposition",
+            "attachment; filename=\"large-file.bin\"",
+        )
         .body(Body::from_stream(stream))
         .unwrap_or_else(|_| {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body(Body::empty())
-                .unwrap()
+                .unwrap_or_else(|_| {
+                    // This should never fail - basic response building
+                    panic!(
+                        "Critical HTTP response building failure: unable to create error response"
+                    )
+                })
         })
 }
 
 // HEAD handler for large file download - same headers as GET but no body
 pub async fn handle_large_file_download_head() -> Response<Body> {
     let total_size = 2 * 1024 * 1024; // 2MB
-    
+
     Response::builder()
         .header("content-type", "application/octet-stream")
         .header("content-length", total_size.to_string())
-        .header("content-disposition", "attachment; filename=\"large-file.bin\"")
+        .header(
+            "content-disposition",
+            "attachment; filename=\"large-file.bin\"",
+        )
         .body(Body::empty()) // Empty body for HEAD request
         .unwrap_or_else(|_| {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body(Body::empty())
-                .unwrap()
+                .unwrap_or_else(|_| {
+                    // This should never fail - basic response building
+                    panic!(
+                        "Critical HTTP response building failure: unable to create error response"
+                    )
+                })
         })
 }
 
@@ -225,7 +251,7 @@ pub async fn handle_put_body(
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("unknown");
-    
+
     println!("🔄 PUT Body received: {} bytes", body.len());
     println!("📋 Content-Type: {}", content_type);
     println!("📋 Headers ({} total):", headers.len());
@@ -236,12 +262,14 @@ pub async fn handle_put_body(
             println!("   {}: <binary_data>", name);
         }
     }
-    
+
     // Show body preview (first 100 bytes)
     let preview = if body.len() > 100 {
-        format!("{}... ({} more bytes)", 
-                String::from_utf8_lossy(&body[..100]), 
-                body.len() - 100)
+        format!(
+            "{}... ({} more bytes)",
+            String::from_utf8_lossy(&body[..100]),
+            body.len() - 100
+        )
     } else {
         String::from_utf8_lossy(&body).to_string()
     };
@@ -250,7 +278,10 @@ pub async fn handle_put_body(
 
     // Return a generic success response
     let mut settings = std::collections::HashMap::new();
-    settings.insert("content_type".to_string(), if content_type.contains("text") { 1 } else { 0 });
+    settings.insert(
+        "content_type".to_string(),
+        if content_type.contains("text") { 1 } else { 0 },
+    );
     settings.insert("body_size".to_string(), body.len() as i32);
 
     let response = JsonResponse {
@@ -266,9 +297,7 @@ pub async fn handle_put_body(
 }
 
 // DELETE handler for resource deletion - returns SerdeResponseType
-pub async fn handle_delete(
-    headers: HeaderMap,
-) -> ResponseJson<SerdeResponseType> {
+pub async fn handle_delete(headers: HeaderMap) -> ResponseJson<SerdeResponseType> {
     println!("🗑️ DELETE request received");
     println!("📋 Headers ({} total):", headers.len());
     for (name, value) in headers.iter() {
@@ -285,7 +314,7 @@ pub async fn handle_delete(
         .get("x-resource-id")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("unknown");
-    
+
     let resource_type = headers
         .get("x-resource-type")
         .and_then(|v| v.to_str().ok())
@@ -300,4 +329,3 @@ pub async fn handle_delete(
     println!("📤 DELETE responding: {:#?}", response);
     ResponseJson(response)
 }
-

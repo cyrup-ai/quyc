@@ -12,7 +12,7 @@ impl JsonPathExpression {
     /// Provides detailed breakdown of complexity factors for performance optimization guidance.
     /// All metrics are computed with zero allocations for optimal performance.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn complexity_metrics(&self) -> ComplexityMetrics {
         let mut metrics = ComplexityMetrics::new();
 
@@ -31,7 +31,8 @@ impl JsonPathExpression {
                 }
                 JsonSelector::Slice { start, end, .. } => {
                     if let (Some(s), Some(e)) = (start, end) {
-                        let range = u32::try_from(e.saturating_sub(*s).unsigned_abs()).unwrap_or(u32::MAX);
+                        let range =
+                            u32::try_from(e.saturating_sub(*s).unsigned_abs()).unwrap_or(u32::MAX);
                         metrics.max_slice_range = metrics.max_slice_range.max(range);
                     } else if start.is_some() || end.is_some() {
                         // Open-ended slices are considered moderate complexity
@@ -69,7 +70,7 @@ impl JsonPathExpression {
     /// All calculations use saturating arithmetic to prevent overflow and are optimized
     /// for zero allocations in hot paths.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn complexity_score(&self) -> u32 {
         let metrics = self.complexity_metrics();
 
@@ -108,5 +109,3 @@ impl JsonPathExpression {
             .saturating_add(slice_penalty)
     }
 }
-
-

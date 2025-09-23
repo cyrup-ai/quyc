@@ -105,7 +105,8 @@ mod json_pointer_compatibility_tests {
 
         for (json_pointer_like, jsonpath_expr, _description) in equivalence_tests {
             // Convert JSON Pointer concept to JSONPath (manual for testing)
-            let mut jsonpath_stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut jsonpath_stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
             let jsonpathresults: Vec<_> = jsonpath_stream.process_chunk_sync(&chunk);
 
@@ -169,7 +170,8 @@ mod json_pointer_compatibility_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -228,7 +230,8 @@ mod json_pointer_compatibility_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -337,9 +340,11 @@ mod json_pointer_compatibility_tests {
             );
 
             // Both should produce same results
-            let mut original_stream = JsonArrayStream::<serde_json::Value>::new(original_jsonpath).expect("Valid JSONPath expression should compile successfully");
+            let mut original_stream = JsonArrayStream::<serde_json::Value>::new(original_jsonpath)
+                .expect("Valid JSONPath expression should compile successfully");
             let mut converted_stream =
-                JsonArrayStream::<serde_json::Value>::new(converted_jsonpath).expect("Valid JSONPath expression should compile successfully");
+                JsonArrayStream::<serde_json::Value>::new(converted_jsonpath)
+                    .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
             let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -396,7 +401,8 @@ mod feature_matrix_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -441,7 +447,8 @@ mod feature_matrix_tests {
             // Most should compile (JSONPath is more expressive)
             match compileresult {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -485,8 +492,10 @@ mod feature_matrix_tests {
         ];
 
         for (expr1, expr2, _description) in semantic_tests {
-            let mut stream1 = JsonArrayStream::<serde_json::Value>::new(expr1).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<serde_json::Value>::new(expr2).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<serde_json::Value>::new(expr1)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<serde_json::Value>::new(expr2)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
             let results1: Vec<_> = stream1.process_chunk_sync(&chunk);
@@ -526,7 +535,8 @@ mod interoperability_edge_cases {
             let compileresult = JsonPathParser::compile(expr);
             match compileresult {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(COMPATIBILITY_TEST_JSON);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -577,7 +587,8 @@ mod interoperability_edge_cases {
             let compileresult = JsonPathParser::compile(expr);
             match compileresult {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(special_char_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -623,7 +634,8 @@ mod interoperability_edge_cases {
             let compileresult = JsonPathParser::compile(expr);
             match compileresult {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(unicode_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

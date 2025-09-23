@@ -6,7 +6,6 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-
 // Removed unused imports
 use http::Method;
 use url::Url;
@@ -102,20 +101,22 @@ impl QuycBuilder<BodyNotSet> {
                                     tracing::error!("Critical: URL library completely broken");
                                     // If URL parsing is completely broken, we still can't panic
                                     // Create a minimal URL structure manually if possible
-                                    if let Ok(url) = Url::parse("http://localhost/") { 
-                                        url 
+                                    if let Ok(url) = Url::parse("http://localhost/") {
+                                        url
                                     } else {
                                         // Last resort: URL parsing is fundamentally broken
                                         // This indicates a system-level failure - we cannot recover gracefully
                                         // Rather than panic, log the critical error and return a minimal working URL
-                                        tracing::error!("Critical system failure: URL parsing completely broken");
+                                        tracing::error!(
+                                            "Critical system failure: URL parsing completely broken"
+                                        );
                                         // Use the Url::from_file_path as absolute fallback (never fails)
                                         Url::from_file_path("/").unwrap_or_else(|()| {
                                             // If even file path URL creation fails, this is unrecoverable
                                             // Return a known-safe URL by using the most basic constructor
                                             "http://localhost/".parse().unwrap_or_else(|_| {
                                                 // This should be impossible - indicates complete system breakdown
-                                                std::process::exit(1)  // Graceful exit instead of panic
+                                                std::process::exit(1) // Graceful exit instead of panic
                                             })
                                         })
                                     }
@@ -205,7 +206,7 @@ impl<S> QuycBuilder<S> {
             Ok(parsed_url) => {
                 self.request = self.request.with_url(parsed_url);
                 self
-            },
+            }
             Err(parse_error) => {
                 tracing::error!(
                     target: "quyc::builder",
@@ -240,6 +241,4 @@ impl<S> QuycBuilder<S> {
             _ => self,
         }
     }
-
-
 }

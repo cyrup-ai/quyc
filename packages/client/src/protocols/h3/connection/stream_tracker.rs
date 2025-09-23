@@ -107,7 +107,10 @@ impl TrackedStreamState {
     /// Check if stream is finished (either successfully or with error)
     #[must_use]
     pub fn is_finished(&self) -> bool {
-        matches!(self.state, StreamLifecycleState::Finished | StreamLifecycleState::Error)
+        matches!(
+            self.state,
+            StreamLifecycleState::Finished | StreamLifecycleState::Error
+        )
     }
 
     /// Get stream age in milliseconds
@@ -315,7 +318,8 @@ impl H3StreamTracker {
     /// # Returns
     /// Number of streams cleaned up
     pub fn cleanup_finished_streams(&mut self) -> usize {
-        let finished_streams: Vec<u64> = self.streams
+        let finished_streams: Vec<u64> = self
+            .streams
             .iter()
             .filter_map(|(&stream_id, stream_state)| {
                 if stream_state.is_finished() {
@@ -362,7 +366,9 @@ impl H3StreamTracker {
         let mut total_chunks = 0;
 
         for stream_state in self.streams.values() {
-            *by_state_counts.entry(stream_state.state.clone()).or_insert(0) += 1;
+            *by_state_counts
+                .entry(stream_state.state.clone())
+                .or_insert(0) += 1;
             total_bytes += stream_state.bytes_received;
             total_chunks += stream_state.chunks_received;
         }
@@ -461,7 +467,7 @@ mod tests {
         let (tx, _rx) = crossbeam_channel::unbounded();
 
         let stream_id = tracker.add_stream(tx).expect("Should add stream");
-        
+
         // Check initial state
         let state = tracker.get_stream(stream_id).expect("Stream should exist");
         assert_eq!(state.state, StreamLifecycleState::Pending);

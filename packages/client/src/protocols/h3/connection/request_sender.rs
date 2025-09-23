@@ -31,7 +31,7 @@ pub struct H3Request {
 impl H3Request {
     /// Create new HTTP/3 request with optimized pre-allocation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(
         method: Method,
         uri: Url,
@@ -50,31 +50,29 @@ impl H3Request {
 
     /// Get request size estimation for buffer allocation optimization
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn estimated_size(&self) -> usize {
         // Headers estimation: name + value + overhead
-        let headers_size = self.headers.iter()
+        let headers_size = self
+            .headers
+            .iter()
             .map(|(name, value)| name.as_str().len() + value.len() + 4)
             .sum::<usize>();
-        
+
         // URI + method + body + headers + overhead
-        self.uri.as_str().len() + 
-        self.method.as_str().len() + 
-        self.body.len() + 
-        headers_size + 
-        64 // Protocol overhead estimation
+        self.uri.as_str().len() + self.method.as_str().len() + self.body.len() + headers_size + 64 // Protocol overhead estimation
     }
 
     /// Check if request has body data
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub const fn has_body(&self) -> bool {
         !self.body.is_empty()
     }
 
     /// Get body length for content-length header optimization
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn body_len(&self) -> usize {
         self.body.len()
     }
@@ -136,15 +134,15 @@ impl H3RequestSender {
     /// # Returns
     /// Tuple of (sender, receiver) for zero-copy channel setup
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(capacity: usize) -> (Self, Receiver<H3Request>) {
         let (tx, rx) = crossbeam_channel::bounded(capacity);
-        
+
         let sender = Self {
             inner: tx,
             capacity,
         };
-        
+
         (sender, rx)
     }
 
@@ -153,15 +151,15 @@ impl H3RequestSender {
     /// # Returns
     /// Tuple of (sender, receiver) with unbounded capacity
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn unbounded() -> (Self, Receiver<H3Request>) {
         let (tx, rx) = crossbeam_channel::unbounded();
-        
+
         let sender = Self {
             inner: tx,
             capacity: usize::MAX,
         };
-        
+
         (sender, rx)
     }
 
@@ -203,7 +201,8 @@ impl H3RequestSender {
     /// Returns an error if the channel is disconnected.
     #[inline]
     pub fn send(&self, request: H3Request) -> Result<(), H3RequestSendError> {
-        self.inner.send(request)
+        self.inner
+            .send(request)
             .map_err(|_| H3RequestSendError::ChannelDisconnected)
     }
 
@@ -234,15 +233,16 @@ impl H3RequestSender {
     ) -> Result<H3Request, H3RequestSendError> {
         // Validate URI scheme for HTTP/3 compatibility
         if uri.scheme() != "https" && uri.scheme() != "http" {
-            return Err(H3RequestSendError::InvalidRequest(
-                format!("Unsupported URI scheme: {}", uri.scheme())
-            ));
+            return Err(H3RequestSendError::InvalidRequest(format!(
+                "Unsupported URI scheme: {}",
+                uri.scheme()
+            )));
         }
 
         // Validate method for HTTP/3 compatibility
         if method == Method::CONNECT {
             return Err(H3RequestSendError::InvalidRequest(
-                "CONNECT method requires special handling in HTTP/3".to_string()
+                "CONNECT method requires special handling in HTTP/3".to_string(),
             ));
         }
 
@@ -252,9 +252,9 @@ impl H3RequestSender {
         // Validate headers don't contain HTTP/3 pseudo-headers
         for name in headers.keys() {
             if name.as_str().starts_with(':') {
-                return Err(H3RequestSendError::InvalidRequest(
-                    format!("Pseudo-header {name} not allowed in request headers")
-                ));
+                return Err(H3RequestSendError::InvalidRequest(format!(
+                    "Pseudo-header {name} not allowed in request headers"
+                )));
             }
         }
 
@@ -266,10 +266,12 @@ impl H3RequestSender {
     /// Adds required headers, removes conflicting ones, and optimizes for QPACK compression.
     fn optimize_headers_for_h3(headers: &mut HeaderMap, body: &[u8]) {
         // Add content-length if body present and not already set
-        if !body.is_empty() && !headers.contains_key("content-length")
-            && let Ok(content_length) = http::HeaderValue::from_str(&body.len().to_string()) {
-                headers.insert("content-length", content_length);
-            }
+        if !body.is_empty()
+            && !headers.contains_key("content-length")
+            && let Ok(content_length) = http::HeaderValue::from_str(&body.len().to_string())
+        {
+            headers.insert("content-length", content_length);
+        }
 
         // Remove HTTP/1.1 specific headers that conflict with HTTP/3
         headers.remove("connection");
@@ -279,7 +281,7 @@ impl H3RequestSender {
 
         // Optimize for QPACK compression by using lowercase header names where possible
         // Note: HeaderMap automatically handles case-insensitive keys per HTTP spec
-        
+
         // Add user-agent if not present for better server compatibility
         if !headers.contains_key("user-agent") {
             let user_agent = http::HeaderValue::from_static("quyc/0.1.0");
@@ -289,7 +291,7 @@ impl H3RequestSender {
 
     /// Check if underlying channel is disconnected
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_disconnected(&self) -> bool {
         // crossbeam_channel::Sender doesn't have is_disconnected()
         // We check if the receiver has been dropped by checking if the channel is full
@@ -299,28 +301,28 @@ impl H3RequestSender {
 
     /// Get current channel length for backpressure monitoring
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
     /// Check if channel is empty
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
     /// Get channel capacity for load balancing decisions
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub const fn capacity(&self) -> usize {
         self.capacity
     }
 
     /// Calculate channel utilization percentage for monitoring
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn utilization(&self) -> f64 {
         if self.capacity == usize::MAX {
             0.0 // Unbounded channels always show 0% utilization
@@ -337,7 +339,7 @@ impl H3RequestSender {
     /// Returns a builder that pre-allocates buffers based on estimated sizes
     /// for zero-reallocation request construction.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn builder(&self) -> H3RequestBuilder {
         H3RequestBuilder::new(self.clone())
     }
@@ -370,7 +372,7 @@ impl H3RequestBuilder {
 
     /// Set HTTP method with validation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn method(mut self, method: Method) -> Self {
         self.method = Some(method);
         self
@@ -378,7 +380,7 @@ impl H3RequestBuilder {
 
     /// Set target URI with validation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn uri(mut self, uri: Url) -> Self {
         self.uri = Some(uri);
         self
@@ -387,7 +389,7 @@ impl H3RequestBuilder {
     /// Add header with zero-copy optimization where possible
     #[inline]
     #[must_use]
-    pub fn header<K, V>(mut self, key: K, value: V) -> Self 
+    pub fn header<K, V>(mut self, key: K, value: V) -> Self
     where
         K: http::header::IntoHeaderName,
         V: TryInto<http::HeaderValue>,
@@ -408,7 +410,7 @@ impl H3RequestBuilder {
 
     /// Reserve body capacity for streaming scenarios
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn reserve_body_capacity(mut self, capacity: usize) -> Self {
         self.body.reserve(capacity);
         self
@@ -423,25 +425,20 @@ impl H3RequestBuilder {
     ///
     /// Returns an error if the request is invalid or the channel is disconnected.
     pub fn send(self) -> Result<Receiver<Result<HttpChunk, HttpError>>, H3RequestSendError> {
-        let method = self.method.ok_or_else(|| {
-            H3RequestSendError::InvalidRequest("Method is required".to_string())
-        })?;
+        let method = self
+            .method
+            .ok_or_else(|| H3RequestSendError::InvalidRequest("Method is required".to_string()))?;
 
-        let uri = self.uri.ok_or_else(|| {
-            H3RequestSendError::InvalidRequest("URI is required".to_string())
-        })?;
+        let uri = self
+            .uri
+            .ok_or_else(|| H3RequestSendError::InvalidRequest("URI is required".to_string()))?;
 
         // Create response channel with optimal capacity for streaming
         let (response_tx, response_rx) = crossbeam_channel::unbounded();
 
         // Create and validate request
-        let request = H3RequestSender::create_request(
-            method,
-            uri,
-            self.headers,
-            self.body,
-            response_tx,
-        )?;
+        let request =
+            H3RequestSender::create_request(method, uri, self.headers, self.body, response_tx)?;
 
         // Send request non-blocking for optimal performance
         self.sender.try_send(request)?;

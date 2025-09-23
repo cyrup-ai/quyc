@@ -52,7 +52,7 @@ impl FunctionEvaluator {
 
     /// Convert `serde_json::Value` to `FilterValue`
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn json_value_to_filter_value(value: &serde_json::Value) -> FilterValue {
         match value {
             serde_json::Value::Bool(b) => FilterValue::Boolean(*b),

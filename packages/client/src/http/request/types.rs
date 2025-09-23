@@ -8,9 +8,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use bytes::Bytes;
-use ystream::prelude::*;
 use http::{HeaderMap, Method, Version};
 use url::Url;
+use ystream::prelude::*;
 
 use crate::prelude::*;
 
@@ -119,7 +119,7 @@ impl RequestBody {
                 .map(|s| s.len())
                 .unwrap_or(0),
             RequestBody::Multipart(fields) => Self::calculate_multipart_size(fields),
-            RequestBody::Stream(_) => 0,    // Streaming body size is unknown
+            RequestBody::Stream(_) => 0, // Streaming body size is unknown
         }
     }
 
@@ -128,11 +128,11 @@ impl RequestBody {
         // Fixed boundary format: "----formdata-fluent-" + 16 hex chars = 36 chars
         let boundary_len = 36;
         let mut total_size = 0;
-        
+
         for field in fields {
             // Boundary separator: "--{boundary}\r\n"
             total_size += 2 + boundary_len + 2; // "--" + boundary + "\r\n"
-            
+
             // Content-Disposition header variations
             match (&field.filename, &field.content_type) {
                 (Some(filename), Some(content_type)) => {
@@ -158,20 +158,20 @@ impl RequestBody {
                     total_size += 41 + field.name.len(); // Header + field name + extra \r\n
                 }
             }
-            
+
             // Field value
             match &field.value {
                 MultipartValue::Text(text) => total_size += text.len(),
                 MultipartValue::Bytes(bytes) => total_size += bytes.len(),
             }
-            
+
             // Trailing \r\n after field value
             total_size += 2;
         }
-        
+
         // Final boundary: "--{boundary}--\r\n"
         total_size += 2 + boundary_len + 2 + 2; // "--" + boundary + "--" + "\r\n"
-        
+
         total_size
     }
 

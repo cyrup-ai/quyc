@@ -42,12 +42,12 @@
 //! middleware_stack.process_chunk(&chunk, &context)?;
 //! ```
 
+pub mod cache;
 pub mod core;
 pub mod stack;
-pub mod cache;
 
 // Re-export main types for convenience
-pub use core::{Middleware, RequestContext, Protocol, ChunkProcessResult};
 pub use crate::http::response::types::HttpChunk;
-pub use stack::MiddlewareStack;
 pub use cache::CacheMiddleware;
+pub use core::{ChunkProcessResult, Middleware, Protocol, RequestContext};
+pub use stack::MiddlewareStack;

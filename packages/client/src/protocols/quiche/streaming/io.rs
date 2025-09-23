@@ -4,13 +4,13 @@
 //! using the Quiche library with elite polling patterns.
 
 use crossbeam_utils::Backoff;
-use ystream::prelude::*;
 use quiche::Connection;
+use ystream::prelude::*;
 
 use crate::protocols::quiche::chunks::{QuicheStreamChunk, QuicheWriteResult};
 
 /// Read data from specific stream using elite polling pattern
-#[must_use] 
+#[must_use]
 pub fn read_stream_data(
     mut connection: Connection,
     stream_id: u64,
@@ -61,7 +61,7 @@ pub fn read_stream_data(
 }
 
 /// Write data to specific stream
-#[must_use] 
+#[must_use]
 pub fn write_stream_data(
     mut connection: Connection,
     stream_id: u64,

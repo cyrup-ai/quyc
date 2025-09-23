@@ -26,7 +26,7 @@ impl Default for JsonPathStats {
 
 impl JsonPathStats {
     /// Create new `JSONPath` statistics
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             objects_processed: AtomicU64::new(0),

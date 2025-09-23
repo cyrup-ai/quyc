@@ -55,22 +55,22 @@ pub(crate) fn fast_random() -> u64 {
                 return u64::from_le_bytes(array);
             }
         }
-        
+
         // Fallback to timestamp-based seeding
         let now = js_sys::Date::now();
         let mut seed = now as u64;
-        
+
         // Add some entropy from performance timing if available
         if let Some(perf) = web_sys::window().and_then(|w| w.performance()) {
             let timing = perf.now();
             seed ^= (timing * 1000000.0) as u64;
         }
-        
+
         // Ensure non-zero
         if seed == 0 {
-            seed = 0x853c49e6_748fea9b;  // Fixed fallback
+            seed = 0x853c49e6_748fea9b; // Fixed fallback
         }
-        
+
         seed
     }
 
@@ -87,13 +87,13 @@ pub(crate) fn fast_random() -> u64 {
 }
 
 /// Generate boundary string for multipart forms
-#[must_use] 
+#[must_use]
 pub fn generate_boundary() -> String {
     format!("----formdata-fluent-{:016x}", fast_random())
 }
 
 /// Generate nonce for authentication
-#[must_use] 
+#[must_use]
 pub fn generate_nonce() -> String {
     format!("{:016x}", fast_random())
 }

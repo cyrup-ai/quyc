@@ -19,79 +19,66 @@ impl Default for HttpClientBuilder {
 }
 
 impl HttpClientBuilder {
-
     pub fn new() -> Self {
         Self {
             config: HttpConfig::default(),
         }
     }
 
-
     pub fn pool_max_idle_per_host(mut self, max: usize) -> Self {
         self.config.pool_max_idle_per_host = max;
         self
     }
-
 
     pub fn pool_idle_timeout(mut self, timeout: std::time::Duration) -> Self {
         self.config.pool_idle_timeout = timeout;
         self
     }
 
-
     pub fn timeout(mut self, timeout: std::time::Duration) -> Self {
         self.config.timeout = timeout;
         self
     }
-
 
     pub fn connect_timeout(mut self, timeout: std::time::Duration) -> Self {
         self.config.connect_timeout = timeout;
         self
     }
 
-
     pub fn tcp_nodelay(mut self, enable: bool) -> Self {
         self.config.tcp.nodelay = enable;
         self
     }
-
 
     pub fn use_rustls_tls(self) -> Self {
         // TLS configuration
         self
     }
 
-
     pub fn tls_built_in_root_certs(mut self, enable: bool) -> Self {
         self.config.tls.use_native_certs = enable;
         self
     }
-
 
     pub fn https_only(mut self, enable: bool) -> Self {
         self.config.tls.https_only = enable;
         self
     }
 
-
     pub fn user_agent(mut self, agent: &str) -> Self {
         self.config.user_agent = agent.to_string();
         self
     }
-
 
     pub fn gzip(mut self, enable: bool) -> Self {
         self.config.compression.gzip.enabled = enable;
         self
     }
 
-
     pub fn brotli(mut self, enable: bool) -> Self {
         self.config.compression.brotli.enabled = enable;
         self
     }
-
 
     pub fn deflate(mut self, enable: bool) -> Self {
         self.config.compression.deflate.enabled = enable;

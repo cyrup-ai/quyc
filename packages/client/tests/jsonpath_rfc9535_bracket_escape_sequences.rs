@@ -55,7 +55,8 @@ mod bracket_escape_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -117,7 +118,8 @@ mod bracket_escape_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -169,7 +171,8 @@ mod bracket_escape_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -239,7 +242,8 @@ mod bracket_escape_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -361,7 +365,8 @@ mod bracket_escape_tests {
                     _description
                 );
 
-                let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<JsonValueWrapper>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -462,8 +467,10 @@ mod bracket_escape_tests {
                 expr2
             );
 
-            let mut stream1 = JsonArrayStream::<JsonValueWrapper>::new(expr1).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<JsonValueWrapper>::new(expr2).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<JsonValueWrapper>::new(expr1)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<JsonValueWrapper>::new(expr2)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results1: Vec<_> = stream1.process_chunk(&chunk).collect();

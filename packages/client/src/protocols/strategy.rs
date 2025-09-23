@@ -3,9 +3,9 @@
 //! Provides strategy enumeration for protocol selection with automatic fallback
 //! and protocol-specific configuration management.
 
-use std::time::Duration;
-use std::net::SocketAddr;
 use std::convert::TryFrom;
+use std::net::SocketAddr;
+use std::time::Duration;
 // task imports removed - not used
 
 // prelude import removed - not used
@@ -48,12 +48,12 @@ impl Default for HttpProtocolStrategy {
 
 impl HttpProtocolStrategy {
     /// Build the appropriate `ProtocolStrategy` implementation
-    #[must_use] 
+    #[must_use]
     pub fn build(&self) -> Box<dyn crate::protocols::strategy_trait::ProtocolStrategy> {
+        use crate::protocols::auto_strategy::AutoStrategy;
         use crate::protocols::h2::strategy::H2Strategy;
         use crate::protocols::h3::strategy::H3Strategy;
-        use crate::protocols::auto_strategy::AutoStrategy;
-        
+
         match self {
             Self::Http2(config) => Box::new(H2Strategy::new(config.clone())),
             Self::Http3(config) => Box::new(H3Strategy::new(config.clone())),
@@ -74,15 +74,17 @@ impl HttpProtocolStrategy {
                     local_bind_address: None,
                     preferred_ip_version: IpVersion::Dual,
                 }))
-            },
-            Self::Auto { prefer, fallback_chain: _, configs } => {
-                Box::new(AutoStrategy::new(prefer.clone(), &configs.clone()))
-            },
+            }
+            Self::Auto {
+                prefer,
+                fallback_chain: _,
+                configs,
+            } => Box::new(AutoStrategy::new(prefer.clone(), &configs.clone())),
         }
     }
-    
+
     /// Create AI-optimized strategy for streaming workloads
-    #[must_use] 
+    #[must_use]
     pub fn ai_optimized() -> Self {
         Self::Auto {
             prefer: vec![HttpVersion::Http3],
@@ -96,30 +98,25 @@ impl HttpProtocolStrategy {
     }
 
     /// Create streaming-optimized strategy for real-time data
-    #[must_use] 
+    #[must_use]
     pub fn streaming_optimized() -> Self {
         Self::Http3(H3Config::streaming_optimized())
     }
 
     /// Create low-latency strategy for interactive applications
-    #[must_use] 
+    #[must_use]
     pub fn low_latency() -> Self {
         Self::Quiche(QuicheConfig::low_latency())
     }
-
-
-
 }
 
 /// Configuration bundle for all protocols
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ProtocolConfigs {
     pub h2: H2Config,
     pub h3: H3Config,
     pub quiche: QuicheConfig,
 }
-
 
 /// Strategy-specific protocol configuration
 #[derive(Debug, Clone)]
@@ -160,7 +157,7 @@ impl Default for H2Config {
 }
 
 impl H2Config {
-    #[must_use] 
+    #[must_use]
     pub fn ai_optimized() -> Self {
         Self {
             max_concurrent_streams: 1000,
@@ -245,7 +242,7 @@ impl Default for H3Config {
 }
 
 impl H3Config {
-    #[must_use] 
+    #[must_use]
     pub fn ai_optimized() -> Self {
         Self {
             max_idle_timeout: Duration::from_secs(60),
@@ -264,12 +261,12 @@ impl H3Config {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn streaming_optimized() -> Self {
         Self {
             max_idle_timeout: Duration::from_secs(300),
             max_udp_payload_size: 1452,
-            initial_max_data: 1_073_741_824,                   // 1GB
+            initial_max_data: 1_073_741_824,                  // 1GB
             initial_max_stream_data_bidi_local: 104_857_600,  // 100MB
             initial_max_stream_data_bidi_remote: 104_857_600, // 100MB
             initial_max_stream_data_uni: 104_857_600,         // 100MB
@@ -282,8 +279,6 @@ impl H3Config {
             preferred_ip_version: IpVersion::Dual,
         }
     }
-
-
 }
 
 impl ProtocolConfig for H3Config {
@@ -353,7 +348,7 @@ impl Default for QuicheConfig {
 }
 
 impl QuicheConfig {
-    #[must_use] 
+    #[must_use]
     pub fn ai_optimized() -> Self {
         Self {
             max_idle_timeout: Duration::from_secs(60),
@@ -372,7 +367,7 @@ impl QuicheConfig {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn low_latency() -> Self {
         Self {
             max_idle_timeout: Duration::from_secs(15),
@@ -454,16 +449,15 @@ fn convert_h3_config_to_quiche(h3_config: &H3Config) -> Result<quiche::Config, S
     config.set_initial_max_stream_data_bidi_local(h3_config.initial_max_stream_data_bidi_local);
     config.set_initial_max_stream_data_bidi_remote(h3_config.initial_max_stream_data_bidi_remote);
     config.set_initial_max_stream_data_uni(h3_config.initial_max_stream_data_uni);
-    
+
     // Set idle timeout
     config.set_max_idle_timeout(
-        u64::try_from(h3_config.max_idle_timeout.as_millis())
-            .unwrap_or_else(|_| {
-                tracing::warn!("Duration exceeds u64 range, clamping to max");
-                u64::MAX
-            })
+        u64::try_from(h3_config.max_idle_timeout.as_millis()).unwrap_or_else(|_| {
+            tracing::warn!("Duration exceeds u64 range, clamping to max");
+            u64::MAX
+        }),
     );
-    
+
     // Set UDP payload size
     config.set_max_recv_udp_payload_size(usize::from(h3_config.max_udp_payload_size));
     config.set_max_send_udp_payload_size(usize::from(h3_config.max_udp_payload_size));
@@ -476,14 +470,22 @@ fn convert_h3_config_to_quiche(h3_config: &H3Config) -> Result<quiche::Config, S
 
     // Set congestion control algorithm
     match h3_config.congestion_control {
-        CongestionControl::Cubic => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC),
-        CongestionControl::Reno => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno),
+        CongestionControl::Cubic => {
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC)
+        }
+        CongestionControl::Reno => {
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno)
+        }
         CongestionControl::Bbr => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR),
-        CongestionControl::BbrV2 => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2),
+        CongestionControl::BbrV2 => {
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2)
+        }
     }
 
     // Set HTTP/3 application protocol
-    config.set_application_protos(&[b"h3"]).map_err(|e| format!("Failed to set application protos: {e}"))?;
+    config
+        .set_application_protos(&[b"h3"])
+        .map_err(|e| format!("Failed to set application protos: {e}"))?;
 
     Ok(config)
 }
@@ -498,18 +500,18 @@ fn convert_quiche_config_to_quiche(quiche_config: &QuicheConfig) -> Result<quich
     config.set_initial_max_streams_bidi(quiche_config.initial_max_streams_bidi);
     config.set_initial_max_streams_uni(quiche_config.initial_max_streams_uni);
     config.set_initial_max_stream_data_bidi_local(quiche_config.initial_max_stream_data_bidi_local);
-    config.set_initial_max_stream_data_bidi_remote(quiche_config.initial_max_stream_data_bidi_remote);
+    config
+        .set_initial_max_stream_data_bidi_remote(quiche_config.initial_max_stream_data_bidi_remote);
     config.set_initial_max_stream_data_uni(quiche_config.initial_max_stream_data_uni);
-    
-    // Set idle timeout 
+
+    // Set idle timeout
     config.set_max_idle_timeout(
-        u64::try_from(quiche_config.max_idle_timeout.as_millis())
-            .unwrap_or_else(|_| {
-                tracing::warn!("Duration exceeds u64 range, clamping to max");
-                u64::MAX
-            })
+        u64::try_from(quiche_config.max_idle_timeout.as_millis()).unwrap_or_else(|_| {
+            tracing::warn!("Duration exceeds u64 range, clamping to max");
+            u64::MAX
+        }),
     );
-    
+
     // Set UDP payload size
     config.set_max_recv_udp_payload_size(usize::from(quiche_config.max_udp_payload_size));
     config.set_max_send_udp_payload_size(usize::from(quiche_config.max_udp_payload_size));
@@ -521,14 +523,22 @@ fn convert_quiche_config_to_quiche(quiche_config: &QuicheConfig) -> Result<quich
 
     // Set congestion control algorithm
     match quiche_config.congestion_control {
-        CongestionControl::Cubic => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC),
-        CongestionControl::Reno => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno),
+        CongestionControl::Cubic => {
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC)
+        }
+        CongestionControl::Reno => {
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno)
+        }
         CongestionControl::Bbr => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR),
-        CongestionControl::BbrV2 => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2),
+        CongestionControl::BbrV2 => {
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2)
+        }
     }
 
     // Set HTTP/3 application protocol
-    config.set_application_protos(&[b"h3"]).map_err(|e| format!("Failed to set application protos: {e}"))?;
+    config
+        .set_application_protos(&[b"h3"])
+        .map_err(|e| format!("Failed to set application protos: {e}"))?;
 
     Ok(config)
 }

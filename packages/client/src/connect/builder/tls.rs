@@ -2,8 +2,8 @@
 //!
 //! Provides TLS-specific constructors and configuration for both native-tls and rustls.
 
-use hyper_util::client::legacy::connect::HttpConnector;
 use crate::error::BoxError;
+use hyper_util::client::legacy::connect::HttpConnector;
 
 #[cfg(feature = "__rustls")]
 use rustls;
@@ -25,7 +25,7 @@ pub struct TlsConnectorConfig {
     /// Network interface to bind to (platform-specific)
     #[cfg(any(
         target_os = "android",
-        target_os = "fuchsia", 
+        target_os = "fuchsia",
         target_os = "illumos",
         target_os = "ios",
         target_os = "linux",
@@ -51,7 +51,7 @@ impl Default for TlsConnectorConfig {
             #[cfg(any(
                 target_os = "android",
                 target_os = "fuchsia",
-                target_os = "illumos", 
+                target_os = "illumos",
                 target_os = "ios",
                 target_os = "linux",
                 target_os = "macos",
@@ -68,7 +68,6 @@ impl Default for TlsConnectorConfig {
 }
 
 impl ConnectorBuilder {
-
     /// Create new connector with Rustls TLS
     ///
     /// # Errors

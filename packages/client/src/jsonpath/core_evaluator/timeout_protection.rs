@@ -62,9 +62,7 @@ impl TimeoutProtectedEvaluator {
         match rx.recv_timeout(timeout_duration) {
             Ok(result) => {
                 let elapsed = start_time.elapsed();
-                log::debug!(
-                    "JSONPath evaluation completed successfully in {elapsed:?}"
-                );
+                log::debug!("JSONPath evaluation completed successfully in {elapsed:?}");
                 result
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -99,7 +97,11 @@ impl TimeoutProtectedEvaluator {
         let compiled = JsonPathParser::compile(expression)?;
         let selectors = compiled.selectors();
 
-        println!("DEBUG: Parsed {} selectors: {:?}", selectors.len(), selectors);
+        println!(
+            "DEBUG: Parsed {} selectors: {:?}",
+            selectors.len(),
+            selectors
+        );
 
         // Apply selectors, handling recursive descent specially
         Self::apply_selectors_with_recursive_descent(json, selectors)
@@ -111,7 +113,10 @@ impl TimeoutProtectedEvaluator {
         selectors: &[crate::jsonpath::parser::JsonSelector],
     ) -> JsonPathResult<Vec<Value>> {
         // Find the first RecursiveDescent selector
-        if let Some(recursive_index) = selectors.iter().position(|s| matches!(s, crate::jsonpath::parser::JsonSelector::RecursiveDescent)) {
+        if let Some(recursive_index) = selectors
+            .iter()
+            .position(|s| matches!(s, crate::jsonpath::parser::JsonSelector::RecursiveDescent))
+        {
             // Split selectors at RecursiveDescent
             let (before_recursive, after_recursive) = selectors.split_at(recursive_index);
             let remaining_selectors = &after_recursive[1..]; // Skip the RecursiveDescent selector itself
@@ -141,7 +146,10 @@ impl TimeoutProtectedEvaluator {
 
                 // Safety check: prevent memory exhaustion
                 if final_results.len() > 10000 {
-                    log::warn!("JSONPath evaluation stopped - result set too large ({})", final_results.len());
+                    log::warn!(
+                        "JSONPath evaluation stopped - result set too large ({})",
+                        final_results.len()
+                    );
                     return Ok(vec![]);
                 }
             }
@@ -160,7 +168,10 @@ impl TimeoutProtectedEvaluator {
 
                     // Safety check: prevent memory exhaustion
                     if next_results.len() > 10000 {
-                        log::warn!("JSONPath evaluation stopped - result set too large ({})", next_results.len());
+                        log::warn!(
+                            "JSONPath evaluation stopped - result set too large ({})",
+                            next_results.len()
+                        );
                         return Ok(vec![]);
                     }
                 }
@@ -185,7 +196,10 @@ impl TimeoutProtectedEvaluator {
         let mut results = Vec::new();
 
         // Debug: Print what we're trying to match
-        println!("DEBUG: Recursive descent at value: {}", serde_json::to_string(json).unwrap_or_default());
+        println!(
+            "DEBUG: Recursive descent at value: {}",
+            serde_json::to_string(json).unwrap_or_default()
+        );
         println!("DEBUG: Remaining selectors: {remaining_selectors:?}");
 
         // Try to apply remaining selectors at current level
@@ -195,7 +209,11 @@ impl TimeoutProtectedEvaluator {
         } else if let Ok(matches) = Self::apply_selectors_sequential(json, remaining_selectors) {
             println!("DEBUG: Found {} matches at current level", matches.len());
             for (i, m) in matches.iter().enumerate() {
-                println!("DEBUG: Match {}: {}", i, serde_json::to_string(m).unwrap_or_default());
+                println!(
+                    "DEBUG: Match {}: {}",
+                    i,
+                    serde_json::to_string(m).unwrap_or_default()
+                );
             }
             results.extend(matches);
         } else {
@@ -207,14 +225,16 @@ impl TimeoutProtectedEvaluator {
             Value::Object(obj) => {
                 for (key, value) in obj {
                     println!("DEBUG: Descending into object key: {key}");
-                    let descendant_results = Self::apply_recursive_descent_with_selectors(value, remaining_selectors)?;
+                    let descendant_results =
+                        Self::apply_recursive_descent_with_selectors(value, remaining_selectors)?;
                     results.extend(descendant_results);
                 }
             }
             Value::Array(arr) => {
                 for (i, value) in arr.iter().enumerate() {
                     println!("DEBUG: Descending into array index: {i}");
-                    let descendant_results = Self::apply_recursive_descent_with_selectors(value, remaining_selectors)?;
+                    let descendant_results =
+                        Self::apply_recursive_descent_with_selectors(value, remaining_selectors)?;
                     results.extend(descendant_results);
                 }
             }
@@ -261,7 +281,7 @@ impl TimeoutProtectedEvaluator {
     }
 
     /// Check if an expression is potentially dangerous
-    #[must_use] 
+    #[must_use]
     pub fn is_dangerous_expression(expression: &str) -> bool {
         // Patterns that can cause exponential complexity
         let dangerous_patterns = [
@@ -293,7 +313,7 @@ impl TimeoutProtectedEvaluator {
     }
 
     /// Get recommended timeout for an expression
-    #[must_use] 
+    #[must_use]
     pub fn recommended_timeout_ms(expression: &str) -> u64 {
         if Self::is_dangerous_expression(expression) {
             5000 // 5 seconds for dangerous expressions
@@ -306,5 +326,3 @@ impl TimeoutProtectedEvaluator {
         }
     }
 }
-
-

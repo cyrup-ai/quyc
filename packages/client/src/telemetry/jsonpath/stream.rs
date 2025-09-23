@@ -5,7 +5,7 @@ use crate::jsonpath::stream_processor::types::{ProcessorStats, ProcessorStatsSna
 
 impl ProcessorStats {
     /// Create new processor statistics tracker
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         let now_micros = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -24,7 +24,7 @@ impl ProcessorStats {
     }
 
     /// Get current statistics snapshot
-    #[must_use] 
+    #[must_use]
     pub fn snapshot(&self) -> ProcessorStatsSnapshot {
         let now_micros = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -52,21 +52,27 @@ impl ProcessorStats {
             throughput_objects_per_sec: if elapsed_seconds > 0.0 {
                 // Precision loss acceptable for throughput statistics
                 #[allow(clippy::cast_precision_loss)]
-                { objects as f64 / elapsed_seconds }
+                {
+                    objects as f64 / elapsed_seconds
+                }
             } else {
                 0.0
             },
             bytes_per_object: if objects > 0 {
                 // Precision loss acceptable for bytes per object statistics
                 #[allow(clippy::cast_precision_loss)]
-                { bytes as f64 / objects as f64 }
+                {
+                    bytes as f64 / objects as f64
+                }
             } else {
                 0.0
             },
             error_rate: if chunks > 0 {
                 // Precision loss acceptable for error rate statistics
                 #[allow(clippy::cast_precision_loss)]
-                { (errors + parse_errors) as f64 / chunks as f64 }
+                {
+                    (errors + parse_errors) as f64 / chunks as f64
+                }
             } else {
                 0.0
             },

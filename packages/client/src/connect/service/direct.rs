@@ -5,9 +5,9 @@
 
 use std::net::TcpStream;
 
+use http::Uri;
 use ystream::prelude::MessageChunk;
 use ystream::{AsyncStream, emit, spawn_task};
-use http::Uri;
 
 use super::super::chunks::TcpConnectionChunk;
 use super::core::ConnectorService;
@@ -18,15 +18,18 @@ pub(super) fn emit_stream_connection(
     stream: TcpStream,
     sender: &ystream::AsyncStreamSender<TcpConnectionChunk>,
 ) -> Result<(), String> {
-    let local_addr = stream.local_addr()
+    let local_addr = stream
+        .local_addr()
         .map_err(|e| format!("Failed to get local address: {e}"))?;
-    let remote_addr = stream.peer_addr()
+    let remote_addr = stream
+        .peer_addr()
         .map_err(|e| format!("Failed to get remote address: {e}"))?;
-    
+
     // Set stream to non-blocking mode before converting to Tokio stream
-    stream.set_nonblocking(true)
+    stream
+        .set_nonblocking(true)
         .map_err(|e| format!("Failed to set stream to non-blocking: {e}"))?;
-    
+
     // Convert std::net::TcpStream to tokio::net::TcpStream and wrap in ConnectionTrait
     // Use global runtime context for TcpStream conversion
     let tokio_stream = match crate::runtime::GlobalRuntime::handle() {
@@ -36,12 +39,14 @@ pub(super) fn emit_stream_connection(
                 .map_err(|e| format!("Failed to convert TcpStream: {e}"))?
         }
         Err(error) => {
-            return Err(format!("Global runtime not available for TcpStream conversion: {error}"));
+            return Err(format!(
+                "Global runtime not available for TcpStream conversion: {error}"
+            ));
         }
     };
-    let conn_trait: Box<dyn crate::connect::types::ConnectionTrait + Send> = 
+    let conn_trait: Box<dyn crate::connect::types::ConnectionTrait + Send> =
         Box::new(crate::connect::types::TcpConnection::new(tokio_stream));
-    
+
     let connection_chunk = TcpConnectionChunk::connected(local_addr, remote_addr, Some(conn_trait));
     if sender.send(connection_chunk).is_err() {
         return Err("Failed to send connection chunk".to_string());
@@ -94,7 +99,7 @@ impl ConnectorService {
                         sender,
                         TcpConnectionChunk::bad_chunk("No addresses resolved".to_string())
                     );
-                    return ;
+                    return;
                 }
 
                 // Try connecting to each address with elite polling
@@ -115,18 +120,20 @@ impl ConnectorService {
                                 return;
                             }
                         }
-                        None => if let Ok(stream) = TcpStream::connect(addr) {
-                            if connector_service.tcp_flags.nodelay {
-                                let _ = stream.set_nodelay(true);
-                            }
+                        None => {
+                            if let Ok(stream) = TcpStream::connect(addr) {
+                                if connector_service.tcp_flags.nodelay {
+                                    let _ = stream.set_nodelay(true);
+                                }
 
-                            // Extract addresses and emit connection event
-                            if let Err(error) = emit_stream_connection(stream, &sender) {
-                                let () = emit!(sender, TcpConnectionChunk::bad_chunk(error));
+                                // Extract addresses and emit connection event
+                                if let Err(error) = emit_stream_connection(stream, &sender) {
+                                    let () = emit!(sender, TcpConnectionChunk::bad_chunk(error));
+                                    return;
+                                }
                                 return;
                             }
-                            return;
-                        },
+                        }
                     }
                 }
 

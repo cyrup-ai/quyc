@@ -12,26 +12,29 @@ fn test_compression_enabled_client_creation() {
         .gzip(true)
         .build()
         .expect("Should create gzip-enabled client");
-    
+
     let _client2 = HttpClientBuilder::new()
         .brotli(true)
         .build()
         .expect("Should create brotli-enabled client");
-    
+
     let _client3 = HttpClientBuilder::new()
         .deflate(true)
         .build()
         .expect("Should create deflate-enabled client");
-    
+
     let _client4 = HttpClientBuilder::new()
         .gzip(true)
         .brotli(true)
         .deflate(true)
         .build()
         .expect("Should create multi-compression client");
-    
+
     // Test that clients were created successfully by checking they're not null
-    assert!(format!("{:?}", _client1).contains("HttpClient"), "All compression-enabled clients created successfully");
+    assert!(
+        format!("{:?}", _client1).contains("HttpClient"),
+        "All compression-enabled clients created successfully"
+    );
 }
 
 #[test]
@@ -43,8 +46,11 @@ fn test_compression_disabled_client_creation() {
         .deflate(false)
         .build()
         .expect("Should create compression-disabled client");
-    
-    assert!(format!("{:?}", client).contains("HttpClient"), "Compression-disabled client created successfully");
+
+    assert!(
+        format!("{:?}", client).contains("HttpClient"),
+        "Compression-disabled client created successfully"
+    );
 }
 
 #[test]
@@ -59,8 +65,11 @@ fn test_compression_with_different_levels() {
         .expect("Should accept deflate level 9")
         .build()
         .expect("Should build client with custom compression levels");
-    
-    assert!(format!("{:?}", client).contains("HttpClient"), "Client with custom compression levels created successfully");
+
+    assert!(
+        format!("{:?}", client).contains("HttpClient"),
+        "Client with custom compression levels created successfully"
+    );
 }
 
 #[test]
@@ -70,7 +79,7 @@ fn test_request_with_compression_enabled_client() {
         .brotli(true)
         .build()
         .expect("Should create compression-enabled client");
-    
+
     // Create a request with a body that could benefit from compression
     let large_json = serde_json::json!({
         "data": "This is some test data that could be compressed".repeat(10),
@@ -81,18 +90,20 @@ fn test_request_with_compression_enabled_client() {
             "field3": "value3".repeat(20)
         }
     });
-    
-    let request = HttpRequest::post("https://httpbin.org/post")
-        .json(&large_json);
-    
+
+    let request = HttpRequest::post("https://httpbin.org/post").json(&large_json);
+
     // Execute request (this tests that compression configuration doesn't break execution)
     let response = client.execute(request);
-    
+
     // We don't test the actual network call, just that compression config works
     let status = response.status();
     // Status of 0 means no network call was made (expected in test environment)
     // Any other status means the request was processed
-    assert!(status == 0 || (100..600).contains(&status), "Valid response or no network");
+    assert!(
+        status == 0 || (100..600).contains(&status),
+        "Valid response or no network"
+    );
 }
 
 #[test]
@@ -101,19 +112,25 @@ fn test_multiple_requests_with_compression() {
         .gzip(true)
         .build()
         .expect("Should create gzip-enabled client");
-    
+
     // Test multiple requests to ensure compression config is stable
     let mut successful_requests = 0;
     for i in 0..3 {
         let url = format!("https://httpbin.org/get?test={}", i);
         let request = HttpRequest::get(url.as_str());
         let response = client.execute(request);
-        
+
         // Just verify the client can handle multiple requests
         let status = response.status();
-        assert!(status == 0 || (100..600).contains(&status), "Valid response or no network");
+        assert!(
+            status == 0 || (100..600).contains(&status),
+            "Valid response or no network"
+        );
         successful_requests += 1;
     }
-    
-    assert_eq!(successful_requests, 3, "Multiple requests with compression handled successfully");
+
+    assert_eq!(
+        successful_requests, 3,
+        "Multiple requests with compression handled successfully"
+    );
 }

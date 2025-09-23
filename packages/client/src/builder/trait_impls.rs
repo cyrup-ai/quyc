@@ -96,7 +96,10 @@ impl<S> fmt::Debug for QuycBuilder<S> {
             .field("request", &"HttpRequest")
             .field("debug_enabled", &self.debug_enabled)
             .field("jsonpath_config", &self.jsonpath_config)
-            .field("chunk_handler", &self.chunk_handler.as_ref().map(|_| "ChunkHandler"))
+            .field(
+                "chunk_handler",
+                &self.chunk_handler.as_ref().map(|_| "ChunkHandler"),
+            )
             .field("protocol_config", &self.protocol_config)
             .finish()
     }

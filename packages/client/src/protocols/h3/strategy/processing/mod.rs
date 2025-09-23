@@ -10,11 +10,11 @@
 //! - `multipart`: Multipart form handling with security limits
 //! - `compression`: Compression algorithm selection and configuration
 
-pub mod core;
 pub mod body_preparation;
-pub mod response;
-pub mod multipart;
 pub mod compression;
+pub mod core;
+pub mod multipart;
+pub mod response;
 
 // Re-export the main processor for backward compatibility
 pub use core::H3RequestProcessor;

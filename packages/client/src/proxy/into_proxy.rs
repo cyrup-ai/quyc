@@ -7,15 +7,15 @@ use std::error::Error;
 use std::fmt;
 
 /// A trait for converting types into proxy URLs
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error if the input cannot be parsed as a valid proxy URL.
 pub trait IntoProxy: IntoProxySealed {
     /// Convert this type into a proxy URL
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if the conversion fails or the URL is invalid.
     fn into_proxy(self) -> Result<crate::Url, Box<dyn Error + Send + Sync>>;
 }
@@ -69,9 +69,9 @@ impl fmt::Display for ProxyParseError {
 impl Error for ProxyParseError {}
 
 /// Validate a proxy URL for common issues
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error if the URL has an unsupported scheme, missing host, or invalid port.
 pub fn validate_proxy_url(url: &crate::Url) -> Result<(), ProxyParseError> {
     // Check scheme
@@ -87,29 +87,30 @@ pub fn validate_proxy_url(url: &crate::Url) -> Result<(), ProxyParseError> {
     // Check host
     if url.host_str().is_none() {
         return Err(ProxyParseError::new(
-            "Proxy URL must have a host".to_string()
+            "Proxy URL must have a host".to_string(),
         ));
     }
 
     // Check port for common issues
-    if let Some(port) = url.port() && port == 0 {
-        return Err(ProxyParseError::new(
-            "Proxy port cannot be 0".to_string()
-        ));
+    if let Some(port) = url.port()
+        && port == 0
+    {
+        return Err(ProxyParseError::new("Proxy port cannot be 0".to_string()));
     }
 
     Ok(())
 }
 
 /// Parse a proxy URL with validation
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error if the input cannot be parsed as a URL or fails validation.
 pub fn parse_proxy_url(input: &str) -> Result<crate::Url, ProxyParseError> {
-    let url = input.parse::<crate::Url>()
+    let url = input
+        .parse::<crate::Url>()
         .map_err(|e| ProxyParseError::new(format!("Failed to parse URL: {e}")))?;
-    
+
     validate_proxy_url(&url)?;
     Ok(url)
 }

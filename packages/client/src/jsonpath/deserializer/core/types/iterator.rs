@@ -39,18 +39,19 @@ where
             // Process buffer data through comprehensive JSON parsing
             let buffer_start = self.deserializer.buffer_position;
             let buffer_len = self.deserializer.buffer.len();
-            
+
             // Get the data to process without holding buffer reference
-            let process_end = boundaries.iter()
+            let process_end = boundaries
+                .iter()
                 .find(|&&boundary| boundary <= buffer_len)
                 .copied()
                 .unwrap_or(buffer_len);
-                
+
             if process_end <= buffer_start {
                 // No valid data to process
                 return None;
             }
-            
+
             // Extract chunk to process (copy data to avoid borrowing conflicts)
             let chunk_data = {
                 let buffer_data = self.deserializer.buffer.as_bytes();
@@ -60,29 +61,37 @@ where
                     return None;
                 }
             };
-            
+
             // Process the chunk through comprehensive JSON parsing with owned data
             // Use comprehensive state management from StreamStateMachine
             let mut state_machine = crate::jsonpath::state_machine::StreamStateMachine::new();
-            
+
             // Process chunk through comprehensive JSONPath state management
-            match state_machine.process_chunk_with_jsonpath_state(&chunk_data, &mut self.deserializer.streaming_state) {
+            match state_machine.process_chunk_with_jsonpath_state(
+                &chunk_data,
+                &mut self.deserializer.streaming_state,
+            ) {
                 Ok(matched_values) => {
                     // Process each matched value found by comprehensive state management
                     for matched_value in matched_values {
                         // Extract JSON data for the matched range
                         let object_data = {
                             let buffer_data = self.deserializer.buffer.as_bytes();
-                            let match_start = (buffer_start + matched_value.start_offset).min(buffer_data.len());
-                            let match_end = (buffer_start + matched_value.end_offset).min(buffer_data.len());
-                            
-                            if match_start < buffer_data.len() && match_end <= buffer_data.len() && match_start < match_end {
+                            let match_start =
+                                (buffer_start + matched_value.start_offset).min(buffer_data.len());
+                            let match_end =
+                                (buffer_start + matched_value.end_offset).min(buffer_data.len());
+
+                            if match_start < buffer_data.len()
+                                && match_end <= buffer_data.len()
+                                && match_start < match_end
+                            {
                                 Some(&buffer_data[match_start..match_end])
                             } else {
                                 None
                             }
                         };
-                        
+
                         if let Some(json_slice) = object_data {
                             // Attempt deserialization of matched object
                             match serde_json::from_slice::<T>(json_slice) {
@@ -96,16 +105,22 @@ where
                                         }));
                                     }
                                     self.deserializer.buffer_position = 0;
-                                    
+
                                     // Update streaming statistics
-                                    self.deserializer.streaming_state.evaluation_stats.matches_found += 1;
-                                    
+                                    self.deserializer
+                                        .streaming_state
+                                        .evaluation_stats
+                                        .matches_found += 1;
+
                                     return Some(Ok(deserialized_obj));
                                 }
                                 Err(serde_err) => {
                                     // Deserialization failed - log warning and continue
-                                    log::warn!("Failed to deserialize matched JSON object at path {}: {}", 
-                                              matched_value.path, serde_err);
+                                    log::warn!(
+                                        "Failed to deserialize matched JSON object at path {}: {}",
+                                        matched_value.path,
+                                        serde_err
+                                    );
                                 }
                             }
                         }
@@ -118,12 +133,12 @@ where
                     continue;
                 }
             }
-            
+
             // No matches found in this chunk - continue processing
 
             // Update buffer position to continue processing
             self.deserializer.buffer_position = process_end;
-            
+
             // Consume processed data if we've completed processing this chunk
             if process_end >= self.deserializer.buffer_position {
                 let consumed = process_end - buffer_start;

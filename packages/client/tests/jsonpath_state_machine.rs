@@ -5,7 +5,9 @@
 use quyc_client::jsonpath::{
     JsonPathParser,
     error::stream_error,
-    state_machine::{JsonStreamState, StreamStateMachine, transition_to_complete, transition_to_error},
+    state_machine::{
+        JsonStreamState, StreamStateMachine, transition_to_complete, transition_to_error,
+    },
 };
 
 #[cfg(test)]

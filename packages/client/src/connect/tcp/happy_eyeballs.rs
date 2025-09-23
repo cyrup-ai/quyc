@@ -67,7 +67,7 @@ pub fn happy_eyeballs_connect(
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(Ok(stream)) => return Ok(stream),
             Ok(Err(e)) => errors.push(e),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {},
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }

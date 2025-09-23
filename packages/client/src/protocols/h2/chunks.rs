@@ -8,7 +8,9 @@ use ystream::prelude::MessageChunk;
 pub enum H2ConnectionChunk {
     #[default]
     Ready,
-    ConnectionError { message: Arc<str> },
+    ConnectionError {
+        message: Arc<str>,
+    },
 }
 
 impl MessageChunk for H2ConnectionChunk {
@@ -35,7 +37,7 @@ impl MessageChunk for H2ConnectionChunk {
 
 impl H2ConnectionChunk {
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn ready() -> Self {
         H2ConnectionChunk::Ready
     }
@@ -77,7 +79,7 @@ impl MessageChunk for H2RequestChunk {
 
 impl H2RequestChunk {
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn sent(stream_id: u32, connection_id: Arc<str>) -> Self {
         H2RequestChunk::Sent {
             stream_id,
@@ -89,10 +91,14 @@ impl H2RequestChunk {
 // H2 Data Chunk
 #[derive(Debug, Clone, Default)]
 pub enum H2DataChunk {
-    Data { bytes: bytes::Bytes },
+    Data {
+        bytes: bytes::Bytes,
+    },
     #[default]
     StreamComplete,
-    DataError { message: Arc<str> },
+    DataError {
+        message: Arc<str>,
+    },
 }
 
 impl MessageChunk for H2DataChunk {
@@ -124,7 +130,7 @@ impl H2DataChunk {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn stream_complete() -> Self {
         H2DataChunk::StreamComplete
     }
@@ -136,7 +142,9 @@ pub enum H2SendResult {
     DataSent,
     #[default]
     SendComplete,
-    SendError { message: String },
+    SendError {
+        message: String,
+    },
 }
 
 impl MessageChunk for H2SendResult {
@@ -161,13 +169,13 @@ impl MessageChunk for H2SendResult {
 
 impl H2SendResult {
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn data_sent() -> Self {
         H2SendResult::DataSent
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn send_complete() -> Self {
         H2SendResult::SendComplete
     }

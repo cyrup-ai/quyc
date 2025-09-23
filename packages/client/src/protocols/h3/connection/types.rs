@@ -4,13 +4,13 @@
 //! supporting both channel-based communication and legacy direct access
 //! for backwards compatibility during architectural transition.
 
-use std::sync::{Arc, Mutex};
 use crossbeam_channel::Receiver;
+use std::sync::{Arc, Mutex};
 
+use super::request_sender::H3RequestSender;
 use crate::error::HttpError;
 use crate::http::HttpChunk;
 use crate::protocols::core::{HttpVersion, TimeoutConfig};
-use super::request_sender::H3RequestSender;
 
 /// HTTP/3 connection wrapper supporting both direct and channel-based communication
 ///
@@ -45,11 +45,11 @@ impl H3Connection {
     /// # Arguments
     /// * `quic_conn` - QUIC connection for direct access (legacy compatibility)
     /// * `config` - Timeout configuration for requests
-    #[must_use] 
+    #[must_use]
     pub fn new(quic_conn: quiche::Connection, config: TimeoutConfig) -> Self {
         // Create channel for new architecture (with reasonable capacity)
         let (request_sender, _request_receiver) = H3RequestSender::new(1024);
-        
+
         Self {
             request_sender,
             config,
@@ -64,8 +64,12 @@ impl H3Connection {
     /// * `request_sender` - Channel sender for communicating with `H3ConnectionManager`
     /// * `config` - Timeout configuration for requests
     /// * `quic_conn` - QUIC connection for direct access
-    #[must_use] 
-    pub fn with_channel(request_sender: H3RequestSender, quic_conn: quiche::Connection, config: TimeoutConfig) -> Self {
+    #[must_use]
+    pub fn with_channel(
+        request_sender: H3RequestSender,
+        quic_conn: quiche::Connection,
+        config: TimeoutConfig,
+    ) -> Self {
         Self {
             request_sender,
             config,
@@ -75,13 +79,13 @@ impl H3Connection {
     }
 
     /// Get the HTTP version
-    #[must_use] 
+    #[must_use]
     pub fn version(&self) -> HttpVersion {
         HttpVersion::Http3
     }
 
     /// Get the timeout configuration
-    #[must_use] 
+    #[must_use]
     pub fn config(&self) -> &TimeoutConfig {
         &self.config
     }
@@ -91,14 +95,14 @@ impl H3Connection {
     pub fn request_sender(&self) -> &H3RequestSender {
         &self.request_sender
     }
-    
+
     /// Check if the H3Connection is healthy and can be reused
-    /// 
+    ///
     /// Performs lightweight health checks to determine connection viability:
     /// - Connection state validation
     /// - Timeout boundary checks  
     /// - Resource availability verification
-    /// 
+    ///
     /// # Returns
     /// True if connection is healthy and reusable, false otherwise
     #[must_use]
@@ -109,13 +113,15 @@ impl H3Connection {
             let is_established = quic_guard.is_established();
             let is_closed = quic_guard.is_closed();
             let is_draining = quic_guard.is_draining();
-            
+
             let healthy = is_established && !is_closed && !is_draining;
-            
+
             if !healthy {
-                tracing::debug!("HTTP/3 connection health: established={is_established}, closed={is_closed}, draining={is_draining}");
+                tracing::debug!(
+                    "HTTP/3 connection health: established={is_established}, closed={is_closed}, draining={is_draining}"
+                );
             }
-            
+
             healthy
         } else {
             // Mutex poisoned - consider connection unhealthy
@@ -158,7 +164,6 @@ impl H3Stream {
             response_rx,
         }
     }
-
 
     /// Get reference to the response receiver
     #[must_use]

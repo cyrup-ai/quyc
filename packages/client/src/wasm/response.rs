@@ -6,47 +6,47 @@
 use std::fmt;
 
 use bytes::Bytes;
-use ystream::prelude::*;
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Version};
 use serde::de::DeserializeOwned;
 use url::Url;
+use ystream::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
 use js_sys::{Array, ArrayBuffer, Uint8Array};
 #[cfg(target_arch = "wasm32")]
-use wasm_bindgen::prelude::*;
-#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use web_sys;
 
-use crate::http::response::{HttpResponse, HttpBodyChunk};
+use crate::http::response::{HttpBodyChunk, HttpResponse};
 use crate::telemetry::ClientStatsSnapshot;
 
 /// WASM-specific response wrapper that extends HttpResponse with browser capabilities
-/// 
+///
 /// This is the CANONICAL WasmResponse implementation that consolidates all
 /// WASM-specific response handling into a single, comprehensive type.
 pub struct WasmResponse {
     /// Core streaming response
     pub inner: HttpResponse,
-    
+
     /// WASM-specific data
     #[cfg(target_arch = "wasm32")]
     pub web_response: Option<web_sys::Response>,
     #[cfg(target_arch = "wasm32")]
     pub abort_controller: Option<web_sys::AbortController>,
-    
+
     /// Response URL
     pub url: Url,
-    
+
     /// WASM-specific metadata
     pub redirected: bool,
     pub response_type: String,
-    
+
     /// Error message for MessageChunk implementation
     pub error_message: Option<String>,
-    
+
     /// Non-WASM fallback
     #[cfg(not(target_arch = "wasm32"))]
     pub web_response: Option<String>,
@@ -101,20 +101,24 @@ impl WasmResponse {
     ) -> Result<Self, JsValue> {
         let status = StatusCode::from_u16(web_response.status())
             .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        
+
         let mut headers = HeaderMap::new();
-        
+
         // Extract headers from web response
         if let Ok(headers_iter) = web_response.headers().entries() {
             let mut iter = js_sys::try_iter(&headers_iter)?
                 .ok_or_else(|| JsValue::from_str("Headers iterator failed"))?;
-            
+
             while let Some(entry) = iter.next()? {
                 if let Ok(array) = entry.dyn_into::<js_sys::Array>() {
                     if array.length() >= 2 {
-                        if let (Some(key), Some(value)) = (array.get(0).as_string(), array.get(1).as_string()) {
-                            if let (Ok(header_name), Ok(header_value)) = 
-                                (key.parse::<http::HeaderName>(), value.parse::<http::HeaderValue>()) {
+                        if let (Some(key), Some(value)) =
+                            (array.get(0).as_string(), array.get(1).as_string())
+                        {
+                            if let (Ok(header_name), Ok(header_value)) = (
+                                key.parse::<http::HeaderName>(),
+                                value.parse::<http::HeaderValue>(),
+                            ) {
                                 headers.insert(header_name, header_value);
                             }
                         }
@@ -125,7 +129,7 @@ impl WasmResponse {
 
         // Create response chunks from web response body
         let response_chunks = Self::create_chunks_from_web_response(&web_response)?;
-        
+
         let http_response = HttpResponse::from_http2_response(
             status,
             headers,
@@ -158,27 +162,27 @@ impl WasmResponse {
         web_response: &web_sys::Response,
     ) -> AsyncStream<HttpBodyChunk, 1024> {
         let body = web_response.body();
-        
+
         if let Some(readable_stream) = body {
             let reader = readable_stream.get_reader();
-            
+
             AsyncStream::with_channel(move |sender| {
                 use std::sync::Arc;
                 use std::sync::atomic::{AtomicU64, Ordering};
-                
+
                 // Create shared offset tracker
                 let offset_tracker = Arc::new(AtomicU64::new(0));
-                
+
                 // Use callback-based stream reading instead of Future-based approach
                 fn read_next_chunk(
-                    reader: web_sys::ReadableStreamDefaultReader, 
+                    reader: web_sys::ReadableStreamDefaultReader,
                     sender: ystream::AsyncStreamSender<HttpBodyChunk>,
-                    offset_tracker: Arc<AtomicU64>
+                    offset_tracker: Arc<AtomicU64>,
                 ) {
                     use wasm_bindgen::prelude::*;
-                    
+
                     let read_promise = reader.read();
-                    
+
                     let success_callback = Closure::once_into_js({
                         let reader = reader.clone();
                         let sender = sender.clone();
@@ -187,61 +191,75 @@ impl WasmResponse {
                             let chunk_obj = match chunk.dyn_into::<js_sys::Object>() {
                                 Ok(obj) => obj,
                                 Err(_) => {
-                                    emit!(sender, HttpBodyChunk::bad_chunk("Failed to convert chunk to Object".to_string()));
+                                    emit!(
+                                        sender,
+                                        HttpBodyChunk::bad_chunk(
+                                            "Failed to convert chunk to Object".to_string()
+                                        )
+                                    );
                                     return;
                                 }
                             };
-                            
+
                             // Check if done
                             let done = js_sys::Reflect::get(&chunk_obj, &JsValue::from_str("done"))
                                 .unwrap_or(JsValue::FALSE)
                                 .as_bool()
                                 .unwrap_or(false);
-                            
+
                             if done {
                                 // Emit final chunk with current offset
                                 let final_offset = offset_tracker.load(Ordering::Acquire);
-                                emit!(sender, HttpBodyChunk::new(
-                                    Bytes::new(),
-                                    final_offset,
-                                    true // is_final
-                                ));
+                                emit!(
+                                    sender,
+                                    HttpBodyChunk::new(
+                                        Bytes::new(),
+                                        final_offset,
+                                        true // is_final
+                                    )
+                                );
                                 return;
                             }
-                            
+
                             // Get value
-                            if let Ok(value) = js_sys::Reflect::get(&chunk_obj, &JsValue::from_str("value")) {
+                            if let Ok(value) =
+                                js_sys::Reflect::get(&chunk_obj, &JsValue::from_str("value"))
+                            {
                                 if let Ok(uint8_array) = value.dyn_into::<js_sys::Uint8Array>() {
                                     let mut bytes = vec![0; uint8_array.length() as usize];
                                     uint8_array.copy_to(&mut bytes);
-                                    
+
                                     // Get current offset and update atomically
-                                    let current_offset = offset_tracker.fetch_add(
-                                        bytes.len() as u64,
-                                        Ordering::SeqCst
+                                    let current_offset = offset_tracker
+                                        .fetch_add(bytes.len() as u64, Ordering::SeqCst);
+
+                                    emit!(
+                                        sender,
+                                        HttpBodyChunk::new(
+                                            Bytes::from(bytes),
+                                            current_offset,
+                                            false // is_final
+                                        )
                                     );
-                                    
-                                    emit!(sender, HttpBodyChunk::new(
-                                        Bytes::from(bytes),
-                                        current_offset,
-                                        false // is_final
-                                    ));
                                 }
                             }
-                            
+
                             // Read next chunk recursively
                             read_next_chunk(reader, sender, offset_tracker);
                         }
                     });
-                    
+
                     let error_callback = Closure::once_into_js(move |_error: JsValue| {
-                        emit!(sender, HttpBodyChunk::bad_chunk("Stream read error".to_string()));
+                        emit!(
+                            sender,
+                            HttpBodyChunk::bad_chunk("Stream read error".to_string())
+                        );
                     });
-                    
+
                     // Use native JavaScript Promise.then() method
                     let _ = read_promise.then2(&success_callback, &error_callback);
                 }
-                
+
                 // Start reading the first chunk
                 read_next_chunk(reader, sender, offset_tracker);
             })
@@ -264,7 +282,8 @@ impl WasmResponse {
     /// Get the headers - NOTE: This requires consuming the headers stream
     #[inline]
     pub fn headers(&mut self) -> HeaderMap {
-        self.inner.collect_headers()
+        self.inner
+            .collect_headers()
             .unwrap_or_default()
             .into_iter()
             .fold(HeaderMap::new(), |mut map, header| {
@@ -369,7 +388,9 @@ impl WasmResponse {
     #[cfg(target_arch = "wasm32")]
     /// Clone the web response (if available)
     pub fn clone_web_response(&self) -> Option<web_sys::Response> {
-        self.web_response.as_ref().and_then(|resp| resp.clone().ok())
+        self.web_response
+            .as_ref()
+            .and_then(|resp| resp.clone().ok())
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -411,7 +432,7 @@ impl WasmResponse {
         T: Send + 'static,
     {
         use ystream::AsyncStream;
-        
+
         AsyncStream::with_channel(move |sender| {
             // Transform the body stream - use thread executor for async
             ystream::thread_pool::global_executor().execute(move || {
@@ -435,7 +456,7 @@ impl WasmResponse {
         F: Fn(&HttpBodyChunk) -> bool + Send + 'static,
     {
         use ystream::AsyncStream;
-        
+
         AsyncStream::with_channel(move |sender| {
             // Filter the body stream - use thread executor for async
             ystream::thread_pool::global_executor().execute(move || {
@@ -540,11 +561,14 @@ impl WasmResponseBuilder {
     pub fn build_with_bytes(self, body: Vec<u8>) -> WasmResponse {
         let chunks = AsyncStream::with_channel(move |sender| {
             if !body.is_empty() {
-                ystream::emit!(sender, HttpBodyChunk::new(
-                    Bytes::from(body),
-                    0, // offset
-                    true, // is_final
-                ));
+                ystream::emit!(
+                    sender,
+                    HttpBodyChunk::new(
+                        Bytes::from(body),
+                        0,    // offset
+                        true, // is_final
+                    )
+                );
             }
         });
 
@@ -565,13 +589,10 @@ impl WasmResponseBuilder {
 impl ystream::prelude::MessageChunk for WasmResponse {
     fn bad_chunk(error: String) -> Self {
         use http::StatusCode;
-        
+
         // Create an error HttpResponse
-        let error_response = HttpResponse::error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            error.clone(),
-        );
-            
+        let error_response = HttpResponse::error(StatusCode::INTERNAL_SERVER_ERROR, error.clone());
+
         WasmResponse {
             inner: error_response,
             #[cfg(target_arch = "wasm32")]
@@ -585,19 +606,26 @@ impl ystream::prelude::MessageChunk for WasmResponse {
                     // Absolute last resort - return a synthetic URL
                     url::Url::parse("data:text/plain,url-error").unwrap_or_else(|data_error| {
                         log::error!("WASM response data URL failed: {}", data_error);
-                        url::Url::parse("http://127.0.0.1/url-error").unwrap_or_else(|final_error| {
-                            log::error!("All WASM response URL parsing failed: {}", final_error);
-                            // Return a working URL that will fail gracefully during connection
-                            url::Url::parse("http://localhost/").unwrap_or_else(|_| {
-                                // If even basic localhost fails, the URL system is completely broken
-                                // Create a file URL as final fallback
-                                url::Url::from_file_path("/url-error").unwrap_or_else(|()| {
-                                    // Complete system failure - log and exit gracefully
-                                    log::error!("Critical: URL parsing system completely broken");
-                                    std::process::exit(1)
+                        url::Url::parse("http://127.0.0.1/url-error").unwrap_or_else(
+                            |final_error| {
+                                log::error!(
+                                    "All WASM response URL parsing failed: {}",
+                                    final_error
+                                );
+                                // Return a working URL that will fail gracefully during connection
+                                url::Url::parse("http://localhost/").unwrap_or_else(|_| {
+                                    // If even basic localhost fails, the URL system is completely broken
+                                    // Create a file URL as final fallback
+                                    url::Url::from_file_path("/url-error").unwrap_or_else(|()| {
+                                        // Complete system failure - log and exit gracefully
+                                        log::error!(
+                                            "Critical: URL parsing system completely broken"
+                                        );
+                                        std::process::exit(1)
+                                    })
                                 })
-                            })
-                        })
+                            },
+                        )
                     })
                 })
             }),
@@ -610,7 +638,9 @@ impl ystream::prelude::MessageChunk for WasmResponse {
     }
 
     fn is_error(&self) -> bool {
-        self.error_message.is_some() || self.inner.status().is_client_error() || self.inner.status().is_server_error()
+        self.error_message.is_some()
+            || self.inner.status().is_client_error()
+            || self.inner.status().is_server_error()
     }
 
     fn error(&self) -> Option<&str> {

@@ -51,9 +51,9 @@ impl Resolve for DnsResolverWithOverridesImpl {
 
 /// Resolve a hostname to socket addresses with port and preference handling.
 /// Zero-allocation implementation using arrayvec for bounded address storage.
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error if the hostname cannot be resolved or no addresses are found.
 pub fn resolve_host_to_addrs(
     hostname: &str,
@@ -121,9 +121,9 @@ pub fn is_ip_address(hostname: &str) -> bool {
 
 /// Create socket address from IP literal and port.
 /// Zero-allocation helper for IP address parsing.
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error if the IP literal cannot be parsed as a valid IP address.
 pub fn socket_addr_from_ip_literal(ip_literal: &str, port: u16) -> Result<SocketAddr, String> {
     match ip_literal.parse::<IpAddr>() {
@@ -134,9 +134,9 @@ pub fn socket_addr_from_ip_literal(ip_literal: &str, port: u16) -> Result<Socket
 
 /// Validate hostname format according to RFC standards.
 /// Basic validation for security and correctness.
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error if the hostname is invalid (empty, too long, contains invalid characters, etc.).
 pub fn validate_hostname(hostname: &str) -> Result<(), String> {
     if hostname.is_empty() {

@@ -1,12 +1,14 @@
 //! Tests for timeout handler implementation
-//! 
+//!
 //! Extracted from src/jsonpath/core_evaluator/evaluator/timeout_handler.rs
 //! Tests timeout protection for JSONPath evaluation
 
-use std::time::Duration;
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::core_types::CoreJsonPathEvaluator;
-use quyc_client::jsonpath::core_evaluator::evaluator::timeout_handler::{TimeoutHandler, TimeoutConfig};
+use quyc_client::jsonpath::core_evaluator::evaluator::timeout_handler::{
+    TimeoutConfig, TimeoutHandler,
+};
+use serde_json::json;
+use std::time::Duration;
 
 #[test]
 fn test_timeout_config_default() {
@@ -29,7 +31,9 @@ fn test_timeout_config_custom() {
 fn test_is_potentially_slow() {
     assert!(TimeoutHandler::is_potentially_slow("$..book"));
     assert!(TimeoutHandler::is_potentially_slow("$.store.*"));
-    assert!(TimeoutHandler::is_potentially_slow("$.store.book[?(@.price < 10)]"));
+    assert!(TimeoutHandler::is_potentially_slow(
+        "$.store.book[?(@.price < 10)]"
+    ));
     assert!(TimeoutHandler::is_potentially_slow("$.store.book[1:3]"));
     assert!(TimeoutHandler::is_potentially_slow("$.a[0].b[1].c[2].d[3]"));
 
@@ -42,16 +46,31 @@ fn test_estimate_complexity() {
     assert_eq!(TimeoutHandler::estimate_complexity("$.simple"), 1);
     assert_eq!(TimeoutHandler::estimate_complexity("$..book"), 51); // 1 + 50
     assert_eq!(TimeoutHandler::estimate_complexity("$.store.*"), 11); // 1 + 10
-    assert_eq!(TimeoutHandler::estimate_complexity("$.book[?(@.price)]"), 23); // 1 + 20 + 2
+    assert_eq!(
+        TimeoutHandler::estimate_complexity("$.book[?(@.price)]"),
+        23
+    ); // 1 + 20 + 2
     assert_eq!(TimeoutHandler::estimate_complexity("$.book[1:3]"), 8); // 1 + 5 + 2
 }
 
 #[test]
 fn test_recommended_timeout() {
-    assert_eq!(TimeoutHandler::recommended_timeout("$.simple"), Duration::from_millis(100));
-    assert_eq!(TimeoutHandler::recommended_timeout("$.store.*"), Duration::from_millis(500));
-    assert_eq!(TimeoutHandler::recommended_timeout("$..book"), Duration::from_millis(1000));
-    assert_eq!(TimeoutHandler::recommended_timeout("$..*[?(@.price > 10)]"), Duration::from_millis(2000));
+    assert_eq!(
+        TimeoutHandler::recommended_timeout("$.simple"),
+        Duration::from_millis(100)
+    );
+    assert_eq!(
+        TimeoutHandler::recommended_timeout("$.store.*"),
+        Duration::from_millis(500)
+    );
+    assert_eq!(
+        TimeoutHandler::recommended_timeout("$..book"),
+        Duration::from_millis(1000)
+    );
+    assert_eq!(
+        TimeoutHandler::recommended_timeout("$..*[?(@.price > 10)]"),
+        Duration::from_millis(2000)
+    );
 }
 
 #[test]

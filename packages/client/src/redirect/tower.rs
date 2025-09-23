@@ -76,9 +76,7 @@ impl TowerRedirectPolicy {
                 Ok(ActionKind::Follow)
             }
             ActionKind::Stop => Ok(ActionKind::Stop),
-            ActionKind::Error(e) => {
-                Err(crate::Error::redirect(format!("Redirect error: {e}")))
-            }
+            ActionKind::Error(e) => Err(crate::Error::redirect(format!("Redirect error: {e}"))),
         }
     }
 
@@ -90,7 +88,8 @@ impl TowerRedirectPolicy {
             remove_sensitive_headers(headers, &next_url, &self.urls);
             if self.referer
                 && let Some(previous_url) = self.urls.last()
-                && let Some(v) = make_referer(&next_url, previous_url) {
+                && let Some(v) = make_referer(&next_url, previous_url)
+            {
                 headers.insert(REFERER, v);
             }
         }

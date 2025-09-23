@@ -10,7 +10,7 @@ use crate::prelude::HttpChunk;
 
 impl H3Stream {
     /// Convert to `AsyncStream` for ystream integration
-    #[must_use] 
+    #[must_use]
     pub fn into_stream(self) -> AsyncStream<HttpChunk, 1024> {
         let stream_id = self.stream_id;
         let response_rx = self.response_rx;

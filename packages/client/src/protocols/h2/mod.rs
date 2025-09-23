@@ -7,8 +7,8 @@ pub mod adapter;
 pub mod chunks;
 pub mod connection;
 pub mod implementation;
-pub mod streaming;
 pub mod strategy;
+pub mod streaming;
 pub mod sync_stream;
 
 pub use adapter::execute_h2_request;

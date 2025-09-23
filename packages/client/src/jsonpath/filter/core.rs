@@ -15,7 +15,7 @@ use crate::jsonpath::error::{JsonPathResult, deserialization_error};
 pub const MISSING_PROPERTY_CONTEXT: &str = "__MISSING_PROPERTY__";
 
 /// Check if a value is truthy for filter evaluation
-#[must_use] 
+#[must_use]
 pub fn is_truthy(value: &serde_json::Value) -> bool {
     match value {
         serde_json::Value::Null => false,
@@ -43,8 +43,8 @@ pub fn evaluate_jsonpath_selectors(
         Err(e) => Err(deserialization_error(
             "selector evaluation failed".to_string(),
             e.to_string(),
-            "JSONPath selectors"
-        ))
+            "JSONPath selectors",
+        )),
     }
 }
 use crate::jsonpath::functions::FunctionEvaluator;

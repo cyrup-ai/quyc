@@ -1,5 +1,5 @@
 //! Tests for core types implementation
-//! 
+//!
 //! Extracted from src/jsonpath/core_evaluator/evaluator/core_types.rs
 //! Tests core JSONPath evaluator types
 
@@ -7,7 +7,8 @@ use quyc_client::jsonpath::core_evaluator::evaluator::core_types::CoreJsonPathEv
 
 #[test]
 fn test_evaluator_creation() {
-    let evaluator = CoreJsonPathEvaluator::new("$.store.book[0]").expect("Failed to create evaluator");
+    let evaluator =
+        CoreJsonPathEvaluator::new("$.store.book[0]").expect("Failed to create evaluator");
     assert_eq!(evaluator.expression(), "$.store.book[0]");
     assert!(!evaluator.selectors().is_empty());
 }

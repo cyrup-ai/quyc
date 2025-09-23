@@ -7,10 +7,10 @@
 
 use bytes::Bytes;
 
-use crate::builder::core::{BodyNotSet, BodySet, QuycBuilder, ContentType};
+use crate::builder::body_data::IntoBodyData;
+use crate::builder::core::{BodyNotSet, BodySet, ContentType, QuycBuilder};
 use crate::builder::form_data::IntoFormData;
 use crate::builder::json_data::IntoJsonData;
-use crate::builder::body_data::IntoBodyData;
 
 impl QuycBuilder<BodyNotSet> {
     /// Set the request body with automatic serialization
@@ -51,7 +51,7 @@ impl QuycBuilder<BodyNotSet> {
     #[must_use]
     pub fn body<T: IntoBodyData>(self, data: T) -> QuycBuilder<BodySet> {
         let (bytes, content_type) = data.into_body_data();
-        
+
         if self.debug_enabled {
             log::debug!(
                 "HTTP3 Builder: Set request body ({} bytes, content-type: {:?})",
@@ -60,7 +60,8 @@ impl QuycBuilder<BodyNotSet> {
             );
         }
 
-        let request = self.request
+        let request = self
+            .request
             .header("content-type", content_type.as_str())
             .body_bytes(bytes);
 
@@ -72,10 +73,6 @@ impl QuycBuilder<BodyNotSet> {
             chunk_handler: self.chunk_handler,
         }
     }
-
-
-
-
 
     /// Set JSON content type and body (instance method)
     ///
@@ -113,7 +110,8 @@ impl QuycBuilder<BodyNotSet> {
                     );
                 }
 
-                let request = self.request
+                let request = self
+                    .request
                     .header("content-type", content_type.as_str())
                     .body_bytes(bytes);
 
@@ -124,14 +122,15 @@ impl QuycBuilder<BodyNotSet> {
                     debug_enabled: self.debug_enabled,
                     chunk_handler: self.chunk_handler,
                 }
-            },
+            }
             Err(e) => {
                 // Log error and return empty body (graceful degradation)
                 if self.debug_enabled {
                     log::error!("HTTP3 Builder: JSON serialization failed: {e}");
                 }
-                
-                let request = self.request
+
+                let request = self
+                    .request
                     .header("content-type", ContentType::ApplicationJson.as_str())
                     .body_bytes(Bytes::new());
 
@@ -200,7 +199,8 @@ impl QuycBuilder<BodyNotSet> {
                     );
                 }
 
-                let request = self.request
+                let request = self
+                    .request
                     .header("content-type", content_type.as_str())
                     .body_bytes(bytes);
 
@@ -211,15 +211,19 @@ impl QuycBuilder<BodyNotSet> {
                     debug_enabled: self.debug_enabled,
                     chunk_handler: self.chunk_handler,
                 }
-            },
+            }
             Err(form_error) => {
                 // Handle form errors gracefully - create empty body builder
                 if self.debug_enabled {
                     log::warn!("HTTP3 Builder: Form data conversion failed: {form_error}");
                 }
 
-                let request = self.request
-                    .header("content-type", ContentType::ApplicationFormUrlEncoded.as_str())
+                let request = self
+                    .request
+                    .header(
+                        "content-type",
+                        ContentType::ApplicationFormUrlEncoded.as_str(),
+                    )
                     .body_bytes(Bytes::new());
 
                 QuycBuilder {
@@ -232,9 +236,4 @@ impl QuycBuilder<BodyNotSet> {
             }
         }
     }
-
-
-
-
 }
-

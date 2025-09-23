@@ -3,9 +3,9 @@
 //! Comprehensive test suite covering all safe parsing functionality
 //! including resource limits, UTF-8 handling, and buffer operations.
 
+use quyc_client::jsonpath::safe_parsing::buffer::*;
 use quyc_client::jsonpath::safe_parsing::context::*;
 use quyc_client::jsonpath::safe_parsing::utf8::*;
-use quyc_client::jsonpath::safe_parsing::buffer::*;
 
 #[test]
 fn test_nesting_depth_limits() {
@@ -43,8 +43,7 @@ fn test_utf8_recovery_strategies() {
 
     // Strict mode should fail on invalid UTF-8
     assert!(
-        Utf8Handler::validate_utf8_with_recovery(valid_utf8, Utf8RecoveryStrategy::Strict)
-            .is_ok()
+        Utf8Handler::validate_utf8_with_recovery(valid_utf8, Utf8RecoveryStrategy::Strict).is_ok()
     );
     assert!(
         Utf8Handler::validate_utf8_with_recovery(invalid_utf8, Utf8RecoveryStrategy::Strict)

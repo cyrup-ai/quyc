@@ -9,7 +9,7 @@ pub enum H3Error {
     #[error("QUIC configuration error: {0}")]
     Configuration(String),
     #[error("QUIC connection error: {0}")]
-    Connection(String), 
+    Connection(String),
     #[error("HTTP/3 protocol error: {0}")]
     Protocol(String),
     #[error("Network error: {0}")]
@@ -29,9 +29,12 @@ pub enum H3Error {
 impl From<quiche::Error> for H3Error {
     fn from(err: quiche::Error) -> Self {
         match err {
-            quiche::Error::InvalidFrame | quiche::Error::InvalidStreamState(_) | 
-            quiche::Error::InvalidTransportParam => Self::Protocol(err.to_string()),
-            quiche::Error::FlowControl | quiche::Error::StreamLimit => Self::Connection(err.to_string()),
+            quiche::Error::InvalidFrame
+            | quiche::Error::InvalidStreamState(_)
+            | quiche::Error::InvalidTransportParam => Self::Protocol(err.to_string()),
+            quiche::Error::FlowControl | quiche::Error::StreamLimit => {
+                Self::Connection(err.to_string())
+            }
             _ => Self::Internal(err.to_string()),
         }
     }
@@ -40,10 +43,20 @@ impl From<quiche::Error> for H3Error {
 impl From<H3Error> for crate::error::HttpError {
     fn from(err: H3Error) -> Self {
         match err {
-            H3Error::Network(msg) | H3Error::QuicSubsystemFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Connect).with(msg),
-            H3Error::Timeout(msg) => crate::error::HttpError::new(crate::error::Kind::Timeout).with(msg),
-            H3Error::Configuration(msg) | H3Error::QuicConfigUnavailable(msg) | H3Error::QuicInitializationFailure(msg) => crate::error::HttpError::new(crate::error::Kind::Builder).with(msg),
-            H3Error::Internal(msg) => crate::error::HttpError::new(crate::error::Kind::Stream).with(msg),
+            H3Error::Network(msg) | H3Error::QuicSubsystemFailure(msg) => {
+                crate::error::HttpError::new(crate::error::Kind::Connect).with(msg)
+            }
+            H3Error::Timeout(msg) => {
+                crate::error::HttpError::new(crate::error::Kind::Timeout).with(msg)
+            }
+            H3Error::Configuration(msg)
+            | H3Error::QuicConfigUnavailable(msg)
+            | H3Error::QuicInitializationFailure(msg) => {
+                crate::error::HttpError::new(crate::error::Kind::Builder).with(msg)
+            }
+            H3Error::Internal(msg) => {
+                crate::error::HttpError::new(crate::error::Kind::Stream).with(msg)
+            }
             _ => crate::error::HttpError::new(crate::error::Kind::Request).with(err.to_string()),
         }
     }

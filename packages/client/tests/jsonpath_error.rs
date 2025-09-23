@@ -36,8 +36,7 @@ mod error_tests {
 
     #[test]
     fn test_serde_json_error_conversion() {
-        let json_err = serde_json::from_str::<i32>("invalid json")
-            .expect_err("Should error");
+        let json_err = serde_json::from_str::<i32>("invalid json").expect_err("Should error");
         let path_err: JsonPathError = json_err.into();
 
         assert!(matches!(path_err, JsonPathError::JsonParseError { .. }));

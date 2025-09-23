@@ -87,11 +87,7 @@ pub(crate) fn parse_character_token(
 }
 
 /// Parse identifier or keyword token
-fn parse_identifier(
-    parser: &mut ExpressionParser,
-    chars: &[char],
-    mut i: usize,
-) -> usize {
+fn parse_identifier(parser: &mut ExpressionParser, chars: &[char], mut i: usize) -> usize {
     let start = i;
     while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
         i += 1;

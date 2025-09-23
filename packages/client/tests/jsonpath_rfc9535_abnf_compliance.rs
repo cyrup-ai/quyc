@@ -972,7 +972,8 @@ mod ijson_number_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -1068,7 +1069,8 @@ mod wellformedness_tests {
         ];
 
         for (query, should_execute) in semantic_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let _results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -1287,7 +1289,8 @@ mod wellformedness_tests {
             );
 
             // Verify the expression can execute
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1354,7 +1357,8 @@ mod wellformedness_tests {
             );
 
             // Verify the expression can execute
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

@@ -207,7 +207,7 @@ mod count_function_tests {
 
         let filter_expr = "$.data[?count(@.items[*]) == 0]";
         let mut stream = JsonArrayStream::<serde_json::Value>::new(filter_expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -338,7 +338,7 @@ mod match_function_tests {
         let expr = format!("$.items[?match(@.email, '{}')]", email_pattern);
 
         let mut stream = JsonArrayStream::<serde_json::Value>::new(&expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -402,14 +402,14 @@ mod search_function_tests {
         // Test search() - should find partial matches (2 results)
         let search_expr = "$.items[?search(@.text, 'target')]";
         let mut search_stream = JsonArrayStream::<serde_json::Value>::new(search_expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let searchresults: Vec<_> = search_stream.process_chunk_sync(&chunk);
 
         // Test match() - should only find exact matches (1 result)
         let match_expr = "$.items[?match(@.text, 'target')]";
         let mut match_stream = JsonArrayStream::<serde_json::Value>::new(match_expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let matchresults: Vec<_> = match_stream.process_chunk_sync(&chunk);
 
@@ -442,7 +442,7 @@ mod value_function_tests {
         // Test value() function execution
         let expr = "$.config[?value(@.timeout) > 20]";
         let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -488,7 +488,7 @@ mod value_function_tests {
         // This tests value() behavior on truly empty results
         let expr = "$.data[?value(@.nonexistent) == null]";
         let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -551,7 +551,7 @@ mod function_error_tests {
         // This is a valid nested function call per RFC
         let expr = "$.items[?length(@.text) > 5]"; // Using length in comparison
         let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
-                .expect("Valid JSONPath expression should compile successfully");
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);

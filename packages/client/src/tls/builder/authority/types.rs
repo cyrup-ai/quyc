@@ -48,16 +48,16 @@ pub enum CaSource {
 
 impl CertificateAuthority {
     /// Check if the certificate authority is currently valid
-    #[must_use] 
+    #[must_use]
     pub fn is_valid(&self) -> bool {
         let now = SystemTime::now();
         now >= self.metadata.valid_from && now <= self.metadata.valid_until
     }
 
     /// Get duration until expiry
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `TlsError::CertificateExpired` if the certificate authority has already expired.
     pub fn expires_in(&self) -> Result<Duration, TlsError> {
         let now = SystemTime::now();
@@ -69,33 +69,45 @@ impl CertificateAuthority {
     /// Check if this CA can sign certificates for the given domain
     pub fn can_sign_for_domain(&self, domain: &str) -> bool {
         use crate::tls::certificate::parsing::{parse_certificate_from_pem, verify_hostname};
-        
+
         if !self.is_valid() {
             return false;
         }
-        
+
         // Parse CA certificate to check constraints
         let ca_cert = match parse_certificate_from_pem(&self.certificate_pem) {
             Ok(cert) => cert,
             Err(e) => {
-                tracing::error!("Failed to parse CA certificate for domain validation: {}", e);
+                tracing::error!(
+                    "Failed to parse CA certificate for domain validation: {}",
+                    e
+                );
                 return false;
             }
         };
-        
+
         // Check if this is a proper CA
         if !ca_cert.is_ca {
-            tracing::warn!("Certificate is not marked as CA, cannot sign for domain: {}", domain);
+            tracing::warn!(
+                "Certificate is not marked as CA, cannot sign for domain: {}",
+                domain
+            );
             return false;
         }
-        
+
         // Delegate to existing hostname verification logic
         // If the CA certificate itself can validate this domain, then it can sign for it
         if let Ok(()) = verify_hostname(&ca_cert, domain) {
-            tracing::debug!("CA can sign for domain '{}' - matches CA constraints", domain);
+            tracing::debug!(
+                "CA can sign for domain '{}' - matches CA constraints",
+                domain
+            );
             true
         } else {
-            tracing::warn!("CA certificate cannot sign for domain '{}' - no matching constraints", domain);
+            tracing::warn!(
+                "CA certificate cannot sign for domain '{}' - no matching constraints",
+                domain
+            );
             false
         }
     }

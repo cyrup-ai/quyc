@@ -13,8 +13,12 @@ pub(crate) fn validate_destination_address(addr: &SocketAddr) -> Result<(), Stri
             match octets {
                 // Block reserved addresses first
                 [0, _, _, _] => Err("Reserved 0.0.0.0/8 network not allowed".to_string()),
-                [169, 254, _, _] => Err("Link-local 169.254.0.0/16 network not allowed".to_string()),
-                [224..=239, _, _, _] => Err("Multicast addresses not allowed for HTTP/3".to_string()),
+                [169, 254, _, _] => {
+                    Err("Link-local 169.254.0.0/16 network not allowed".to_string())
+                }
+                [224..=239, _, _, _] => {
+                    Err("Multicast addresses not allowed for HTTP/3".to_string())
+                }
                 [240..=255, _, _, _] => Err("Reserved class E addresses not allowed".to_string()),
                 // Allow all other addresses (localhost, private networks, public addresses)
                 _ => Ok(()),

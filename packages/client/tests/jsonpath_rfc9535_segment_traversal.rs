@@ -184,7 +184,8 @@ mod descendant_ordering_tests {
         ];
 
         for (expr, _description) in descendant_cases {
-            let _stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let _stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let _chunk = Bytes::from(json_data.clone());
             let mut results = Vec::new();
@@ -192,7 +193,8 @@ mod descendant_ordering_tests {
             // Collect results multiple times to verify ordering consistency
             for iteration in 0..3 {
                 let chunk = Bytes::from(json_data.clone());
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let iteration_results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -250,7 +252,8 @@ mod descendant_ordering_tests {
 
         let json_data = serde_json::to_string(&nested_data).expect("Valid JSON");
 
-        let mut stream = JsonArrayStream::<TestStringValue>::new("$..target").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestStringValue>::new("$..target")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -293,7 +296,8 @@ mod descendant_ordering_tests {
         ];
 
         for (expr, _description) in test_cases {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -327,7 +331,8 @@ mod descendant_ordering_tests {
 
         let json_data = serde_json::to_string(&mixed_data).expect("Valid JSON");
 
-        let mut stream = JsonArrayStream::<TestJsonValue>::new("$..type").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestJsonValue>::new("$..type")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -372,7 +377,8 @@ mod array_object_traversal_tests {
 
         let json_data = serde_json::to_string(&array_data).expect("Valid JSON");
 
-        let mut stream = JsonArrayStream::<TestJsonValue>::new("$.arrays[*].index").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestJsonValue>::new("$.arrays[*].index")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -402,7 +408,8 @@ mod array_object_traversal_tests {
 
         let json_data = serde_json::to_string(&object_data).expect("Valid JSON");
 
-        let mut stream = JsonArrayStream::<TestJsonValue>::new("$.objects.*.order").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestJsonValue>::new("$.objects.*.order")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -462,7 +469,8 @@ mod array_object_traversal_tests {
         ];
 
         for (expr, _description) in test_cases {
-            let mut stream = JsonArrayStream::<TestStringValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestStringValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -503,7 +511,8 @@ mod array_object_traversal_tests {
 
         let json_data = serde_json::to_string(&mixed_structure).expect("Valid JSON");
 
-        let mut stream = JsonArrayStream::<TestJsonValue>::new("$.mixed.*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestJsonValue>::new("$.mixed.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -559,7 +568,8 @@ mod non_deterministic_tests {
 
         let json_data = serde_json::to_string(&object_data).expect("Valid JSON");
 
-        let mut stream = JsonArrayStream::<TestStringValue>::new("$.properties.*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestStringValue>::new("$.properties.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data.clone());
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -570,7 +580,8 @@ mod non_deterministic_tests {
         let first_order = results.clone();
 
         // Execute the same query again to verify consistency
-        let mut stream2 = JsonArrayStream::<TestStringValue>::new("$.properties.*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream2 = JsonArrayStream::<TestStringValue>::new("$.properties.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let secondresults: Vec<_> = stream2.process_chunk_sync(&chunk);
@@ -618,7 +629,8 @@ mod non_deterministic_tests {
         let mut all_executions = Vec::new();
 
         for execution in 0..5 {
-            let mut stream = JsonArrayStream::<TestStringValue>::new("$..id").expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestStringValue>::new("$..id")
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -674,7 +686,8 @@ mod non_deterministic_tests {
         let json_data = serde_json::to_string(&comparison_data).expect("Valid JSON");
 
         // Test wildcard selection
-        let mut wildcard_stream = JsonArrayStream::<TestJsonValue>::new("$.data.*").expect("Valid JSONPath expression should compile successfully");
+        let mut wildcard_stream = JsonArrayStream::<TestJsonValue>::new("$.data.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data.clone());
         let wildcardresults: Vec<_> = wildcard_stream.process_chunk_sync(&chunk);
@@ -684,7 +697,8 @@ mod non_deterministic_tests {
 
         let mut explicitresults = Vec::new();
         for expr in explicit_expressions {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -738,8 +752,10 @@ mod member_name_shorthand_tests {
         ];
 
         for (dot_expr, bracket_expr, _description) in equivalence_cases {
-            let mut dot_stream = JsonArrayStream::<TestStringValue>::new(dot_expr).expect("Valid JSONPath expression should compile successfully");
-            let mut bracket_stream = JsonArrayStream::<TestStringValue>::new(bracket_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut dot_stream = JsonArrayStream::<TestStringValue>::new(dot_expr)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut bracket_stream = JsonArrayStream::<TestStringValue>::new(bracket_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let dotresults: Vec<_> = dot_stream.process_chunk_sync(&chunk);
@@ -786,7 +802,8 @@ mod member_name_shorthand_tests {
         ];
 
         for (bracket_expr, _description) in bracket_only_cases {
-            let mut stream = JsonArrayStream::<TestStringValue>::new(bracket_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestStringValue>::new(bracket_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -836,8 +853,10 @@ mod member_name_shorthand_tests {
         ];
 
         for (dot_expr, bracket_expr, _description) in nested_equivalence_cases {
-            let mut dot_stream = JsonArrayStream::<TestJsonValue>::new(dot_expr).expect("Valid JSONPath expression should compile successfully");
-            let mut bracket_stream = JsonArrayStream::<TestJsonValue>::new(bracket_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut dot_stream = JsonArrayStream::<TestJsonValue>::new(dot_expr)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut bracket_stream = JsonArrayStream::<TestJsonValue>::new(bracket_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let dotresults: Vec<_> = dot_stream.process_chunk_sync(&chunk);
@@ -885,7 +904,8 @@ mod member_name_shorthand_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestStringValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestStringValue>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -940,7 +960,8 @@ mod consistency_tests {
 
             // Execute the same query multiple times
             for execution in 0..3 {
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data.clone());
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -997,8 +1018,10 @@ mod consistency_tests {
         ];
 
         for ((expr1, expr2), _description) in equivalent_pairs {
-            let mut stream1 = JsonArrayStream::<TestJsonValue>::new(expr1).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<TestJsonValue>::new(expr2).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<TestJsonValue>::new(expr1)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<TestJsonValue>::new(expr2)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results1: Vec<_> = stream1.process_chunk_sync(&chunk);
@@ -1046,7 +1069,8 @@ mod consistency_tests {
         let json_data = serde_json::to_string(&determinism_data).expect("Valid JSON");
 
         // Array traversal should be deterministic (index order)
-        let mut array_stream = JsonArrayStream::<serde_json::Value>::new("$.arrays[*].index").expect("Valid JSONPath expression should compile successfully");
+        let mut array_stream = JsonArrayStream::<serde_json::Value>::new("$.arrays[*].index")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data.clone());
         let arrayresults: Vec<_> = array_stream.process_chunk_sync(&chunk);
@@ -1063,7 +1087,8 @@ mod consistency_tests {
         }
 
         // Object traversal may be non-deterministic but should be consistent
-        let mut object_stream = JsonArrayStream::<String>::new("$.objects.*.order").expect("Valid JSONPath expression should compile successfully");
+        let mut object_stream = JsonArrayStream::<String>::new("$.objects.*.order")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let objectresults: Vec<_> = object_stream.process_chunk_sync(&chunk);
@@ -1112,7 +1137,8 @@ mod depth_first_order_validation_tests {
         let json_data = serde_json::to_string(&depth_first_json).expect("Valid JSON");
 
         // Test depth-first traversal order validation
-        let mut stream = JsonArrayStream::<String>::new("$..target").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$..target")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1170,7 +1196,8 @@ mod depth_first_order_validation_tests {
         let json_data = serde_json::to_string(&complex_nested_json).expect("Valid JSON");
 
         // Test that descendant traversal follows depth-first principles
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..order").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..order")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1226,7 +1253,8 @@ mod depth_first_order_validation_tests {
         let json_data = serde_json::to_string(&mixed_structure_json).expect("Valid JSON");
 
         // Test depth-first traversal through mixed object/array structure
-        let mut stream = JsonArrayStream::<String>::new("$..position").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$..position")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1237,11 +1265,13 @@ mod depth_first_order_validation_tests {
         );
 
         // Verify expected positions are all found (order may be implementation-defined for mixed types)
-        let expected_positions = ["obj_arr_0",
+        let expected_positions = [
+            "obj_arr_0",
             "obj_arr_1",
             "obj_nested",
             "arr_obj_0",
-            "arr_direct_1"];
+            "arr_direct_1",
+        ];
         let actual_set: std::collections::HashSet<_> = results.iter().cloned().collect();
         let expected_set: std::collections::HashSet<_> =
             expected_positions.iter().map(|s| s.to_string()).collect();
@@ -1277,7 +1307,8 @@ mod depth_first_order_validation_tests {
         let json_data = serde_json::to_string(&sibling_ordering_json).expect("Valid JSON");
 
         // Test descendant traversal maintains consistent sibling ordering
-        let mut stream = JsonArrayStream::<String>::new("$..value").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$..value")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data.clone());
         let first_results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1285,7 +1316,8 @@ mod depth_first_order_validation_tests {
 
         // Execute multiple times to verify consistency
         for iteration in 1..5 {
-            let mut stream = JsonArrayStream::<String>::new("$..value").expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<String>::new("$..value")
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data.clone());
             let iteration_results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1345,7 +1377,8 @@ mod depth_first_order_validation_tests {
         let json_data = serde_json::to_string(&array_depth_json).expect("Valid JSON");
 
         // Test that array indices are traversed in deterministic order during depth-first traversal
-        let mut stream = JsonArrayStream::<String>::new("$..index").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$..index")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1398,7 +1431,8 @@ mod depth_first_order_validation_tests {
         ];
 
         for (expr, _description) in recursive_cases {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1418,7 +1452,8 @@ mod depth_first_order_validation_tests {
         }
 
         // Test comprehensive recursive descent
-        let mut comprehensive_stream = JsonArrayStream::<String>::new("$..*").expect("Valid JSONPath expression should compile successfully");
+        let mut comprehensive_stream = JsonArrayStream::<String>::new("$..*")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(json_data);
         let comprehensive_results: Vec<_> = comprehensive_stream.process_chunk_sync(&chunk);
 

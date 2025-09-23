@@ -2,12 +2,13 @@
 //!
 //! Shows how to use the high-level POST API with automatic Content-Type detection
 
-use quyc::{Quyc, Auth};
+use quyc::{Auth, Quyc};
 use requestbin::{RequestbinServer, SerdeRequestType, SerdeResponseType};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,7 +34,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let simple_post: SerdeResponseType = Quyc::json(request_data.clone())
         .post(&post_url)
         .collect_one();
-    
+
     println!("   Request: {:#?}", request_data);
     println!("   Response: {:?}\n", simple_post);
 
@@ -43,7 +44,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-request-source", "example"), ("x-version", "1.0")])
         .post(&post_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", headers_post);
 
     // 3. POST with authentication
@@ -53,7 +54,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show headers in logs
         .post(&post_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", auth_post);
 
     // 4. POST with basic auth
@@ -62,7 +63,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .auth(Auth::basic("user", Some("password")))
         .post(&post_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", basic_auth_post);
 
     // 5. POST with error handling
@@ -74,7 +75,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             result: "error_fallback".to_string(),
             count: 999,
         });
-    
+
     println!("   Response: {:?}\n", error_post);
 
     // 6. Equivalent fluent builder pattern for comparison
@@ -83,7 +84,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-fluent", "true")])
         .post(&post_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", fluent_post);
 
     // 7. Multiple POST requests with different data
@@ -93,13 +94,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             message: format!("Batch request {}", i),
             data: vec![format!("item-{}", i)],
         };
-        
+
         let batch_id = format!("batch-{}", i);
         let response: SerdeResponseType = Quyc::json(batch_data)
             .header("x-batch-id", &batch_id)
             .post(&post_url)
             .collect_one();
-        
+
         println!("   Batch {}: {:?}", i, response);
     }
 

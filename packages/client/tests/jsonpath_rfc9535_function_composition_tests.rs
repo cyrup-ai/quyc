@@ -394,7 +394,8 @@ mod function_composition_tests {
         ];
 
         for (expr, expected_count, _description) in execution_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(FUNCTION_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

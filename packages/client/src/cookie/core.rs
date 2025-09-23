@@ -6,8 +6,8 @@ use std::sync::{Arc, RwLock};
 use std::time::SystemTime;
 
 use bytes::Bytes;
-use ystream::prelude::MessageChunk;
 use http::{HeaderValue, header::SET_COOKIE};
+use ystream::prelude::MessageChunk;
 
 /// Actions for a persistent cookie store providing session support.
 pub trait CookieStore: Send + Sync {
@@ -74,61 +74,61 @@ impl<'a> Cookie<'a> {
     }
 
     /// The name of the cookie.
-    #[must_use] 
+    #[must_use]
     pub fn name(&self) -> &str {
         self.0.name()
     }
 
     /// The value of the cookie.
-    #[must_use] 
+    #[must_use]
     pub fn value(&self) -> &str {
         self.0.value()
     }
 
     /// Returns true if the '`HttpOnly`' directive is enabled.
-    #[must_use] 
+    #[must_use]
     pub fn http_only(&self) -> bool {
         self.0.http_only().unwrap_or(false)
     }
 
     /// Returns true if the 'Secure' directive is enabled.
-    #[must_use] 
+    #[must_use]
     pub fn secure(&self) -> bool {
         self.0.secure().unwrap_or(false)
     }
 
     /// Returns true if  '`SameSite`' directive is 'Lax'.
-    #[must_use] 
+    #[must_use]
     pub fn same_site_lax(&self) -> bool {
         self.0.same_site() == Some(cookie::SameSite::Lax)
     }
 
     /// Returns true if  '`SameSite`' directive is 'Strict'.
-    #[must_use] 
+    #[must_use]
     pub fn same_site_strict(&self) -> bool {
         self.0.same_site() == Some(cookie::SameSite::Strict)
     }
 
     /// Returns the path directive of the cookie, if set.
-    #[must_use] 
+    #[must_use]
     pub fn path(&self) -> Option<&str> {
         self.0.path()
     }
 
     /// Returns the domain directive of the cookie, if set.
-    #[must_use] 
+    #[must_use]
     pub fn domain(&self) -> Option<&str> {
         self.0.domain()
     }
 
     /// Get the Max-Age information.
-    #[must_use] 
+    #[must_use]
     pub fn max_age(&self) -> Option<std::time::Duration> {
         self.0.max_age().and_then(|d| d.try_into().ok())
     }
 
     /// The cookie expiration time.
-    #[must_use] 
+    #[must_use]
     pub fn expires(&self) -> Option<SystemTime> {
         match self.0.expires() {
             Some(cookie::Expiration::DateTime(offset)) => Some(SystemTime::from(offset)),
@@ -203,9 +203,10 @@ impl Jar {
             .map(cookie::Cookie::into_owned)
             .into_iter();
         if let Ok(mut store_guard) = self.0.write()
-            && let Some(ref mut store) = store_guard.as_mut() {
-                store.store_response_cookies(cookies, url);
-            }
+            && let Some(ref mut store) = store_guard.as_mut()
+        {
+            store.store_response_cookies(cookies, url);
+        }
     }
 }
 
@@ -226,9 +227,10 @@ impl CookieStore for Jar {
             .collect();
 
         if let Ok(mut store_guard) = self.0.write()
-            && let Some(ref mut store) = store_guard.as_mut() {
-                store.store_response_cookies(cookies.into_iter(), url);
-            }
+            && let Some(ref mut store) = store_guard.as_mut()
+        {
+            store.store_response_cookies(cookies.into_iter(), url);
+        }
     }
 
     fn cookies(&self, url: &url::Url) -> Option<HeaderValue> {

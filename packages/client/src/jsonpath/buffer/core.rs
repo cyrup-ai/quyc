@@ -35,7 +35,7 @@ impl StreamBuffer {
     ///
     /// Initial capacity should be sized based on expected chunk sizes and JSON object sizes.
     /// Larger capacities reduce reallocations but increase memory usage.
-    #[must_use] 
+    #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             buffer: BytesMut::with_capacity(capacity),
@@ -46,7 +46,7 @@ impl StreamBuffer {
     }
 
     /// Create buffer with default capacity optimized for HTTP responses
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self::with_capacity(8192) // 8KB default, now allows up to 10MB by default
     }

@@ -24,7 +24,7 @@ pub struct CacheStats {
 
 impl CacheStats {
     /// Create new cache statistics
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             hits: AtomicU64::new(0),

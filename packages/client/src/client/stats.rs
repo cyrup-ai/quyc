@@ -54,7 +54,7 @@ impl Default for ClientStats {
 
 impl ClientStats {
     /// Create new client statistics
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             requests_total: AtomicU64::new(0),

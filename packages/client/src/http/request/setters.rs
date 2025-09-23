@@ -11,8 +11,8 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method, Version};
 use url::Url;
 use ystream::prelude::*;
 
+use super::types::{HttpRequest, MultipartField, RequestAuth, RequestBody};
 use crate::prelude::*;
-use super::types::{HttpRequest, RequestBody, RequestAuth, MultipartField};
 
 impl HttpRequest {
     /// Set the HTTP method
@@ -33,7 +33,8 @@ impl HttpRequest {
 
     /// Set HTTP version
     #[inline]
-    #[must_use]    pub fn with_version(mut self, version: Version) -> Self {
+    #[must_use]
+    pub fn with_version(mut self, version: Version) -> Self {
         self.version = version;
         self
     }
@@ -66,7 +67,8 @@ impl HttpRequest {
     pub fn with_headers(mut self, headers: HeaderMap) -> Self {
         self.headers.extend(headers);
         self
-    }    /// Set body as bytes
+    }
+    /// Set body as bytes
     #[inline]
     #[must_use]
     pub fn body_bytes<B: Into<Bytes>>(mut self, body: B) -> Self {
@@ -100,7 +102,8 @@ impl HttpRequest {
                 self
             }
         }
-    }    /// Set body as form data
+    }
+    /// Set body as form data
     #[inline]
     #[must_use = "Request builder methods return a new request and should be used"]
     pub fn form(mut self, form: HashMap<String, String>) -> Self {
@@ -135,7 +138,8 @@ impl HttpRequest {
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
         self
-    }    /// Set retry attempts
+    }
+    /// Set retry attempts
     #[inline]
     #[must_use = "Request builder methods return a new request and should be used"]
     pub fn with_retry_attempts(mut self, attempts: u32) -> Self {
@@ -173,7 +177,8 @@ impl HttpRequest {
     pub fn compress(mut self, enable: bool) -> Self {
         self.compress = enable;
         self
-    }    /// Set basic authentication
+    }
+    /// Set basic authentication
     #[inline]
     #[must_use = "Request builder methods return a new request and should be used"]
     pub fn basic_auth<U, P>(mut self, username: U, password: P) -> Self
@@ -217,7 +222,8 @@ impl HttpRequest {
     pub fn custom_auth(mut self, headers: HeaderMap) -> Self {
         self.auth = Some(RequestAuth::Custom(headers));
         self
-    }    /// Set user agent
+    }
+    /// Set user agent
     #[inline]
     #[must_use = "Request builder methods return a new request and should be used"]
     pub fn user_agent<S: Into<String>>(mut self, user_agent: S) -> Self {
@@ -258,7 +264,8 @@ impl HttpRequest {
         V: AsRef<str>,
     {
         self.query(params)
-    }    /// Enable HTTP/2 prior knowledge
+    }
+    /// Enable HTTP/2 prior knowledge
     #[inline]
     #[must_use = "Request builder methods return a new request and should be used"]
     pub fn h2_prior_knowledge(mut self, enable: bool) -> Self {
@@ -279,8 +286,8 @@ impl HttpRequest {
 mod tests {
     use super::*;
     use http::Method;
-    use url::Url;
     use serde_json::json;
+    use url::Url;
 
     #[test]
     fn test_with_method() {
@@ -295,15 +302,19 @@ mod tests {
         let request = HttpRequest::get(url)
             .header("x-test", "value")
             .header("authorization", "bearer token");
-        
+
         assert_eq!(request.headers().get("x-test").unwrap(), "value");
-        assert_eq!(request.headers().get("authorization").unwrap(), "bearer token");
-    }    #[test]
+        assert_eq!(
+            request.headers().get("authorization").unwrap(),
+            "bearer token"
+        );
+    }
+    #[test]
     fn test_json_body() {
         let url = Url::parse("https://example.com").unwrap();
         let data = json!({"key": "value"});
         let request = HttpRequest::post(url).json(&data);
-        
+
         assert!(matches!(request.body(), Some(RequestBody::Json(_))));
         assert_eq!(
             request.headers().get("content-type").unwrap(),
@@ -316,9 +327,9 @@ mod tests {
         let url = Url::parse("https://example.com").unwrap();
         let mut form = HashMap::new();
         form.insert("key".to_string(), "value".to_string());
-        
+
         let request = HttpRequest::post(url).form(form);
-        
+
         assert!(matches!(request.body(), Some(RequestBody::Form(_))));
         assert_eq!(
             request.headers().get("content-type").unwrap(),
@@ -329,22 +340,28 @@ mod tests {
     #[test]
     fn test_auth_methods() {
         let url = Url::parse("https://example.com").unwrap();
-        
+
         let basic_request = HttpRequest::get(url.clone()).basic_auth("user", "pass");
-        assert!(matches!(basic_request.auth, Some(RequestAuth::Basic { .. })));
-        
+        assert!(matches!(
+            basic_request.auth,
+            Some(RequestAuth::Basic { .. })
+        ));
+
         let bearer_request = HttpRequest::get(url.clone()).bearer_auth("token");
         assert!(matches!(bearer_request.auth, Some(RequestAuth::Bearer(_))));
-        
+
         let api_key_request = HttpRequest::get(url).api_key("x-api-key", "secret");
-        assert!(matches!(api_key_request.auth, Some(RequestAuth::ApiKey { .. })));
+        assert!(matches!(
+            api_key_request.auth,
+            Some(RequestAuth::ApiKey { .. })
+        ));
     }
 
     #[test]
     fn test_query_parameters() {
         let url = Url::parse("https://example.com").unwrap();
         let request = HttpRequest::get(url).query(&[("param1", "value1"), ("param2", "value2")]);
-        
+
         assert!(request.url().query().unwrap().contains("param1=value1"));
         assert!(request.url().query().unwrap().contains("param2=value2"));
     }
@@ -361,7 +378,7 @@ mod tests {
             .compress(false)
             .h2_prior_knowledge(true)
             .h3_alt_svc(false);
-        
+
         assert_eq!(request.timeout(), Some(Duration::from_secs(60)));
         assert_eq!(request.retry_attempts(), Some(5));
         assert!(!request.cors);

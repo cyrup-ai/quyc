@@ -18,12 +18,17 @@ fn debug_at_error_messages() {
         match JsonPathParser::compile(expr) {
             Ok(_) => {
                 log::warn!("Compiled successfully (unexpected!)");
-                panic!("Expected compilation to fail for invalid expression: {}", expr);
-            },
+                panic!(
+                    "Expected compilation to fail for invalid expression: {}",
+                    expr
+                );
+            }
             Err(e) => {
                 log::debug!("Failed as expected: {:?}", e);
-                assert!(e.to_string().contains("@") || e.to_string().contains("invalid"), 
-                       "Error message should mention @ or invalid syntax");
+                assert!(
+                    e.to_string().contains("@") || e.to_string().contains("invalid"),
+                    "Error message should mention @ or invalid syntax"
+                );
             }
         }
     }

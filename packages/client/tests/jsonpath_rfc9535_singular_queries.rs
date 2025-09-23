@@ -102,7 +102,8 @@ mod singular_query_tests {
         ];
 
         for (query, expected_count) in singular_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -161,7 +162,8 @@ mod singular_query_tests {
             let mut results_sets = Vec::new();
 
             for query in &group {
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -254,7 +256,8 @@ mod singular_query_tests {
         ];
 
         for (jsonpath, pointer_components) in equivalence_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(jsonpath)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let jsonpathresults: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -364,7 +367,8 @@ mod singular_query_tests {
         ];
 
         for (query, expected_count) in edge_case_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -432,7 +436,8 @@ mod singular_query_tests {
         ];
 
         for (query, expected_count) in deep_path_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -482,7 +487,8 @@ mod singular_query_tests {
         for (query, expected_count) in performance_tests {
             let start_time = std::time::Instant::now();
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -620,7 +626,8 @@ mod singular_query_error_tests {
         ];
 
         for (query, expected_type) in type_safety_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(query).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(query)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);

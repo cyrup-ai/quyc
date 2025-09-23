@@ -11,7 +11,7 @@ use crate::error::BoxError;
 
 impl ConnectorBuilder {
     /// Build the connector with configured settings
-    /// 
+    ///
     /// # Errors
     ///
     /// Returns [`BoxError`] if the connector configuration is invalid.

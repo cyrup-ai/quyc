@@ -3,16 +3,16 @@
 //! This module provides the main `QuicheConnection` wrapper that provides
 //! streaming primitives for QUIC connections using ystream patterns.
 
-use std::net::{SocketAddr, UdpSocket};
 use bytes::Bytes;
-use ystream::prelude::*;
 use quiche::Connection;
+use std::net::{SocketAddr, UdpSocket};
+use ystream::prelude::*;
 
-use crate::protocols::quiche::chunks::{QuicheStreamChunk, QuichePacketChunk};
 use super::chunks::QuicheConnectionChunk;
-use super::wrappers::QuicheConnectionWrapper;
-use super::streams::read_readable_streams;
 use super::packets::process_incoming_packets;
+use super::streams::read_readable_streams;
+use super::wrappers::QuicheConnectionWrapper;
+use crate::protocols::quiche::chunks::{QuichePacketChunk, QuicheStreamChunk};
 
 /// Quiche QUIC connection wrapper providing streaming primitives
 #[derive(Debug)]
@@ -27,7 +27,7 @@ pub struct QuicheConnection {
 impl QuicheConnection {
     /// Create new connection from established Quiche connection
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(
         connection: Connection,
         socket: UdpSocket,
@@ -46,52 +46,52 @@ impl QuicheConnection {
 
     /// Get connection local address
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn local_addr(&self) -> SocketAddr {
         self.local_addr
     }
 
     /// Get connection peer address
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn peer_addr(&self) -> SocketAddr {
         self.peer_addr
     }
 
     /// Check if connection is established
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_established(&self) -> bool {
         self.connection.inner.is_established()
     }
 
     /// Check if connection is closed
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_closed(&self) -> bool {
         self.connection.inner.is_closed()
     }
 
     /// Stream readable data from connection
-    #[must_use] 
+    #[must_use]
     pub fn readable_streams(self) -> AsyncStream<QuicheConnectionChunk, 1024> {
         read_readable_streams(self.connection.into_inner())
     }
 
     /// Open bidirectional stream
-    #[must_use] 
+    #[must_use]
     pub fn open_bidi_stream(self) -> AsyncStream<QuicheStreamChunk, 1024> {
         super::streams::open_bidirectional_stream(self.connection.into_inner(), self.is_server)
     }
 
     /// Open unidirectional stream
-    #[must_use] 
+    #[must_use]
     pub fn open_uni_stream(self) -> AsyncStream<QuicheStreamChunk, 1024> {
         super::streams::open_unidirectional_stream(self.connection.into_inner(), self.is_server)
     }
 
     /// Process incoming packets
-    #[must_use] 
+    #[must_use]
     pub fn process_packets(self, packets: Vec<Bytes>) -> AsyncStream<QuichePacketChunk, 1024> {
         process_incoming_packets(
             self.connection.into_inner(),

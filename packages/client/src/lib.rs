@@ -108,7 +108,6 @@ pub mod utils;
 #[cfg(target_family = "wasm")]
 pub mod wasm;
 
-
 // Prelude with canonical types
 pub mod prelude;
 

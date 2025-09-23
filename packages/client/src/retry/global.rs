@@ -25,7 +25,7 @@ impl GlobalRetryStats {
     /// Initializes all atomic counters to zero for clean startup state.
     /// This is a const function to allow static initialization.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             operations: AtomicU64::new(0),
@@ -95,7 +95,9 @@ impl GlobalRetryStats {
         if total_ops > 0 {
             // Precision loss acceptable for retry success rate statistics
             #[allow(clippy::cast_precision_loss)]
-            { (successes as f64 / total_ops as f64) * 100.0 }
+            {
+                (successes as f64 / total_ops as f64) * 100.0
+            }
         } else {
             0.0
         }
@@ -111,7 +113,9 @@ impl GlobalRetryStats {
         if total_ops > 0 {
             // Precision loss acceptable for retry failure rate statistics
             #[allow(clippy::cast_precision_loss)]
-            { (failures as f64 / total_ops as f64) * 100.0 }
+            {
+                (failures as f64 / total_ops as f64) * 100.0
+            }
         } else {
             0.0
         }
@@ -125,9 +129,11 @@ impl GlobalRetryStats {
     pub fn avg_retries_per_operation(&self) -> f64 {
         let (total_ops, total_retries, _, _) = self.snapshot();
         if total_ops > 0 {
-            // Precision loss acceptable for retry average statistics  
+            // Precision loss acceptable for retry average statistics
             #[allow(clippy::cast_precision_loss)]
-            { total_retries as f64 / total_ops as f64 }
+            {
+                total_retries as f64 / total_ops as f64
+            }
         } else {
             0.0
         }

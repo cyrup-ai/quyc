@@ -57,8 +57,10 @@ mod canonical_bracket_notation_tests {
 
         for (shorthand, bracket, _description) in shorthand_to_bracket_tests {
             // Test that both forms produce equivalent results
-            let mut shorthand_stream = JsonArrayStream::<JsonValueWrapper>::new(shorthand).expect("Valid JSONPath expression should compile successfully");
-            let mut bracket_stream = JsonArrayStream::<JsonValueWrapper>::new(bracket).expect("Valid JSONPath expression should compile successfully");
+            let mut shorthand_stream = JsonArrayStream::<JsonValueWrapper>::new(shorthand)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut bracket_stream = JsonArrayStream::<JsonValueWrapper>::new(bracket)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let shorthandresults: Vec<_> = shorthand_stream.process_chunk_sync(&chunk);
@@ -108,8 +110,10 @@ mod canonical_bracket_notation_tests {
         ];
 
         for (original, normalized, _description) in wildcard_tests {
-            let mut original_stream = JsonArrayStream::<JsonValueWrapper>::new(original).expect("Valid JSONPath expression should compile successfully");
-            let mut normalized_stream = JsonArrayStream::<JsonValueWrapper>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+            let mut original_stream = JsonArrayStream::<JsonValueWrapper>::new(original)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut normalized_stream = JsonArrayStream::<JsonValueWrapper>::new(normalized)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -155,8 +159,10 @@ mod canonical_bracket_notation_tests {
         ];
 
         for (original, normalized, _description) in descendant_tests {
-            let mut original_stream = JsonArrayStream::<StringWrapper>::new(original).expect("Valid JSONPath expression should compile successfully");
-            let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+            let mut original_stream = JsonArrayStream::<StringWrapper>::new(original)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(normalized)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -214,8 +220,10 @@ mod single_quote_delimiter_tests {
         ];
 
         for (double_quoted, single_quoted, _description) in quote_normalization_tests {
-            let mut double_stream = JsonArrayStream::<StringWrapper>::new(double_quoted).expect("Valid JSONPath expression should compile successfully");
-            let mut single_stream = JsonArrayStream::<StringWrapper>::new(single_quoted).expect("Valid JSONPath expression should compile successfully");
+            let mut double_stream = JsonArrayStream::<StringWrapper>::new(double_quoted)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut single_stream = JsonArrayStream::<StringWrapper>::new(single_quoted)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let doubleresults: Vec<_> = double_stream.process_chunk_sync(&chunk);
@@ -279,9 +287,11 @@ mod single_quote_delimiter_tests {
                     println!("  Both forms compiled successfully");
 
                     // Test that both forms produce equivalent results when executed
-                    let mut original_stream = JsonArrayStream::<JsonValueWrapper>::new(original).expect("Valid JSONPath expression should compile successfully");
+                    let mut original_stream = JsonArrayStream::<JsonValueWrapper>::new(original)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let mut normalized_stream =
-                        JsonArrayStream::<JsonValueWrapper>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+                        JsonArrayStream::<JsonValueWrapper>::new(normalized)
+                            .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let original_results: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -328,8 +338,10 @@ mod single_quote_delimiter_tests {
         ];
 
         for (original, normalized, _description) in unicode_key_tests {
-            let mut original_stream = JsonArrayStream::<StringWrapper>::new(original).expect("Valid JSONPath expression should compile successfully");
-            let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+            let mut original_stream = JsonArrayStream::<StringWrapper>::new(original)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(normalized)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -398,9 +410,11 @@ mod character_escaping_tests {
 
                     // Test that both forms produce equivalent results when executed
                     let mut original_stream =
-                        JsonArrayStream::<JsonValueWrapper>::new(&original_path).expect("Valid JSONPath expression should compile successfully");
+                        JsonArrayStream::<JsonValueWrapper>::new(&original_path)
+                            .expect("Valid JSONPath expression should compile successfully");
                     let mut normalized_stream =
-                        JsonArrayStream::<JsonValueWrapper>::new(&normalized_path).expect("Valid JSONPath expression should compile successfully");
+                        JsonArrayStream::<JsonValueWrapper>::new(&normalized_path)
+                            .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let original_results: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -517,7 +531,8 @@ mod path_uniqueness_tests {
             let mut results_sets = Vec::new();
 
             for path in path_group {
-                let mut stream = JsonArrayStream::<StringWrapper>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<StringWrapper>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -619,7 +634,8 @@ mod path_uniqueness_tests {
             let result = JsonPathParser::compile(path);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<I32Wrapper>::new(path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<I32Wrapper>::new(path)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -668,8 +684,10 @@ mod conversion_form_tests {
         ];
 
         for (dot_notation, bracket_notation) in dot_to_bracket_conversions {
-            let mut dot_stream = JsonArrayStream::<JsonValueWrapper>::new(dot_notation).expect("Valid JSONPath expression should compile successfully");
-            let mut bracket_stream = JsonArrayStream::<JsonValueWrapper>::new(bracket_notation).expect("Valid JSONPath expression should compile successfully");
+            let mut dot_stream = JsonArrayStream::<JsonValueWrapper>::new(dot_notation)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut bracket_stream = JsonArrayStream::<JsonValueWrapper>::new(bracket_notation)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let dotresults: Vec<_> = dot_stream.process_chunk_sync(&chunk);
@@ -715,8 +733,10 @@ mod conversion_form_tests {
         ];
 
         for (mixed, normalized) in mixed_notation_tests {
-            let mut mixed_stream = JsonArrayStream::<StringWrapper>::new(mixed).expect("Valid JSONPath expression should compile successfully");
-            let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+            let mut mixed_stream = JsonArrayStream::<StringWrapper>::new(mixed)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(normalized)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let mixedresults: Vec<_> = mixed_stream.process_chunk_sync(&chunk);
@@ -765,9 +785,11 @@ mod conversion_form_tests {
             match (originalresult, normalizedresult) {
                 (Ok(_), Ok(_)) => {
                     let mut original_stream =
-                        JsonArrayStream::<JsonValueWrapper>::new(original_filter).expect("Valid JSONPath expression should compile successfully");
+                        JsonArrayStream::<JsonValueWrapper>::new(original_filter)
+                            .expect("Valid JSONPath expression should compile successfully");
                     let mut normalized_stream =
-                        JsonArrayStream::<JsonValueWrapper>::new(normalized_filter).expect("Valid JSONPath expression should compile successfully");
+                        JsonArrayStream::<JsonValueWrapper>::new(normalized_filter)
+                            .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -810,8 +832,10 @@ mod complex_normalized_path_tests {
         let deep_path_original = "$.level1.level2.level3.level4.level5.data";
         let deep_path_normalized = "$['level1']['level2']['level3']['level4']['level5']['data']";
 
-        let mut original_stream = JsonArrayStream::<StringWrapper>::new(deep_path_original).expect("Valid JSONPath expression should compile successfully");
-        let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(deep_path_normalized).expect("Valid JSONPath expression should compile successfully");
+        let mut original_stream = JsonArrayStream::<StringWrapper>::new(deep_path_original)
+            .expect("Valid JSONPath expression should compile successfully");
+        let mut normalized_stream = JsonArrayStream::<StringWrapper>::new(deep_path_normalized)
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -847,8 +871,10 @@ mod complex_normalized_path_tests {
         ];
 
         for (original, normalized) in slice_normalizations {
-            let mut original_stream = JsonArrayStream::<I32Wrapper>::new(original).expect("Valid JSONPath expression should compile successfully");
-            let mut normalized_stream = JsonArrayStream::<I32Wrapper>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+            let mut original_stream = JsonArrayStream::<I32Wrapper>::new(original)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut normalized_stream = JsonArrayStream::<I32Wrapper>::new(normalized)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);
@@ -889,7 +915,8 @@ mod complex_normalized_path_tests {
         ];
 
         for (normalized_path, _description) in special_key_tests {
-            let mut stream = JsonArrayStream::<StringWrapper>::new(normalized_path).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<StringWrapper>::new(normalized_path)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);

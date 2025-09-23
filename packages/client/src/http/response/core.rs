@@ -5,14 +5,14 @@
 
 use std::sync::atomic::Ordering;
 
-use ystream::AsyncStream;
 use http::{HeaderValue, StatusCode, Version};
+use ystream::AsyncStream;
 
-use super::types::{HttpResponse, HttpHeader, HttpBodyChunk, ResponseSource};
+use super::types::{HttpBodyChunk, HttpHeader, HttpResponse, ResponseSource};
 
 impl HttpResponse {
     /// Create a new `HttpResponse` with the given component streams
-    #[must_use] 
+    #[must_use]
     pub fn new(
         headers_stream: AsyncStream<HttpHeader, 256>,
         body_stream: AsyncStream<HttpBodyChunk, 1024>,
@@ -40,9 +40,9 @@ impl HttpResponse {
         stream_id: u64,
         response_source: ResponseSource,
     ) -> Self {
-        use std::sync::atomic::AtomicU16;
         use std::sync::RwLock;
-        
+        use std::sync::atomic::AtomicU16;
+
         Self {
             status: AtomicU16::new(0),
             headers_internal: headers_stream,
@@ -62,57 +62,59 @@ impl HttpResponse {
     pub fn status(&self) -> u16 {
         self.status.load(Ordering::Acquire)
     }
-    
+
     /// Get `StatusCode` if available
     #[inline]
     pub fn status_code(&self) -> Option<StatusCode> {
         match self.status() {
             0 => None,
-            code => StatusCode::from_u16(code).ok()
+            code => StatusCode::from_u16(code).ok(),
         }
     }
-    
+
     /// Set status (called by protocol layers only)
     #[inline]
     pub(crate) fn set_status(&self, status: StatusCode) {
         self.status.store(status.as_u16(), Ordering::Release);
     }
-    
+
     /// Get HTTP version
     #[inline]
     pub fn version(&self) -> Version {
         self.version
     }
-    
+
     /// Check methods - zero-cost, lock-free
     #[inline]
     pub fn is_success(&self) -> bool {
         self.status_code().is_some_and(|s| s.is_success())
     }
-    
+
     #[inline]
     pub fn is_error(&self) -> bool {
-        self.status_code().is_some_and(|s| s.is_client_error() || s.is_server_error())
+        self.status_code()
+            .is_some_and(|s| s.is_client_error() || s.is_server_error())
     }
-    
+
     #[inline]
     pub fn is_redirect(&self) -> bool {
         self.status_code().is_some_and(|s| s.is_redirection())
     }
-    
+
     /// Get a specific header value by name
     pub fn header(&self, name: &str) -> Option<HeaderValue> {
         // Check cached headers if available
         if let Ok(cache) = self.cached_headers.read()
-            && let Some(ref headers) = *cache {
-                // Search through cached headers for matching name (case-insensitive)
-                for http_header in headers {
-                    if http_header.name.as_str().eq_ignore_ascii_case(name) {
-                        return Some(http_header.value.clone());
-                    }
+            && let Some(ref headers) = *cache
+        {
+            // Search through cached headers for matching name (case-insensitive)
+            for http_header in headers {
+                if http_header.name.as_str().eq_ignore_ascii_case(name) {
+                    return Some(http_header.value.clone());
                 }
             }
-        
+        }
+
         // No cached headers available or header not found
         // For streaming responses, user should call collect_and_cache_headers() first
         tracing::debug!(
@@ -145,19 +147,22 @@ impl HttpResponse {
     ///
     /// # Errors
     /// Returns an error indicating streaming-first architecture doesn't support this pattern.
-    pub fn collect_and_cache_headers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub fn collect_and_cache_headers(
+        &self,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Check if headers are already cached
         if let Ok(cache) = self.cached_headers.read()
-            && cache.is_some() {
-                return Ok(()); // Headers already cached
-            }
-        
+            && cache.is_some()
+        {
+            return Ok(()); // Headers already cached
+        }
+
         // Collect headers from the stream
         let mut collected_headers = Vec::new();
         let backoff = crossbeam_utils::Backoff::new();
         let start_time = std::time::Instant::now();
         let timeout = std::time::Duration::from_millis(100); // Short timeout for headers
-        
+
         // Use blocking pattern to collect available headers
         loop {
             if let Some(header) = self.headers_internal.try_next() {
@@ -165,12 +170,12 @@ impl HttpResponse {
                 backoff.reset();
                 continue;
             }
-            
+
             // Check timeout
             if start_time.elapsed() > timeout {
                 break;
             }
-            
+
             // Use backoff pattern
             if backoff.is_completed() {
                 std::thread::sleep(std::time::Duration::from_millis(1));
@@ -179,50 +184,53 @@ impl HttpResponse {
                 backoff.snooze();
             }
         }
-        
+
         // Cache the collected headers
         if !collected_headers.is_empty()
-            && let Ok(mut cache) = self.cached_headers.write() {
-                *cache = Some(collected_headers);
-            }
-        
+            && let Ok(mut cache) = self.cached_headers.write()
+        {
+            *cache = Some(collected_headers);
+        }
+
         Ok(())
     }
 
-
-
-
-    
     /// Get content type header value
     pub fn content_type(&self) -> Option<String> {
         self.header("content-type")
             .and_then(|v| v.to_str().ok().map(std::string::ToString::to_string))
     }
-    
+
     /// Get content length if available
     pub fn content_length(&self) -> Option<usize> {
         self.header("content-length")
             .and_then(|v| v.to_str().ok().map(std::string::ToString::to_string))
             .and_then(|s| s.parse().ok())
     }
-    
+
     /// Consume the response and return its body stream
-    /// 
+    ///
     /// This consumes the `HttpResponse` and returns ownership of the body stream
     /// for streaming transformations.
     pub fn into_body_stream(self) -> AsyncStream<HttpBodyChunk, 1024> {
         self.body_internal
     }
-    
+
     /// Consume the response and return all its streams
-    /// 
+    ///
     /// This consumes the `HttpResponse` and returns ownership of all internal streams.
-    pub fn into_streams(self) -> (
+    pub fn into_streams(
+        self,
+    ) -> (
         AsyncStream<HttpHeader, 256>,
         AsyncStream<HttpBodyChunk, 1024>,
-        AsyncStream<HttpHeader, 64>
+        AsyncStream<HttpHeader, 64>,
     ) {
-        (self.headers_internal, self.body_internal, self.trailers_internal)
+        (
+            self.headers_internal,
+            self.body_internal,
+            self.trailers_internal,
+        )
     }
 
     /// Extract `ETag` header value - returns cached value from first frame
@@ -234,7 +242,9 @@ impl HttpResponse {
     /// Extract Last-Modified header value - returns cached value from first frame  
     #[inline]
     pub fn last_modified(&self) -> Option<&str> {
-        self.cached_last_modified.get().map(std::string::String::as_str)
+        self.cached_last_modified
+            .get()
+            .map(std::string::String::as_str)
     }
 
     /// Set cached etag value (called by protocol layer on first frame)
@@ -258,30 +268,32 @@ impl HttpResponse {
     /// # Errors
     /// Returns an error if header collection fails or if there are issues
     /// accessing the cached headers from the underlying stream.
-    pub fn collect_headers(&self) -> Result<Vec<HttpHeader>, Box<dyn std::error::Error + Send + Sync>> {
+    pub fn collect_headers(
+        &self,
+    ) -> Result<Vec<HttpHeader>, Box<dyn std::error::Error + Send + Sync>> {
         self.collect_and_cache_headers()?;
-        
+
         if let Ok(cache) = self.cached_headers.read()
-            && let Some(ref headers) = *cache {
-                return Ok(headers.clone());
-            }
-        
+            && let Some(ref headers) = *cache
+        {
+            return Ok(headers.clone());
+        }
+
         Ok(Vec::new())
     }
-
-
 
     /// Get all headers collected so far (for backward compatibility)
     pub fn headers(&self) -> Vec<HttpHeader> {
         // Try to collect and cache headers first
         let _ = self.collect_and_cache_headers();
-        
+
         // Check cached headers
         if let Ok(cache) = self.cached_headers.read()
-            && let Some(ref headers) = *cache {
-                return headers.clone();
-            }
-        
+            && let Some(ref headers) = *cache
+        {
+            return headers.clone();
+        }
+
         // Use response_source to provide better diagnostic information
         match &self.response_source {
             super::types::ResponseSource::Cached { headers, .. } => {
@@ -291,13 +303,13 @@ impl HttpResponse {
                     header_count = headers.len(),
                     "Using cached headers from ResponseSource::Cached"
                 );
-            },
+            }
             super::types::ResponseSource::Stream(_) => {
                 tracing::debug!(
                     target: "quyc::http::response",
                     "Headers requested from stream source - use headers_stream() for streaming access"
                 );
-            },
+            }
             super::types::ResponseSource::Error(err) => {
                 tracing::warn!(
                     target: "quyc::http::response",
@@ -306,12 +318,12 @@ impl HttpResponse {
                 );
             }
         }
-        
+
         Vec::new()
     }
 
     /// Create `HttpResponse` from cached entry with streaming boundaries preserved
-    /// 
+    ///
     /// This method is critical for `JSONPath` compatibility - it recreates the original
     /// chunk boundaries that `JSONPath` needs for incremental processing.
     pub fn from_cache_entry(entry: &crate::cache::CacheEntry) -> Self {
@@ -322,7 +334,7 @@ impl HttpResponse {
 
         let headers = entry.headers.clone();
         let body_chunks = entry.body_chunks.clone();
-        
+
         // Emit data in background task to avoid blocking
         ystream::spawn_task(move || {
             // Emit cached headers
@@ -345,12 +357,21 @@ impl HttpResponse {
         });
 
         // Convert cached headers to the format expected by ResponseSource::Cached
-        let cached_headers: Vec<(String, String)> = entry.headers.iter()
-            .map(|h| (h.name.to_string(), h.value.to_str().unwrap_or("").to_string()))
+        let cached_headers: Vec<(String, String)> = entry
+            .headers
+            .iter()
+            .map(|h| {
+                (
+                    h.name.to_string(),
+                    h.value.to_str().unwrap_or("").to_string(),
+                )
+            })
             .collect();
-        
+
         // Convert body chunks to a single body vector for ResponseSource::Cached
-        let cached_body: Vec<u8> = entry.body_chunks.iter()
+        let cached_body: Vec<u8> = entry
+            .body_chunks
+            .iter()
             .flat_map(|chunk| chunk.iter())
             .copied()
             .collect();

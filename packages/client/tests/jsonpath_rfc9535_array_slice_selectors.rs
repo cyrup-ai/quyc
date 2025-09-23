@@ -5,8 +5,6 @@
 use bytes::Bytes;
 use quyc_client::jsonpath::{JsonArrayStream, JsonPathParser};
 
-
-
 /// RFC 9535 Section 2.3.4 - Array Slice Selector Tests
 #[cfg(test)]
 mod array_slice_tests {
@@ -24,7 +22,8 @@ mod array_slice_tests {
         ];
 
         for (expr, expected) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -49,7 +48,8 @@ mod array_slice_tests {
         ];
 
         for (expr, expected) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -75,7 +75,8 @@ mod array_slice_tests {
         ];
 
         for (expr, expected) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -101,7 +102,8 @@ mod array_slice_tests {
         ];
 
         for (expr, expected) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -127,7 +129,8 @@ mod array_slice_tests {
         ];
 
         for (expr, expected) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -153,7 +156,8 @@ mod array_slice_tests {
         ];
 
         for (expr, expected) in edge_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -170,7 +174,8 @@ mod array_slice_tests {
     fn test_slice_on_non_array() {
         // RFC 9535: Slice on non-array should return empty nodelist
         let json_data = r#"{"store": {"name": "bookstore"}}"#;
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store[1:3]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store[1:3]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -254,7 +259,8 @@ mod slice_performance_tests {
         let json_data = serde_json::to_string(&serde_json::json!({"items": large_array}))
             .expect("JSON serialization");
 
-        let mut stream = JsonArrayStream::<i32>::new("$.items[100:200]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<i32>::new("$.items[100:200]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let start_time = std::time::Instant::now();

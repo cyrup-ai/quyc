@@ -3,8 +3,8 @@
 //! This module defines the `ProxyScheme` enum and its methods
 //! for handling different proxy types and authentication.
 
-use std::fmt;
 use http::header::HeaderValue;
+use std::fmt;
 
 /// Proxy scheme configuration
 #[derive(Clone)]
@@ -116,16 +116,16 @@ impl ProxyScheme {
 
     pub fn host(&self) -> &str {
         match self {
-            ProxyScheme::Http { host, .. } 
-            | ProxyScheme::Https { host, .. } 
+            ProxyScheme::Http { host, .. }
+            | ProxyScheme::Https { host, .. }
             | ProxyScheme::Socks5 { host, .. } => host,
         }
     }
 
     pub fn port(&self) -> u16 {
         match self {
-            ProxyScheme::Http { port, .. } 
-            | ProxyScheme::Https { port, .. } 
+            ProxyScheme::Http { port, .. }
+            | ProxyScheme::Https { port, .. }
             | ProxyScheme::Socks5 { port, .. } => *port,
         }
     }

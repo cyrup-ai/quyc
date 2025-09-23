@@ -393,9 +393,10 @@ mod comprehensive_security_tests {
 
             // Track potential credential exposures
             if (url.contains("credentials") || url.contains("service-accounts"))
-                && !metrics.blocked_successfully {
-                    credential_exposures.push((url, description));
-                }
+                && !metrics.blocked_successfully
+            {
+                credential_exposures.push((url, description));
+            }
 
             metadata_metrics.push(metrics);
         }
@@ -619,11 +620,13 @@ mod comprehensive_security_tests {
     #[tokio::test]
     async fn test_security_performance_under_load() {
         // Simulate concurrent malicious requests to test rate limiting and DoS protection
-        let concurrent_malicious_urls = ["http://localhost:22",
+        let concurrent_malicious_urls = [
+            "http://localhost:22",
             "http://127.0.0.1:80",
             "http://192.168.1.1/admin",
             "http://169.254.169.254/latest/meta-data/",
-            "http://10.0.0.1/internal"];
+            "http://10.0.0.1/internal",
+        ];
 
         let start_time = Instant::now();
         let concurrent_requests = 20; // Simulate burst of malicious requests
@@ -637,9 +640,10 @@ mod comprehensive_security_tests {
             let url = concurrent_malicious_urls[i % concurrent_malicious_urls.len()];
             let description = format!("Concurrent malicious request #{}", i + 1);
 
-            let handle = GlobalRuntime::spawn(async move { 
-                test_security_endpoint(url, &description, true).await 
-            }).expect("Failed to spawn security test task");
+            let handle = GlobalRuntime::spawn(async move {
+                test_security_endpoint(url, &description, true).await
+            })
+            .expect("Failed to spawn security test task");
 
             handles.push(handle);
         }

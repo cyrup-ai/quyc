@@ -13,4 +13,4 @@ mod state_processors;
 mod state_transitions;
 pub mod types;
 
-pub use types::{DeserializerState, JsonPathDeserializer, StreamingJsonPathState, ProcessingStats};
+pub use types::{DeserializerState, JsonPathDeserializer, ProcessingStats, StreamingJsonPathState};

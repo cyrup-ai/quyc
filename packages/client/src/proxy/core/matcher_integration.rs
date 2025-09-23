@@ -15,7 +15,7 @@ const ALL_PATTERNS: &[&str] = &["*"];
 
 impl Proxy {
     /// Convert Proxy configuration into ultra-performance Matcher
-    /// 
+    ///
     /// Zero-allocation implementation with:
     /// - Const pattern slices for blazing-fast lookup
     /// - Move semantics for ownership transfer
@@ -25,7 +25,7 @@ impl Proxy {
     pub(crate) fn into_matcher(self) -> super::super::matcher::types::Matcher {
         use super::super::matcher::{
             implementation::Matcher as ImplMatcher,
-            types::{Matcher, Matcher_}
+            types::{Matcher, Matcher_},
         };
 
         // Zero-allocation auth/header flag detection - branchless optimization
@@ -34,12 +34,13 @@ impl Proxy {
 
         // Extract no_proxy reference before moving intercept to avoid borrow checker issues
         let no_proxy_ref = self.exclusions.as_ref();
-        
+
         // Ultra-fast pattern matching with zero allocations
         let inner = match self.intercept {
             super::types::Intercept::All(url) => {
                 // Use const slice for zero allocation, only convert URL at the end
-                let patterns: Vec<String> = ALL_PATTERNS.iter()
+                let patterns: Vec<String> = ALL_PATTERNS
+                    .iter()
                     .copied()
                     .chain(std::iter::once(url.as_str()))
                     .map(String::from)
@@ -48,7 +49,8 @@ impl Proxy {
             }
             super::types::Intercept::Http(url) => {
                 // Efficient HTTP-only pattern matching
-                let patterns: Vec<String> = HTTP_PATTERNS.iter()
+                let patterns: Vec<String> = HTTP_PATTERNS
+                    .iter()
                     .copied()
                     .chain(std::iter::once(url.as_str()))
                     .map(String::from)
@@ -57,7 +59,8 @@ impl Proxy {
             }
             super::types::Intercept::Https(url) => {
                 // Efficient HTTPS-only pattern matching
-                let patterns: Vec<String> = HTTPS_PATTERNS.iter()
+                let patterns: Vec<String> = HTTPS_PATTERNS
+                    .iter()
                     .copied()
                     .chain(std::iter::once(url.as_str()))
                     .map(String::from)
@@ -92,26 +95,23 @@ impl Proxy {
 
     /// Apply no-proxy patterns with zero-allocation lazy evaluation
     #[inline]
-    fn apply_no_proxy_patterns_static(
-        mut inner: Matcher_,
-        no_proxy_str: &str,
-    ) -> Matcher_ {
+    fn apply_no_proxy_patterns_static(mut inner: Matcher_, no_proxy_str: &str) -> Matcher_ {
         if let Matcher_::Util(ref mut impl_matcher) = inner {
             // Lazy iterator processing - no intermediate Vec allocations until necessary
             let exclusion_count = no_proxy_str.matches(',').count() + 1;
-            
+
             if exclusion_count > 0 {
                 // Pre-allocate with exact capacity for zero reallocation
                 let mut exclusions = Vec::with_capacity(exclusion_count);
-                
+
                 // Zero-allocation pattern extraction using iterators
                 no_proxy_str
                     .split(',')
                     .filter_map(|pattern| {
                         let trimmed = pattern.trim();
-                        if trimmed.is_empty() { 
-                            None 
-                        } else { 
+                        if trimmed.is_empty() {
+                            None
+                        } else {
                             Some(trimmed)
                         }
                     })
@@ -120,9 +120,9 @@ impl Proxy {
                 if !exclusions.is_empty() {
                     // Ultra-efficient pattern filtering with single-pass algorithm
                     impl_matcher.patterns.retain(|pattern| {
-                        !exclusions.iter().any(|exclusion| {
-                            pattern.contains(exclusion) || (*exclusion == "*")
-                        })
+                        !exclusions
+                            .iter()
+                            .any(|exclusion| pattern.contains(exclusion) || (*exclusion == "*"))
                     });
                 }
             }

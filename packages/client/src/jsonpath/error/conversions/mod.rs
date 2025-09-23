@@ -13,4 +13,3 @@ mod std_conversions;
 // Re-export all conversion functionality for public API compatibility
 pub use helpers::IntoJsonPathError;
 pub use result_extensions::JsonPathResultExt;
-

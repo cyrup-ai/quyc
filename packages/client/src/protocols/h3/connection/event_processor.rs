@@ -43,7 +43,11 @@ impl H3EventProcessor {
     }
 
     /// Add new stream to tracking
-    pub fn add_stream(&mut self, stream_id: u64, response_tx: Sender<Result<HttpChunk, HttpError>>) {
+    pub fn add_stream(
+        &mut self,
+        stream_id: u64,
+        response_tx: Sender<Result<HttpChunk, HttpError>>,
+    ) {
         self.active_streams.insert(
             stream_id,
             StreamState {
@@ -99,20 +103,18 @@ impl H3EventProcessor {
         }
 
         // Clean up finished streams
-        let should_remove = self.active_streams.get(&stream_id)
+        let should_remove = self
+            .active_streams
+            .get(&stream_id)
             .is_some_and(|state| state.finished);
-        
+
         if should_remove {
             self.active_streams.remove(&stream_id);
         }
     }
 
     /// Process Headers event with proper :status parsing
-    fn process_headers_event(
-        &mut self,
-        stream_id: u64,
-        list: &[quiche::h3::Header],
-    ) {
+    fn process_headers_event(&mut self, stream_id: u64, list: &[quiche::h3::Header]) {
         let Some(stream_state) = self.active_streams.get_mut(&stream_id) else {
             return;
         };
@@ -129,9 +131,10 @@ impl H3EventProcessor {
                 // Parse :status pseudo-header
                 if let Ok(status_str) = std::str::from_utf8(value_bytes)
                     && let Ok(status_u16) = status_str.parse::<u16>()
-                    && let Ok(parsed_status) = http::StatusCode::from_u16(status_u16) {
-                        status_code = parsed_status;
-                    }
+                    && let Ok(parsed_status) = http::StatusCode::from_u16(status_u16)
+                {
+                    status_code = parsed_status;
+                }
             } else if !name_bytes.starts_with(b":") {
                 // Regular headers (not pseudo-headers)
                 if let (Ok(name), Ok(value)) = (
@@ -169,7 +172,7 @@ impl H3EventProcessor {
         };
         // Read body data with continuous streaming until Error::Done
         let mut buffer = vec![0; 4096];
-        
+
         loop {
             match h3_conn.recv_body(quic_conn, stream_id, &mut buffer) {
                 Ok(len) => {
@@ -177,10 +180,10 @@ impl H3EventProcessor {
                     buffer.truncate(len);
                     let data_chunk = HttpChunk::Data(Bytes::from(buffer.clone()));
                     let _ = stream_state.response_tx.send(Ok(data_chunk));
-                    
+
                     // Reset buffer for next read
                     buffer.resize(4096, 0);
-                    
+
                     tracing::trace!(
                         target: "quyc::protocols::h3::event_processor",
                         stream_id,
@@ -188,17 +191,17 @@ impl H3EventProcessor {
                         "Data chunk processed"
                     );
                 }
-                
+
                 Err(quiche::h3::Error::Done) => {
                     // No more data available - normal completion
                     break;
                 }
-                
+
                 Err(e) => {
                     // Error reading body data
                     let error = super::error_mapping::map_h3_error(e);
                     let _ = stream_state.response_tx.send(Err(error));
-                    
+
                     tracing::warn!(
                         target: "quyc::protocols::h3::event_processor",
                         stream_id,
@@ -228,11 +231,7 @@ impl H3EventProcessor {
     }
 
     /// Process Reset event - stream reset by peer
-    fn process_reset_event(
-        &mut self,
-        stream_id: u64,
-        error_code: u64,
-    ) {
+    fn process_reset_event(&mut self, stream_id: u64, error_code: u64) {
         let Some(stream_state) = self.active_streams.get_mut(&stream_id) else {
             return;
         };
@@ -323,7 +322,7 @@ mod tests {
         // Add streams
         processor.add_stream(1, tx1);
         processor.add_stream(2, tx2);
-        
+
         // Mark one as finished
         if let Some(state) = processor.active_streams.get_mut(&1) {
             state.finished = true;
@@ -331,7 +330,7 @@ mod tests {
 
         // Cleanup
         processor.cleanup_finished_streams();
-        
+
         assert_eq!(processor.active_stream_count(), 1);
         assert!(!processor.has_stream(1));
         assert!(processor.has_stream(2));

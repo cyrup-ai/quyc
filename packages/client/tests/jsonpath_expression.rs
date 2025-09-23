@@ -115,7 +115,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_all_book_authors() {
         // RFC 9535: $.store.book[*].author → All book authors
-        let mut stream = JsonArrayStream::<String>::new("$.store.book[*].author").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$.store.book[*].author")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -140,7 +141,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_all_authors_descendant() {
         // RFC 9535: $..author → All authors (descendant search)
-        let mut stream = JsonArrayStream::<String>::new("$..author").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$..author")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -170,7 +172,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_all_things_in_store() {
         // RFC 9535: $.store.* → All things in store
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store.*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -200,7 +203,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_all_prices_in_store() {
         // RFC 9535: $.store..price → All prices in store
-        let mut stream = JsonArrayStream::<f64>::new("$.store..price").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<f64>::new("$.store..price")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -221,7 +225,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_third_book() {
         // RFC 9535: $..book[2] → Third book (0-indexed)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[2]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[2]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -240,7 +245,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_last_book() {
         // RFC 9535: $..book[-1] → Last book
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[-1]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[-1]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -259,7 +265,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_first_two_books_union() {
         // RFC 9535: $..book[0,1] → First two books (union selector)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[0,1]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[0,1]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -280,7 +287,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_first_two_books_slice() {
         // RFC 9535: $..book[:2] → First two books (slice selector)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[:2]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[:2]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -301,7 +309,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_books_with_isbn() {
         // RFC 9535: $..book[?@.isbn] → Books with ISBN
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.isbn]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.isbn]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -327,7 +336,8 @@ mod rfc_examples_tests {
     #[test]
     fn test_books_cheaper_than_10() {
         // RFC 9535: $..book[?@.price<10] → Books cheaper than 10
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.price<10]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.price<10]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -363,7 +373,8 @@ mod extended_examples_tests {
     #[test]
     fn test_fiction_books_only() {
         // Extension: Fiction books only
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.category=='fiction']").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.category=='fiction']")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -378,7 +389,8 @@ mod extended_examples_tests {
     #[test]
     fn test_expensive_books() {
         // Extension: Expensive books (>$15)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.price>15]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.price>15]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -400,7 +412,8 @@ mod extended_examples_tests {
         ];
 
         for (expr, expected_count) in expressions {
-            let mut stream = JsonArrayStream::<BookModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<BookModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(BOOKSTORE_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -424,7 +437,8 @@ mod extended_examples_tests {
         ];
 
         for (expr, expected_count) in expressions {
-            let mut stream = JsonArrayStream::<BookModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<BookModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(BOOKSTORE_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -442,7 +456,8 @@ mod extended_examples_tests {
     #[test]
     fn test_bicycle_selection() {
         // Extension: Bicycle selection
-        let mut stream = JsonArrayStream::<BicycleModel>::new("$.store.bicycle").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BicycleModel>::new("$.store.bicycle")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -455,7 +470,8 @@ mod extended_examples_tests {
     #[test]
     fn test_all_store_items_with_prices() {
         // Extension: All items in store that have a price
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store..*[?@.price]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store..*[?@.price]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -483,7 +499,8 @@ mod performance_tests {
         ];
 
         for expr in expressions {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(BOOKSTORE_JSON);
             let start_time = std::time::Instant::now();
@@ -517,7 +534,8 @@ mod performance_tests {
         ];
 
         for expr in filter_expressions {
-            let mut stream = JsonArrayStream::<BookModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<BookModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(BOOKSTORE_JSON);
             let start_time = std::time::Instant::now();

@@ -20,7 +20,9 @@ pub use escape::*;
 pub use headers::*;
 pub use into_url::*;
 // Re-export main types from request module
-pub use request::{HttpRequest, HttpRequestBuilder, RequestBody, RequestAuth, MultipartField, MultipartValue};
-pub use request::{create_safe_url, SAFE_FALLBACK_URL};
+pub use request::{
+    HttpRequest, HttpRequestBuilder, MultipartField, MultipartValue, RequestAuth, RequestBody,
+};
+pub use request::{SAFE_FALLBACK_URL, create_safe_url};
 pub use response::*;
 pub use url::*;

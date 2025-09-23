@@ -2,8 +2,8 @@
 //!
 //! Comprehensive test coverage for JSONPath array indexing, slicing, and operations.
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::array_operations::ArrayOperations;
+use serde_json::json;
 
 #[test]
 fn test_positive_index() {

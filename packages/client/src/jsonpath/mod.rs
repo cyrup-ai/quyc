@@ -117,7 +117,14 @@ use ystream::{AsyncStream, AsyncStreamSender};
 /// Result containing initialized components or error message
 fn create_jsonpath_components<T>(
     jsonpath_expr: &str,
-) -> Result<(JsonArrayStream<T>, JsonPathExpression, CoreJsonPathEvaluator), String>
+) -> Result<
+    (
+        JsonArrayStream<T>,
+        JsonPathExpression,
+        CoreJsonPathEvaluator,
+    ),
+    String,
+>
 where
     T: DeserializeOwned + MessageChunk + Default + Send + 'static,
 {
@@ -128,9 +135,8 @@ where
     log::debug!("JSONPath created JsonArrayStream for expression: '{jsonpath_expr}'");
 
     // Compile JSONPath expression
-    let compiled_expr = JsonPathParser::compile(jsonpath_expr).map_err(|e| {
-        format!("JSONPath compilation failed: {e} for expression: {jsonpath_expr}")
-    })?;
+    let compiled_expr = JsonPathParser::compile(jsonpath_expr)
+        .map_err(|e| format!("JSONPath compilation failed: {e} for expression: {jsonpath_expr}"))?;
     log::debug!("JSONPath compilation successful for: '{jsonpath_expr}'");
 
     // Initialize state machine
@@ -138,9 +144,8 @@ where
     log::debug!("JSONPath initialized state machine");
 
     // Create evaluator
-    let evaluator = CoreJsonPathEvaluator::new(jsonpath_expr).map_err(|e| {
-        format!("Failed to create JSONPath evaluator: {e}")
-    })?;
+    let evaluator = CoreJsonPathEvaluator::new(jsonpath_expr)
+        .map_err(|e| format!("Failed to create JSONPath evaluator: {e}"))?;
     log::debug!("JSONPath evaluator created successfully");
 
     Ok((json_array_stream, compiled_expr, evaluator))
@@ -251,7 +256,7 @@ fn process_body_stream<T>(
     for body_chunk in body_stream {
         chunk_count += 1;
         log::debug!("JSONPath received body chunk #{chunk_count}");
-        
+
         // Check if this is the final chunk
         if body_chunk.is_final && body_chunk.data.is_empty() {
             log::debug!("JSONPath received final chunk, breaking loop");
@@ -271,11 +276,17 @@ fn process_body_stream<T>(
 
         // Get current buffer content as a Vec to avoid borrowing conflicts
         let buffer_bytes_vec = json_array_stream.buffer_as_bytes().to_vec();
-        log::debug!("JSONPath buffer now contains {} bytes", buffer_bytes_vec.len());
+        log::debug!(
+            "JSONPath buffer now contains {} bytes",
+            buffer_bytes_vec.len()
+        );
 
         // Process through state machine to find object boundaries
         let boundaries = json_array_stream.process_bytes(&buffer_bytes_vec, total_bytes_processed);
-        log::debug!("JSONPath found {} object boundaries in chunk", boundaries.len());
+        log::debug!(
+            "JSONPath found {} object boundaries in chunk",
+            boundaries.len()
+        );
 
         total_bytes_processed += chunk_len;
 
@@ -291,7 +302,7 @@ fn process_body_stream<T>(
             break;
         }
     }
-    
+
     log::debug!("JSONPath finished processing, total chunks received: {chunk_count}");
 }
 
@@ -328,13 +339,14 @@ where
         log::debug!("JSONPath extracted body stream from response");
 
         // Create and initialize JSONPath components
-        let (json_array_stream, _compiled_expr, evaluator) = match create_jsonpath_components::<T>(&jsonpath_expr) {
-            Ok(components) => components,
-            Err(e) => {
-                log::error!("{e}");
-                return;
-            }
-        };
+        let (json_array_stream, _compiled_expr, evaluator) =
+            match create_jsonpath_components::<T>(&jsonpath_expr) {
+                Ok(components) => components,
+                Err(e) => {
+                    log::error!("{e}");
+                    return;
+                }
+            };
 
         // Process the body stream through JSONPath infrastructure
         process_body_stream(body_stream, json_array_stream, &evaluator, &sender);

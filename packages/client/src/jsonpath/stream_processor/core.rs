@@ -1,14 +1,13 @@
 use bytes::Bytes;
+use serde::de::DeserializeOwned;
 use ystream::prelude::MessageChunk;
 use ystream::{AsyncStream, AsyncStreamSender, handle_error};
-use serde::de::DeserializeOwned;
 // http_body::Body import removed - not used
 
 use super::super::{JsonArrayStream, JsonPathError};
 use super::types::{ErrorRecoveryState, JsonStreamProcessor, ProcessorStats};
-use crate::prelude::*;
 use crate::error::constructors::generic;
-
+use crate::prelude::*;
 
 impl<T> JsonStreamProcessor<T>
 where
@@ -20,13 +19,14 @@ where
     ///
     /// Returns `JsonPathError` if the `JSONPath` expression is invalid or processor initialization fails.
     pub fn new(jsonpath_expr: &str) -> Result<Self, JsonPathError> {
-        let json_array_stream = JsonArrayStream::new_typed(jsonpath_expr)
-            .map_err(|e| {
-                JsonPathError::ProcessingError {
-                    message: format!("Failed to initialize JsonStreamProcessor with JSONPath '{jsonpath_expr}': {e}"),
-                    context: Some("JsonStreamProcessor::new".to_string()),
-                }
-            })?;
+        let json_array_stream = JsonArrayStream::new_typed(jsonpath_expr).map_err(|e| {
+            JsonPathError::ProcessingError {
+                message: format!(
+                    "Failed to initialize JsonStreamProcessor with JSONPath '{jsonpath_expr}': {e}"
+                ),
+                context: Some("JsonStreamProcessor::new".to_string()),
+            }
+        })?;
 
         Ok(Self {
             json_array_stream,
@@ -37,7 +37,7 @@ where
     }
 
     /// Get current processing statistics
-    #[must_use] 
+    #[must_use]
     pub fn stats(&self) -> super::types::ProcessorStatsSnapshot {
         self.stats.snapshot()
     }
@@ -114,43 +114,44 @@ where
     {
         use std::pin::Pin;
         use std::task::{Context, Poll};
-        
+
         AsyncStream::with_channel(move |sender: AsyncStreamSender<T>| {
             // Process body by polling for data frames
             let mut total_bytes_processed = 0usize;
-            
+
             // Create a simple executor context for polling the body
             let waker = futures::task::noop_waker();
             let mut cx = Context::from_waker(&waker);
-            
+
             // Poll the body for data chunks
             loop {
                 // Pin the body for polling
                 let pinned_body = Pin::new(&mut body);
-                
+
                 match pinned_body.poll_frame(&mut cx) {
                     Poll::Ready(Some(Ok(frame))) => {
                         // Check if this is a data frame
                         if let Some(data) = frame.data_ref() {
                             let chunk_size = data.len();
                             total_bytes_processed += chunk_size;
-                            
+
                             // Record chunk processing
                             self.stats.record_chunk_processed(chunk_size);
-                            
+
                             // Process the chunk
                             if let Err(e) = self.process_body_chunk(&sender, data) {
                                 self.stats.record_processing_error();
                                 handle_error!(e, "Body chunk processing failed");
-                            } 
+                            }
                             self.record_success();
                         }
                         // Handle trailers and other frame types as needed
                         // Check if this is the last frame by checking if data is empty and this is a data frame
                         if let Some(data_ref) = frame.data_ref()
-                            && data_ref.is_empty() {
-                                break;
-                            }
+                            && data_ref.is_empty()
+                        {
+                            break;
+                        }
                     }
                     Poll::Ready(Some(Err(e))) => {
                         // Body error occurred
@@ -159,9 +160,9 @@ where
                         let error_msg = format!("HTTP body error: {error}");
                         handle_error!(
                             JsonPathError::new(
-                                &crate::jsonpath::error::ErrorKind::IoError, 
+                                &crate::jsonpath::error::ErrorKind::IoError,
                                 error_msg
-                            ), 
+                            ),
                             "HTTP body stream error"
                         );
                     }
@@ -175,7 +176,7 @@ where
                     }
                 }
             }
-            
+
             tracing::debug!(
                 target: "quyc::jsonpath::stream_processor",
                 total_bytes = total_bytes_processed,

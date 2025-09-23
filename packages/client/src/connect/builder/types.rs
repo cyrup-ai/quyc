@@ -45,7 +45,7 @@ pub struct ConnectorBuilder {
 
 impl ConnectorBuilder {
     /// Create a new connector builder with default settings
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             security_mode: SecurityMode::default(),

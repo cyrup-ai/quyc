@@ -8,7 +8,7 @@ use std::time::Duration;
 pub struct DownloadConfig {
     /// URL to download from
     pub url: String,
-    
+
     /// Number of concurrent partitions
     /// None = auto-detect based on file size:
     /// - < 10MB: 1 partition (no partitioning)
@@ -16,19 +16,19 @@ pub struct DownloadConfig {
     /// - 100MB-1GB: 8 partitions
     /// - > 1GB: 16 partitions
     pub partition_count: Option<usize>,
-    
+
     /// Enable resume from existing .part files
     pub resume: bool,
-    
+
     /// Chunk size for each read operation (default 8KB)
     pub chunk_size: Option<usize>,
-    
+
     /// Target download directory
     pub download_directory: Option<PathBuf>,
-    
+
     /// Custom filename override
     pub custom_filename: Option<String>,
-    
+
     /// Edge case handling configuration
     pub edge_case_config: EdgeCaseConfig,
 }
@@ -55,73 +55,72 @@ impl DownloadConfig {
             ..Default::default()
         }
     }
-    
+
     /// Set specific partition count (overrides auto-detection)
-    #[must_use] 
+    #[must_use]
     pub fn partition_count(mut self, count: usize) -> Self {
         self.partition_count = Some(count);
         self
     }
-    
+
     /// Disable resume capability
-    #[must_use] 
+    #[must_use]
     pub fn no_resume(mut self) -> Self {
         self.resume = false;
         self
     }
-    
+
     /// Set chunk size for read operations
-    #[must_use] 
+    #[must_use]
     pub fn chunk_size(mut self, size: usize) -> Self {
         self.chunk_size = Some(size);
         self
     }
-    
+
     /// Set download directory
-    #[must_use] 
+    #[must_use]
     pub fn download_directory(mut self, dir: PathBuf) -> Self {
         self.download_directory = Some(dir);
         self
     }
-    
+
     /// Set custom filename
-    #[must_use] 
+    #[must_use]
     pub fn filename(mut self, filename: String) -> Self {
         self.custom_filename = Some(filename);
         self
     }
-    
+
     /// Calculate smart partition count based on file size and connection quality
-    /// 
+    ///
     /// Research-based thresholds optimized for HTTP/3 performance:
     /// - < 10MB: 1 partition (overhead not worth parallelization)
     /// - 10MB - 100MB: 4 partitions (sweet spot for most connections)
     /// - 100MB - 1GB: 8 partitions (maximize throughput without overwhelming)
     /// - > 1GB: 16 partitions (large files benefit from aggressive parallelization)
-    #[must_use] 
+    #[must_use]
     pub fn smart_partition_count(file_size: Option<u64>) -> usize {
         match file_size {
-            Some(size) if size < 10_485_760 => 1,       // < 10MB: no partitioning
-            Some(size) if size < 104_857_600 => 4,      // 10MB-100MB: 4 partitions
-            Some(size) if size < 1_073_741_824 => 8,    // 100MB-1GB: 8 partitions
-            Some(_) => 16,                              // > 1GB: 16 partitions
-            None => 4,                                  // Unknown size: conservative default
+            Some(size) if size < 10_485_760 => 1, // < 10MB: no partitioning
+            Some(size) if size < 104_857_600 => 4, // 10MB-100MB: 4 partitions
+            Some(size) if size < 1_073_741_824 => 8, // 100MB-1GB: 8 partitions
+            Some(_) => 16,                        // > 1GB: 16 partitions
+            None => 4,                            // Unknown size: conservative default
         }
     }
-    
+
     /// Resolve partition count considering user preference and file size
-    #[must_use] 
+    #[must_use]
     pub fn resolve_partition_count(&self, content_length: Option<u64>) -> usize {
         match self.partition_count {
-            Some(count) => count, // User-specified
+            Some(count) => count,                                // User-specified
             None => Self::smart_partition_count(content_length), // Auto-detect
         }
     }
 }
 
 /// Edge case handling configuration for robust downloads
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct EdgeCaseConfig {
     /// Server interaction settings
     pub server_settings: ServerSettings,
@@ -170,7 +169,6 @@ pub struct ValidationSettings {
     /// Enable resume validation
     pub enable_resume_validation: bool,
 }
-
 
 impl Default for ServerSettings {
     fn default() -> Self {

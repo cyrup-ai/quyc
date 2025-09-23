@@ -21,5 +21,3 @@ pub use connector::{
 };
 pub use tcp_impl::{BrokenStream, TcpConnection, TcpStreamWrapper};
 pub use tls_connection::TlsConnection;
-
-

@@ -2,8 +2,8 @@
 //!
 //! Common configuration patterns, validation, and utilities.
 
-use std::time::Duration;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 /// Configuration validation result type
 pub type ConfigResult<T> = Result<T, ConfigurationError>;
@@ -13,16 +13,16 @@ pub type ConfigResult<T> = Result<T, ConfigurationError>;
 pub enum ConfigurationError {
     #[error("Invalid timeout value: {0}")]
     InvalidTimeout(String),
-    
+
     #[error("Invalid network address: {0}")]
     InvalidAddress(String),
-    
+
     #[error("Invalid buffer size: {0}")]
     InvalidBufferSize(String),
-    
+
     #[error("Invalid configuration parameter: {0}")]
     InvalidParameter(String),
-    
+
     #[error("Configuration conflict: {0}")]
     Conflict(String),
 }
@@ -30,9 +30,9 @@ pub enum ConfigurationError {
 /// Configuration validation trait
 pub trait Validator {
     /// Validates the configuration settings
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns a `ConfigurationError` variant if any validation fails:
     /// - `InvalidTimeout` - if timeout values are zero or exceed limits
     /// - `InvalidAddress` - if network addresses are malformed or invalid
@@ -47,84 +47,87 @@ pub struct ConfigValidator;
 
 impl ConfigValidator {
     /// Validate timeout duration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `ConfigurationError::InvalidTimeout` if:
     /// - The timeout duration is zero
     /// - The timeout duration exceeds 1 hour (3600 seconds)
     pub fn validate_timeout(timeout: Duration, name: &str) -> ConfigResult<()> {
         if timeout.is_zero() {
-            return Err(ConfigurationError::InvalidTimeout(
-                format!("{name} cannot be zero")
-            ));
+            return Err(ConfigurationError::InvalidTimeout(format!(
+                "{name} cannot be zero"
+            )));
         }
-        
+
         if timeout.as_secs() > 3600 {
-            return Err(ConfigurationError::InvalidTimeout(
-                format!("{name} cannot exceed 1 hour")
-            ));
+            return Err(ConfigurationError::InvalidTimeout(format!(
+                "{name} cannot exceed 1 hour"
+            )));
         }
-        
+
         Ok(())
     }
-    
+
     /// Validate buffer size
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `ConfigurationError::InvalidBufferSize` if:
     /// - The buffer size is zero
     /// - The buffer size exceeds 1GB (1024³ bytes)
     pub fn validate_buffer_size(size: usize, name: &str) -> ConfigResult<()> {
         if size == 0 {
-            return Err(ConfigurationError::InvalidBufferSize(
-                format!("{name} cannot be zero")
-            ));
+            return Err(ConfigurationError::InvalidBufferSize(format!(
+                "{name} cannot be zero"
+            )));
         }
-        
-        if size > 1024 * 1024 * 1024 {  // 1GB limit
-            return Err(ConfigurationError::InvalidBufferSize(
-                format!("{name} cannot exceed 1GB")
-            ));
+
+        if size > 1024 * 1024 * 1024 {
+            // 1GB limit
+            return Err(ConfigurationError::InvalidBufferSize(format!(
+                "{name} cannot exceed 1GB"
+            )));
         }
-        
+
         Ok(())
     }
-    
+
     /// Validate socket address
-    /// 
+    ///
     /// # Errors
-    /// 
-    /// Returns `ConfigurationError::InvalidAddress` if the socket address has a 
+    ///
+    /// Returns `ConfigurationError::InvalidAddress` if the socket address has a
     /// specific IP address but port 0 (which is invalid for actual binding).
     pub fn validate_socket_addr(addr: Option<SocketAddr>, name: &str) -> ConfigResult<()> {
         if let Some(addr) = addr
-            && addr.port() == 0 && !addr.ip().is_unspecified() {
-                return Err(ConfigurationError::InvalidAddress(
-                    format!("{name} has specific IP but port 0")
-                ));
-            }
-        
+            && addr.port() == 0
+            && !addr.ip().is_unspecified()
+        {
+            return Err(ConfigurationError::InvalidAddress(format!(
+                "{name} has specific IP but port 0"
+            )));
+        }
+
         Ok(())
     }
-    
+
     /// Validate numeric range
-    /// 
+    ///
     /// # Errors
-    /// 
-    /// Returns `ConfigurationError::InvalidParameter` if the value is outside 
+    ///
+    /// Returns `ConfigurationError::InvalidParameter` if the value is outside
     /// the specified range [min, max] (inclusive).
-    pub fn validate_range<T>(value: T, min: T, max: T, name: &str) -> ConfigResult<()> 
+    pub fn validate_range<T>(value: T, min: T, max: T, name: &str) -> ConfigResult<()>
     where
         T: PartialOrd + std::fmt::Display + Copy,
     {
         if value < min || value > max {
-            return Err(ConfigurationError::InvalidParameter(
-                format!("{name} must be between {min} and {max}, got {value}")
-            ));
+            return Err(ConfigurationError::InvalidParameter(format!(
+                "{name} must be between {min} and {max}, got {value}"
+            )));
         }
-        
+
         Ok(())
     }
 }
@@ -132,9 +135,9 @@ impl ConfigValidator {
 /// Configuration builder pattern helper
 pub trait ConfigBuilder<T> {
     /// Builds the final configuration object
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns a `ConfigurationError` if the configuration cannot be built:
     /// - `InvalidTimeout` - if any timeout configuration is invalid
     /// - `InvalidAddress` - if network address configuration is invalid

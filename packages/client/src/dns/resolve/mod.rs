@@ -15,7 +15,5 @@ pub mod utilities;
 pub use resolvers::{DynResolver, GaiResolver};
 pub use traits::Resolve;
 // Legacy compatibility exports to maintain existing API
-pub use types::{Addrs, DnsResult, Name, Resolving, HyperName};
+pub use types::{Addrs, DnsResult, HyperName, Name, Resolving};
 // Export utilities for testing (already available as module)
-
-

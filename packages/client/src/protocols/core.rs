@@ -68,7 +68,6 @@ impl Default for TimeoutConfig {
     }
 }
 
-
 /// Protocol-specific configuration trait
 pub trait ProtocolConfig: Clone + Send + Sync {
     /// Validate configuration parameters
@@ -107,8 +106,7 @@ pub struct ProtocolCapabilities {
 }
 
 impl ProtocolCapabilities {
-
-    #[must_use] 
+    #[must_use]
     pub const fn http2() -> Self {
         Self {
             supports_multiplexing: true,
@@ -119,7 +117,7 @@ impl ProtocolCapabilities {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub const fn http3() -> Self {
         Self {
             supports_multiplexing: true,

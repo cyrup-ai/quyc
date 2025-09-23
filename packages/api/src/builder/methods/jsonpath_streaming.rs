@@ -3,12 +3,12 @@
 //! Terminal methods for executing HTTP requests with `JSONPath` expressions
 //! to stream specific parts of the response.
 
-use ystream::AsyncStream;
 use http::Method;
 use serde::de::DeserializeOwned;
 use url::Url;
+use ystream::AsyncStream;
 
-use crate::builder::core::{QuycBuilder, JsonPathStreaming};
+use crate::builder::core::{JsonPathStreaming, QuycBuilder};
 
 // Terminal methods for JsonPathStreaming state
 impl QuycBuilder<JsonPathStreaming> {
@@ -40,22 +40,22 @@ impl QuycBuilder<JsonPathStreaming> {
     {
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::GET)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::GET).with_url(parsed_url);
 
         let jsonpath_expr = &self.state.jsonpath_expr;
 
@@ -78,22 +78,22 @@ impl QuycBuilder<JsonPathStreaming> {
     {
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::POST)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::POST).with_url(parsed_url);
 
         let jsonpath_expr = &self.state.jsonpath_expr;
 
@@ -119,22 +119,22 @@ impl QuycBuilder<JsonPathStreaming> {
     {
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::PUT)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::PUT).with_url(parsed_url);
 
         let jsonpath_expr = &self.state.jsonpath_expr;
 
@@ -160,22 +160,22 @@ impl QuycBuilder<JsonPathStreaming> {
     {
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::PATCH)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::PATCH).with_url(parsed_url);
 
         let jsonpath_expr = &self.state.jsonpath_expr;
 
@@ -201,14 +201,17 @@ impl QuycBuilder<JsonPathStreaming> {
     {
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };

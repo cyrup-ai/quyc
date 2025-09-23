@@ -2,7 +2,6 @@
 
 use url::Url;
 
-
 use crate::error::constructors::url;
 
 /// Conditional compilation macro for hyper-specific code
@@ -31,7 +30,7 @@ pub trait IntoUrlSealed {
     // `http::Uri`, in that it makes sense to use in a network request.
     ///
     /// # Errors
-    /// 
+    ///
     /// Returns `HttpError` if:
     /// - URL string is malformed or contains invalid syntax
     /// - URL scheme is not supported for network requests (must be http/https)

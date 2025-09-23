@@ -55,7 +55,7 @@ impl RetryConfig {
             ..Self::default()
         }
     }
-    
+
     /// Create conservative retry configuration
     #[must_use]
     pub fn conservative() -> Self {
@@ -68,11 +68,11 @@ impl RetryConfig {
             ..Self::default()
         }
     }
-    
+
     /// Validate retry configuration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if:
     /// - `backoff_multiplier` is less than 1.0
     /// - `initial_backoff` exceeds `max_backoff`
@@ -82,15 +82,15 @@ impl RetryConfig {
         if self.backoff_multiplier < 1.0 {
             return Err("backoff_multiplier must be >= 1.0".to_string());
         }
-        
+
         if self.initial_backoff > self.max_backoff {
             return Err("initial_backoff cannot exceed max_backoff".to_string());
         }
-        
+
         if self.circuit_breaker_threshold == 0 {
             return Err("circuit_breaker_threshold must be greater than 0".to_string());
         }
-        
+
         Ok(())
     }
 }
@@ -100,32 +100,32 @@ impl RetryConfigProvider for RetryConfig {
     fn max_retries(&self) -> u32 {
         self.max_retries
     }
-    
+
     #[inline]
     fn initial_backoff(&self) -> Duration {
         self.initial_backoff
     }
-    
+
     #[inline]
     fn max_backoff(&self) -> Duration {
         self.max_backoff
     }
-    
+
     #[inline]
     fn backoff_multiplier(&self) -> f64 {
         self.backoff_multiplier
     }
-    
+
     #[inline]
     fn jitter_enabled(&self) -> bool {
         self.jitter_enabled
     }
-    
+
     #[inline]
     fn circuit_breaker_enabled(&self) -> bool {
         self.circuit_breaker_enabled
     }
-    
+
     #[inline]
     fn circuit_breaker_threshold(&self) -> u32 {
         self.circuit_breaker_threshold
@@ -140,32 +140,32 @@ impl<const MAX_RETRIES: u32> RetryConfigProvider for StaticRetryConfig<MAX_RETRI
     fn max_retries(&self) -> u32 {
         MAX_RETRIES
     }
-    
+
     #[inline]
     fn initial_backoff(&self) -> Duration {
         Duration::from_millis(100)
     }
-    
+
     #[inline]
     fn max_backoff(&self) -> Duration {
         Duration::from_secs(30)
     }
-    
+
     #[inline]
     fn backoff_multiplier(&self) -> f64 {
         2.0
     }
-    
+
     #[inline]
     fn jitter_enabled(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn circuit_breaker_enabled(&self) -> bool {
         false
     }
-    
+
     #[inline]
     fn circuit_breaker_threshold(&self) -> u32 {
         5

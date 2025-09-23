@@ -24,32 +24,33 @@ impl H2FrameParser {
                     "HTTP/2 frame data exceeds maximum frame size"
                 );
                 Err(format!(
-                    "Frame data too large: {} bytes (max {})", 
-                    data_len, 
-                    0x00FF_FFFF
+                    "Frame data too large: {} bytes (max {})",
+                    data_len, 0x00FF_FFFF
                 ))
             }
             Err(_) => {
                 tracing::error!(
-                    target: "quyc::wire", 
+                    target: "quyc::wire",
                     data_len = data_len,
                     "Frame data length exceeds u32 limits"
                 );
-                Err(format!(
-                    "Frame data length too large: {data_len} bytes"
-                ))
+                Err(format!("Frame data length too large: {data_len} bytes"))
             }
         }
     }
 
     /// Parse HTTP/2 frame header from raw bytes
-    pub(crate) fn parse_h2_frame_header(data: &[u8], offset: usize) -> Result<(usize, u8, u8, u32), String> {
+    pub(crate) fn parse_h2_frame_header(
+        data: &[u8],
+        offset: usize,
+    ) -> Result<(usize, u8, u8, u32), String> {
         if offset + 9 > data.len() {
             return Err("Insufficient data for frame header".to_string());
         }
 
         #[allow(clippy::cast_possible_truncation)]
-        let length = u32::from_be_bytes([0, data[offset], data[offset + 1], data[offset + 2]]) as usize;
+        let length =
+            u32::from_be_bytes([0, data[offset], data[offset + 1], data[offset + 2]]) as usize;
         let frame_type = data[offset + 3];
         let flags = data[offset + 4];
         let stream_id = u32::from_be_bytes([
@@ -86,12 +87,8 @@ impl H2FrameParser {
     /// Parse PRIORITY frame (type 0x2)
     fn parse_priority_frame(stream_id: u32, payload: &[u8]) -> H2Frame {
         if payload.len() >= 5 {
-            let dependency = u32::from_be_bytes([
-                payload[0] & 0x7F,
-                payload[1],
-                payload[2],
-                payload[3],
-            ]);
+            let dependency =
+                u32::from_be_bytes([payload[0] & 0x7F, payload[1], payload[2], payload[3]]);
             let exclusive = (payload[0] & 0x80) != 0;
             let weight = payload[4];
             H2Frame::Priority {
@@ -108,9 +105,7 @@ impl H2FrameParser {
     /// Parse `RST_STREAM` frame (type 0x3)
     fn parse_rst_stream_frame(stream_id: u32, payload: &[u8]) -> H2Frame {
         if payload.len() >= 4 {
-            let error_code = u32::from_be_bytes([
-                payload[0], payload[1], payload[2], payload[3],
-            ]);
+            let error_code = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
             H2Frame::RstStream {
                 stream_id: u64::from(stream_id),
                 error_code,
@@ -141,15 +136,9 @@ impl H2FrameParser {
     /// Parse GOAWAY frame (type 0x7)
     fn parse_goaway_frame(payload: &[u8]) -> H2Frame {
         if payload.len() >= 8 {
-            let last_stream_id = u32::from_be_bytes([
-                payload[0] & 0x7F,
-                payload[1],
-                payload[2],
-                payload[3],
-            ]);
-            let error_code = u32::from_be_bytes([
-                payload[4], payload[5], payload[6], payload[7],
-            ]);
+            let last_stream_id =
+                u32::from_be_bytes([payload[0] & 0x7F, payload[1], payload[2], payload[3]]);
+            let error_code = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]);
             let debug_data = payload[8..].to_vec();
             H2Frame::GoAway {
                 last_stream_id: u64::from(last_stream_id),
@@ -164,12 +153,8 @@ impl H2FrameParser {
     /// Parse `WINDOW_UPDATE` frame (type 0x8)
     fn parse_window_update_frame(stream_id: u32, payload: &[u8]) -> H2Frame {
         if payload.len() >= 4 {
-            let increment = u32::from_be_bytes([
-                payload[0] & 0x7F,
-                payload[1],
-                payload[2],
-                payload[3],
-            ]);
+            let increment =
+                u32::from_be_bytes([payload[0] & 0x7F, payload[1], payload[2], payload[3]]);
             H2Frame::WindowUpdate {
                 stream_id: u64::from(stream_id),
                 increment,
@@ -180,7 +165,12 @@ impl H2FrameParser {
     }
 
     /// Parse individual H2 frame by type
-    pub(crate) fn parse_h2_frame_by_type(frame_type: u8, flags: u8, stream_id: u32, payload: &[u8]) -> H2Frame {
+    pub(crate) fn parse_h2_frame_by_type(
+        frame_type: u8,
+        flags: u8,
+        stream_id: u32,
+        payload: &[u8],
+    ) -> H2Frame {
         match frame_type {
             0x0 => Self::parse_data_frame(stream_id, flags, payload),
             0x1 => Self::parse_headers_frame(stream_id, flags, payload),
@@ -195,7 +185,7 @@ impl H2FrameParser {
     }
 
     /// Parse H2 frames from raw bytes using `AsyncStream`
-    #[must_use] 
+    #[must_use]
     pub fn parse_frames_streaming(data: Vec<u8>) -> AsyncStream<FrameChunk, 1024> {
         AsyncStream::with_channel(move |sender| {
             let mut offset = 0;
@@ -203,13 +193,14 @@ impl H2FrameParser {
 
             while offset + 9 <= data_len {
                 // Parse frame header
-                let (length, frame_type, flags, stream_id) = match Self::parse_h2_frame_header(&data, offset) {
-                    Ok(header) => header,
-                    Err(err) => {
-                        emit!(sender, FrameChunk::H2(H2Frame::bad_chunk(err)));
-                        break;
-                    }
-                };
+                let (length, frame_type, flags, stream_id) =
+                    match Self::parse_h2_frame_header(&data, offset) {
+                        Ok(header) => header,
+                        Err(err) => {
+                            emit!(sender, FrameChunk::H2(H2Frame::bad_chunk(err)));
+                            break;
+                        }
+                    };
 
                 offset += 9;
 

@@ -5,14 +5,14 @@
 
 use ystream::{AsyncStream, emit, spawn_task};
 
+use crate::cache::{CacheKey, chunk_cache::core::GLOBAL_CACHE};
+use crate::http::response::HttpResponse;
+use crate::http::response::types::HttpChunk;
+use crate::middleware::{ChunkProcessResult, MiddlewareStack, Protocol, RequestContext};
 use crate::prelude::*;
 use crate::protocols::h2::connection::H2Connection;
 use crate::protocols::strategy::H2Config;
-use crate::http::response::HttpResponse;
 use crate::tls::TlsManager;
-use crate::middleware::{MiddlewareStack, RequestContext, Protocol, ChunkProcessResult};
-use crate::http::response::types::HttpChunk;
-use crate::cache::{CacheKey, chunk_cache::core::GLOBAL_CACHE};
 use std::sync::Arc;
 
 /// Trait alias for `AsyncRead` + `AsyncWrite` to avoid trait object errors
@@ -24,10 +24,10 @@ impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> AsyncReadWr
 pub enum H2AdapterError {
     #[error("Request exceeds size limits")]
     OversizedRequest,
-    
+
     #[error("Stream processing error: {0}")]
     StreamError(String),
-    
+
     #[error("Multipart field error: {0}")]
     FieldError(String),
 }
@@ -45,7 +45,7 @@ pub fn execute_h2_request(
         spawn_task(move || {
             // Create request context for middleware
             let context = RequestContext::new(&request, Protocol::Http2);
-            
+
             // Process request through middleware stack
             let processed_request = if let Some(ref middleware) = middleware_stack {
                 match middleware.process_request(request) {
@@ -55,21 +55,28 @@ pub fn execute_h2_request(
                     }
                     Err(e) => {
                         let _ = middleware.on_request_complete(&context, false);
-                        emit!(sender, convert_h2_chunks_to_response(
-                            AsyncStream::with_channel(move |error_sender| {
-                                emit!(error_sender, HttpChunk::Error(format!("Middleware error: {e}")));
-                            }), 1
-                        ));
+                        emit!(
+                            sender,
+                            convert_h2_chunks_to_response(
+                                AsyncStream::with_channel(move |error_sender| {
+                                    emit!(
+                                        error_sender,
+                                        HttpChunk::Error(format!("Middleware error: {e}"))
+                                    );
+                                }),
+                                1
+                            )
+                        );
                         return;
                     }
                 }
             } else {
                 request
             };
-            
+
             // ✅ NEW: Check cache before network request
             let cache_key = CacheKey::from_request(&processed_request);
-            
+
             if let Some(cached_chunks) = GLOBAL_CACHE.serve_cached_chunks(
                 &cache_key,
                 context.clone(),
@@ -80,10 +87,15 @@ pub fn execute_h2_request(
                 emit!(sender, response);
                 return;
             }
-            
+
             // 🌐 CACHE MISS: Proceed with existing network logic
             // Use existing H2Connection for streams-first request handling
-            let http_chunk_stream = create_h2_connection_stream(processed_request, config, middleware_stack, context.clone());
+            let http_chunk_stream = create_h2_connection_stream(
+                processed_request,
+                config,
+                middleware_stack,
+                context.clone(),
+            );
             // Convert HttpChunk stream to HttpResponse using H2-specific converter
             let stream_id = 1; // HTTP/2 stream ID
             let response = convert_h2_chunks_to_response(http_chunk_stream, stream_id);
@@ -107,16 +119,14 @@ fn create_h2_connection_stream(
             // Extract connection details from request
             let url = request.url();
             let host = url.host_str().unwrap_or("localhost");
-            let port = url.port().unwrap_or_else(|| {
-                match url.scheme() {
-                    "https" => 443,
-                    _ => 80,
-                }
+            let port = url.port().unwrap_or_else(|| match url.scheme() {
+                "https" => 443,
+                _ => 80,
             });
-            
+
             // Create proper H2Connection with config
             let _h2_connection = H2Connection::with_config(config);
-            
+
             // Convert HttpRequest to http::Request format
             let mut http_request = match http::Request::builder()
                 .method(request.method())
@@ -125,30 +135,42 @@ fn create_h2_connection_stream(
             {
                 Ok(req) => req,
                 Err(e) => {
-                    emit!(sender, HttpChunk::Error(format!("Request build error: {e}")));
+                    emit!(
+                        sender,
+                        HttpChunk::Error(format!("Request build error: {e}"))
+                    );
                     return;
                 }
             };
-            
+
             // Add headers from original request
             *http_request.headers_mut() = request.headers().clone();
-            
+
             // Convert request body to Bytes for H2 transmission
-            let body_bytes = match H2ConnectionHelper::convert_request_body_to_bytes(request.body().cloned()) {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    emit!(sender, HttpChunk::Error(e));
-                    return;
-                }
-            };
-            
+            let body_bytes =
+                match H2ConnectionHelper::convert_request_body_to_bytes(request.body().cloned()) {
+                    Ok(bytes) => bytes,
+                    Err(e) => {
+                        emit!(sender, HttpChunk::Error(e));
+                        return;
+                    }
+                };
+
             // PRODUCTION IMPLEMENTATION: Full H2 protocol flow with TLS
             // 1. Establish connection (TCP or TLS)
-            match H2ConnectionHelper::establish_connection_with_tls(host, port, url.scheme() == "https") {
+            match H2ConnectionHelper::establish_connection_with_tls(
+                host,
+                port,
+                url.scheme() == "https",
+            ) {
                 Ok(connection) => {
                     // Use connection directly with H2 protocol
                     let response_stream = H2ConnectionHelper::execute_h2_request_direct(
-                        connection, http_request, body_bytes, middleware_stack, &context
+                        connection,
+                        http_request,
+                        body_bytes,
+                        middleware_stack,
+                        &context,
                     );
                     for chunk in response_stream {
                         emit!(sender, chunk);
@@ -167,10 +189,14 @@ struct H2ConnectionHelper;
 
 impl H2ConnectionHelper {
     /// Convert request body to bytes for HTTP/2 transmission
-    fn convert_request_body_to_bytes(body: Option<crate::http::request::RequestBody>) -> Result<Option<bytes::Bytes>, String> {
+    fn convert_request_body_to_bytes(
+        body: Option<crate::http::request::RequestBody>,
+    ) -> Result<Option<bytes::Bytes>, String> {
         match body {
             Some(crate::http::request::RequestBody::Bytes(bytes)) => Ok(Some(bytes.clone())),
-            Some(crate::http::request::RequestBody::Text(text)) => Ok(Some(bytes::Bytes::from(text.clone()))),
+            Some(crate::http::request::RequestBody::Text(text)) => {
+                Ok(Some(bytes::Bytes::from(text.clone())))
+            }
             Some(crate::http::request::RequestBody::Json(json)) => {
                 match serde_json::to_vec(&json) {
                     Ok(vec) => Ok(Some(bytes::Bytes::from(vec))),
@@ -198,27 +224,27 @@ impl H2ConnectionHelper {
             None => Ok(None),
         }
     }
-    
+
     /// Establish connection with proper TLS support using cooperative polling
     fn establish_connection_with_tls(
         host: &str,
         port: u16,
-        use_tls: bool
+        use_tls: bool,
     ) -> Result<Box<dyn AsyncReadWrite>, String> {
         use crossbeam_utils::Backoff;
-        use std::task::{Poll, Context};
-        
+        use std::task::{Context, Poll};
+
         let waker = futures::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
         let backoff = Backoff::new();
-        
+
         if use_tls {
             // Create TLS manager and establish secure connection
             let tls_manager = TlsManager::new();
-            
+
             // Use cooperative polling to establish TLS connection
             let mut connection_future = Box::pin(tls_manager.create_connection(host, port));
-            
+
             let tls_stream = loop {
                 match connection_future.as_mut().poll(&mut cx) {
                     Poll::Ready(Ok(stream)) => break stream,
@@ -226,20 +252,20 @@ impl H2ConnectionHelper {
                     Poll::Pending => backoff.snooze(),
                 }
             };
-            
+
             Ok(Box::new(tls_stream))
         } else {
             // Plain TCP connection for HTTP
             let tcp_stream = std::net::TcpStream::connect(format!("{host}:{port}"))
                 .map_err(|e| format!("TCP connection failed: {e}"))?;
-            
+
             let tokio_tcp = tokio::net::TcpStream::from_std(tcp_stream)
                 .map_err(|e| format!("TcpStream conversion failed: {e}"))?;
-            
+
             Ok(Box::new(tokio_tcp))
         }
     }
-    
+
     /// Execute H2 request directly using h2 crate with streaming output
     fn execute_h2_request_direct(
         io_stream: Box<dyn AsyncReadWrite>,
@@ -252,22 +278,32 @@ impl H2ConnectionHelper {
         let context = context.clone();
         // Wrap middleware stack in Arc for sharing
         let middleware_stack = middleware_stack.map(std::sync::Arc::new);
-        
+
         AsyncStream::with_channel(move |sender| {
             use crossbeam_utils::Backoff;
-            use std::task::{Poll, Context};
-            use std::pin::Pin;
             use std::future::Future;
-            
+            use std::pin::Pin;
+            use std::task::{Context, Poll};
+
             macro_rules! process_with_middleware {
                 ($chunk:expr, $complete_on_error:expr) => {
                     if let Some(ref middleware) = middleware_stack {
                         match middleware.process_chunk(&$chunk, &context) {
                             Ok(ChunkProcessResult::Continue) => emit!(sender, $chunk),
-                            Ok(ChunkProcessResult::Suppress) => if $complete_on_error { crate::middleware::cache::clear_emission_context(); return; },
-                            Err(e) => { tracing::error!("Middleware error: {e}"); emit!(sender, $chunk); }
+                            Ok(ChunkProcessResult::Suppress) => {
+                                if $complete_on_error {
+                                    crate::middleware::cache::clear_emission_context();
+                                    return;
+                                }
+                            }
+                            Err(e) => {
+                                tracing::error!("Middleware error: {e}");
+                                emit!(sender, $chunk);
+                            }
                         }
-                    } else { emit!(sender, $chunk); }
+                    } else {
+                        emit!(sender, $chunk);
+                    }
                 };
             }
             macro_rules! poll_until_ready {
@@ -275,19 +311,23 @@ impl H2ConnectionHelper {
                     loop {
                         match $future.as_mut().poll($cx) {
                             Poll::Ready(Ok(result)) => break result,
-                            Poll::Ready(Err(e)) => { emit!(sender, HttpChunk::Error(format!("{}: {e}", $error_msg))); return; }
+                            Poll::Ready(Err(e)) => {
+                                emit!(sender, HttpChunk::Error(format!("{}: {e}", $error_msg)));
+                                return;
+                            }
                             Poll::Pending => $backoff.snooze(),
                         }
                     }
                 };
             }
-            
+
             crate::middleware::cache::set_emission_context(sender.clone());
             let waker = futures::task::noop_waker();
             let mut cx = Context::from_waker(&waker);
             let backoff = Backoff::new();
             let mut handshake_future = Box::pin(h2::client::handshake(io_stream));
-            let (h2_client, connection) = poll_until_ready!(handshake_future, "H2 handshake failed", &mut cx, backoff);
+            let (h2_client, connection) =
+                poll_until_ready!(handshake_future, "H2 handshake failed", &mut cx, backoff);
             spawn_task(move || {
                 let waker = futures::task::noop_waker();
                 let mut cx = Context::from_waker(&waker);
@@ -301,16 +341,30 @@ impl H2ConnectionHelper {
                 }
             });
             let mut ready_future = Box::pin(h2_client.ready());
-            let mut ready_client = poll_until_ready!(ready_future, "H2 ready error", &mut cx, backoff);
-            let (mut response_future, mut request_stream) = match ready_client.send_request(http_request, body_bytes.is_none()) {
-                Ok(result) => result,
-                Err(e) => { emit!(sender, HttpChunk::Error(format!("Send request error: {e}"))); return; }
-            };
+            let mut ready_client =
+                poll_until_ready!(ready_future, "H2 ready error", &mut cx, backoff);
+            let (mut response_future, mut request_stream) =
+                match ready_client.send_request(http_request, body_bytes.is_none()) {
+                    Ok(result) => result,
+                    Err(e) => {
+                        emit!(sender, HttpChunk::Error(format!("Send request error: {e}")));
+                        return;
+                    }
+                };
             if let Err(e) = request_stream.send_data(body_bytes.unwrap_or_default(), true) {
-                emit!(sender, HttpChunk::Error(format!("Send body error: {e}"))); return;
+                emit!(sender, HttpChunk::Error(format!("Send body error: {e}")));
+                return;
             }
-            let response = poll_until_ready!(Pin::new(&mut response_future), "Response error", &mut cx, backoff);
-            process_with_middleware!(HttpChunk::Headers(response.status(), response.headers().clone()), true);
+            let response = poll_until_ready!(
+                Pin::new(&mut response_future),
+                "Response error",
+                &mut cx,
+                backoff
+            );
+            process_with_middleware!(
+                HttpChunk::Headers(response.status(), response.headers().clone()),
+                true
+            );
             let mut body_stream = response.into_body();
             loop {
                 match body_stream.poll_data(&mut cx) {
@@ -319,9 +373,15 @@ impl H2ConnectionHelper {
                         let _ = body_stream.flow_control().release_capacity(chunk.len());
                     }
                     Poll::Ready(Some(Err(e))) => {
-                        process_with_middleware!(HttpChunk::Error(format!("Body stream error: {e}")), false);
-                        if let Some(ref middleware) = middleware_stack { let _ = middleware.on_request_complete(&context, false); }
-                        crate::middleware::cache::clear_emission_context(); return;
+                        process_with_middleware!(
+                            HttpChunk::Error(format!("Body stream error: {e}")),
+                            false
+                        );
+                        if let Some(ref middleware) = middleware_stack {
+                            let _ = middleware.on_request_complete(&context, false);
+                        }
+                        crate::middleware::cache::clear_emission_context();
+                        return;
                     }
                     Poll::Ready(None) => {
                         loop {
@@ -333,9 +393,15 @@ impl H2ConnectionHelper {
                                 }
                                 Poll::Ready(Ok(None)) => break,
                                 Poll::Ready(Err(e)) => {
-                                    process_with_middleware!(HttpChunk::Error(format!("Trailers error: {e}")), false);
-                                    if let Some(ref middleware) = middleware_stack { let _ = middleware.on_request_complete(&context, false); }
-                                    crate::middleware::cache::clear_emission_context(); return;
+                                    process_with_middleware!(
+                                        HttpChunk::Error(format!("Trailers error: {e}")),
+                                        false
+                                    );
+                                    if let Some(ref middleware) = middleware_stack {
+                                        let _ = middleware.on_request_complete(&context, false);
+                                    }
+                                    crate::middleware::cache::clear_emission_context();
+                                    return;
                                 }
                                 Poll::Pending => backoff.snooze(),
                             }
@@ -346,23 +412,27 @@ impl H2ConnectionHelper {
                 }
             }
             process_with_middleware!(HttpChunk::End, false);
-            if let Some(ref middleware) = middleware_stack { let _ = middleware.on_request_complete(&context, true); }
+            if let Some(ref middleware) = middleware_stack {
+                let _ = middleware.on_request_complete(&context, true);
+            }
             crate::middleware::cache::clear_emission_context();
         })
     }
 
     /// Serialize multipart form data for HTTP/2 transmission
-    fn serialize_multipart_for_h2(fields: &[crate::http::request::MultipartField]) -> Result<bytes::Bytes, H2AdapterError> {
+    fn serialize_multipart_for_h2(
+        fields: &[crate::http::request::MultipartField],
+    ) -> Result<bytes::Bytes, H2AdapterError> {
         const MAX_MULTIPART_SIZE: usize = 100 * 1024 * 1024; // 100MB limit (same as H3)
-        
+
         let boundary = Self::generate_secure_boundary();
         let mut body = Vec::new();
-        
+
         for field in fields {
             // Pre-calculate sizes to prevent memory exhaustion attacks
             let boundary_sep = format!("--{boundary}\r\n");
             let boundary_sep_bytes = boundary_sep.as_bytes();
-            
+
             // SECURITY: Check size before allocation
             if body.len() + boundary_sep_bytes.len() > MAX_MULTIPART_SIZE {
                 tracing::error!(
@@ -374,16 +444,16 @@ impl H2ConnectionHelper {
                 );
                 return Err(H2AdapterError::OversizedRequest);
             }
-            
+
             // Add boundary separator
             body.extend_from_slice(boundary_sep_bytes);
-            
+
             // Add field headers with HTTP/2 optimizations
             Self::add_multipart_field_headers_h2(&mut body, field, MAX_MULTIPART_SIZE)?;
-            
+
             // Add field value with size checking
             Self::add_multipart_field_value_h2(&mut body, field, MAX_MULTIPART_SIZE)?;
-            
+
             // Add CRLF
             if body.len() + 2 <= MAX_MULTIPART_SIZE {
                 body.extend_from_slice(b"\r\n");
@@ -391,7 +461,7 @@ impl H2ConnectionHelper {
                 return Err(H2AdapterError::OversizedRequest);
             }
         }
-        
+
         // Add final boundary
         let final_boundary = format!("--{boundary}--\r\n");
         if body.len() + final_boundary.len() <= MAX_MULTIPART_SIZE {
@@ -402,7 +472,7 @@ impl H2ConnectionHelper {
                 "Final boundary would exceed limit - sending truncated"
             );
         }
-        
+
         Ok(bytes::Bytes::from(body))
     }
 
@@ -437,7 +507,10 @@ impl H2ConnectionHelper {
                 )
             }
             (None, None) => {
-                format!("Content-Disposition: form-data; name=\"{}\"\r\n\r\n", field.name)
+                format!(
+                    "Content-Disposition: form-data; name=\"{}\"\r\n\r\n",
+                    field.name
+                )
             }
         };
 
@@ -476,15 +549,18 @@ impl H2ConnectionHelper {
     }
 
     /// Serialize streaming body for HTTP/2 with flow control
-    fn serialize_stream_for_h2(stream: ystream::AsyncStream<crate::http::HttpChunk, 1024>) -> Result<bytes::Bytes, H2AdapterError> {
+    fn serialize_stream_for_h2(
+        stream: ystream::AsyncStream<crate::http::HttpChunk, 1024>,
+    ) -> Result<bytes::Bytes, H2AdapterError> {
         const MAX_STREAM_SIZE: usize = 50 * 1024 * 1024; // 50MB limit for streaming
         let mut body = Vec::new();
-        
-        for chunk in stream { // Consume the stream directly
+
+        for chunk in stream {
+            // Consume the stream directly
             match chunk {
-                crate::http::HttpChunk::Data(data) |
-                crate::http::HttpChunk::Body(data) |
-                crate::http::HttpChunk::Chunk(data) => {
+                crate::http::HttpChunk::Data(data)
+                | crate::http::HttpChunk::Body(data)
+                | crate::http::HttpChunk::Chunk(data) => {
                     if body.len() + data.len() > MAX_STREAM_SIZE {
                         tracing::error!(
                             target: "quyc::protocols::h2",
@@ -504,13 +580,13 @@ impl H2ConnectionHelper {
                 _ => {} // Skip other chunk types
             }
         }
-        
+
         Ok(bytes::Bytes::from(body))
     }
 }
 
 /// Convert `HttpChunk` stream to `HttpResponse` for H2 adapter
-/// 
+///
 /// H2-specific response conversion that processes `HttpChunk` streams
 /// and converts them to `HttpResponse` with proper HTTP/2 semantics.
 fn convert_h2_chunks_to_response(
@@ -518,7 +594,7 @@ fn convert_h2_chunks_to_response(
     stream_id: u64,
 ) -> HttpResponse {
     use crate::http::response::HttpBodyChunk;
-    
+
     // We need to consume the first chunk to get status and headers
     let mut chunk_iter = chunk_stream.into_iter();
     let (status, headers) = if let Some(first_chunk) = chunk_iter.next() {
@@ -530,11 +606,14 @@ fn convert_h2_chunks_to_response(
                     http::StatusCode::INTERNAL_SERVER_ERROR,
                     &http::HeaderMap::new(),
                     AsyncStream::with_channel(|sender| {
-                        emit!(sender, HttpBodyChunk::new(
-                            bytes::Bytes::from("Invalid HTTP/2 response: missing headers"),
-                            0,
-                            true
-                        ));
+                        emit!(
+                            sender,
+                            HttpBodyChunk::new(
+                                bytes::Bytes::from("Invalid HTTP/2 response: missing headers"),
+                                0,
+                                true
+                            )
+                        );
                     }),
                     AsyncStream::with_channel(|_| {}), // Empty trailers
                     stream_id,
@@ -547,22 +626,21 @@ fn convert_h2_chunks_to_response(
             http::StatusCode::INTERNAL_SERVER_ERROR,
             &http::HeaderMap::new(),
             AsyncStream::with_channel(|sender| {
-                emit!(sender, HttpBodyChunk::new(
-                    bytes::Bytes::from("Empty HTTP/2 response stream"),
-                    0,
-                    true
-                ));
+                emit!(
+                    sender,
+                    HttpBodyChunk::new(bytes::Bytes::from("Empty HTTP/2 response stream"), 0, true)
+                );
             }),
             AsyncStream::with_channel(|_| {}), // Empty trailers
             stream_id,
         );
     };
-    
+
     // Create body stream from remaining chunks
     let body_stream = AsyncStream::with_channel(move |body_sender| {
         spawn_task(move || {
             let mut offset = 0u64;
-            
+
             // Process remaining chunks
             for chunk in chunk_iter {
                 match chunk {
@@ -591,16 +669,10 @@ fn convert_h2_chunks_to_response(
             }
         });
     });
-    
+
     // Create trailers stream (empty for now, can be enhanced later)
     let trailers_stream = AsyncStream::with_channel(|_| {});
-    
+
     // Use the proper HTTP/2 constructor with extracted status and headers
-    HttpResponse::from_http2_response(
-        status,
-        &headers,
-        body_stream,
-        trailers_stream,
-        stream_id,
-    )
+    HttpResponse::from_http2_response(status, &headers, body_stream, trailers_stream, stream_id)
 }

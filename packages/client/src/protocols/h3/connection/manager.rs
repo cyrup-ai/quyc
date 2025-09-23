@@ -12,10 +12,10 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use mio::{Events, Interest, Poll, Token};
 use quiche::h3::NameValue;
 
+use super::request_sender::H3Request;
 use crate::error::{HttpError, Kind};
 use crate::http::HttpChunk;
-use crate::protocols::strategy::{H3Config, CongestionControl};
-use super::request_sender::H3Request;
+use crate::protocols::strategy::{CongestionControl, H3Config};
 
 /// Maximum UDP datagram size for optimal performance
 const MAX_DATAGRAM_SIZE: usize = 1350;
@@ -426,11 +426,12 @@ impl H3ConnectionManager {
 
         // Send body if present
         if !request.body.is_empty()
-            && let Err(e) = h3_conn.send_body(&mut self.quic_conn, stream_id, &request.body, true) {
-                let _ = request.response_tx.send(Err(HttpError::new(Kind::Request)
-                    .with(std::io::Error::other(format!("H3 send_body failed: {e}")))));
-                return;
-            }
+            && let Err(e) = h3_conn.send_body(&mut self.quic_conn, stream_id, &request.body, true)
+        {
+            let _ = request.response_tx.send(Err(HttpError::new(Kind::Request)
+                .with(std::io::Error::other(format!("H3 send_body failed: {e}")))));
+            return;
+        }
 
         // Track stream
         self.active_streams.insert(
@@ -454,73 +455,84 @@ impl H3ConnectionManager {
                 Some(h3_conn) => h3_conn.poll(&mut self.quic_conn),
                 None => return Ok(()),
             };
-            
+
             match poll_result {
                 Ok((stream_id, event)) => {
                     // Handle the event without borrowing self mutably again
                     if let Some(stream_state) = self.active_streams.get(&stream_id) {
                         match event {
-                            quiche::h3::Event::Headers { list, more_frames: _ } => {
+                            quiche::h3::Event::Headers {
+                                list,
+                                more_frames: _,
+                            } => {
                                 // Process headers
-                                let status_code = list.iter()
+                                let status_code = list
+                                    .iter()
                                     .find(|h| h.name() == b":status")
                                     .and_then(|h| std::str::from_utf8(h.value()).ok())
                                     .and_then(|s| s.parse().ok())
                                     .unwrap_or(500);
-                                
+
                                 let mut headers = http::HeaderMap::new();
                                 for header in &list {
                                     if let (Ok(name), Ok(value)) = (
                                         std::str::from_utf8(header.name()),
-                                        std::str::from_utf8(header.value())
-                                    )
-                                        && !name.starts_with(':')
-                                            && let (Ok(header_name), Ok(header_value)) = (
-                                                http::HeaderName::from_bytes(name.as_bytes()),
-                                                http::HeaderValue::from_str(value)
-                                            ) {
-                                                headers.insert(header_name, header_value);
-                                            }
+                                        std::str::from_utf8(header.value()),
+                                    ) && !name.starts_with(':')
+                                        && let (Ok(header_name), Ok(header_value)) = (
+                                            http::HeaderName::from_bytes(name.as_bytes()),
+                                            http::HeaderValue::from_str(value),
+                                        )
+                                    {
+                                        headers.insert(header_name, header_value);
+                                    }
                                 }
-                                
+
                                 let chunk = crate::http::HttpChunk::Headers(
-                                    http::StatusCode::from_u16(status_code).unwrap_or(http::StatusCode::INTERNAL_SERVER_ERROR),
-                                    headers
+                                    http::StatusCode::from_u16(status_code)
+                                        .unwrap_or(http::StatusCode::INTERNAL_SERVER_ERROR),
+                                    headers,
                                 );
                                 let _ = stream_state.response_tx.send(Ok(chunk));
-                            },
+                            }
                             quiche::h3::Event::Data => {
                                 // Read body data
                                 if let Some(h3_conn) = &mut self.h3_conn {
                                     let mut body_buf = [0u8; 4096];
-                                    match h3_conn.recv_body(&mut self.quic_conn, stream_id, &mut body_buf) {
+                                    match h3_conn.recv_body(
+                                        &mut self.quic_conn,
+                                        stream_id,
+                                        &mut body_buf,
+                                    ) {
                                         Ok(len) => {
-                                            let chunk = crate::http::HttpChunk::Data(Bytes::copy_from_slice(&body_buf[..len]));
+                                            let chunk = crate::http::HttpChunk::Data(
+                                                Bytes::copy_from_slice(&body_buf[..len]),
+                                            );
                                             let _ = stream_state.response_tx.send(Ok(chunk));
-                                        },
+                                        }
                                         Err(quiche::h3::Error::Done) => {
                                             // No more body data available
-                                        },
+                                        }
                                         Err(e) => {
                                             let error = crate::protocols::h3::connection::error_mapping::map_h3_error(e);
                                             let _ = stream_state.response_tx.send(Err(error));
                                         }
                                     }
                                 }
-                            },
+                            }
                             quiche::h3::Event::Finished => {
                                 // Stream finished
                                 let chunk = crate::http::HttpChunk::End;
                                 let _ = stream_state.response_tx.send(Ok(chunk));
                                 self.active_streams.remove(&stream_id);
-                            },
+                            }
                             quiche::h3::Event::Reset(_) => {
                                 // Stream reset
                                 let error = HttpError::new(Kind::Request)
                                     .with(std::io::Error::other("HTTP/3 stream reset"));
                                 let _ = stream_state.response_tx.send(Err(error));
                                 self.active_streams.remove(&stream_id);
-                            },
+                            }
                             _ => {
                                 // Other events - log and continue
                                 tracing::debug!("Unhandled H3 event: {:?}", event);
@@ -556,11 +568,7 @@ impl H3ConnectionManager {
     }
 
     /// Handle individual HTTP/3 event
-    fn handle_h3_event(
-        &mut self,
-        stream_id: u64,
-        event: quiche::h3::Event,
-    ) {
+    fn handle_h3_event(&mut self, stream_id: u64, event: quiche::h3::Event) {
         // Check if stream exists first
         if !self.active_streams.contains_key(&stream_id) {
             // Event for unknown stream - ignore
@@ -580,16 +588,18 @@ impl H3ConnectionManager {
                     if name_bytes == b":status" {
                         if let Ok(status_str) = std::str::from_utf8(value_bytes)
                             && let Ok(status_u16) = status_str.parse::<u16>()
-                                && let Ok(parsed_status) = http::StatusCode::from_u16(status_u16) {
-                                    status_code = parsed_status;
-                                }
+                            && let Ok(parsed_status) = http::StatusCode::from_u16(status_u16)
+                        {
+                            status_code = parsed_status;
+                        }
                     } else if !name_bytes.starts_with(b":")
                         && let (Ok(name), Ok(value)) = (
                             http::HeaderName::from_bytes(name_bytes),
                             http::HeaderValue::from_bytes(value_bytes),
-                        ) {
-                            headers_map.insert(name, value);
-                        }
+                        )
+                    {
+                        headers_map.insert(name, value);
+                    }
                 }
 
                 // Send headers chunk - get mutable reference only when needed
@@ -602,7 +612,13 @@ impl H3ConnectionManager {
 
             quiche::h3::Event::Data => {
                 // Read body data
-                let h3_conn = self.h3_conn.as_mut().unwrap(); // Safe due to guard above
+                let h3_conn = match self.h3_conn.as_mut() {
+                    Some(conn) => conn,
+                    None => {
+                        tracing::error!("H3 connection is None during Data event processing");
+                        return;
+                    }
+                };
 
                 let mut buffer = vec![0; 4096];
                 loop {
@@ -659,9 +675,10 @@ impl H3ConnectionManager {
 
         // Clean up finished streams
         if let Some(stream_state) = self.active_streams.get(&stream_id)
-            && stream_state.finished {
-                self.active_streams.remove(&stream_id);
-            }
+            && stream_state.finished
+        {
+            self.active_streams.remove(&stream_id);
+        }
     }
 
     /// Create quiche configuration from `H3Config`
@@ -751,8 +768,12 @@ impl H3ConnectionManager {
 
         // Dynamic resolution based on remote address family and preferences
         let local_ip = match (remote_addr.ip(), config.preferred_ip_version) {
-            (IpAddr::V4(_), IpVersion::V4 | IpVersion::Dual) | (IpAddr::V6(_), IpVersion::V4) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            (IpAddr::V4(_), IpVersion::V6) | (IpAddr::V6(_), IpVersion::V6 | IpVersion::Dual) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+            (IpAddr::V4(_), IpVersion::V4 | IpVersion::Dual) | (IpAddr::V6(_), IpVersion::V4) => {
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+            }
+            (IpAddr::V4(_), IpVersion::V6) | (IpAddr::V6(_), IpVersion::V6 | IpVersion::Dual) => {
+                IpAddr::V6(Ipv6Addr::UNSPECIFIED)
+            }
         };
 
         SocketAddr::new(local_ip, 0)

@@ -5,9 +5,7 @@ use std::collections::HashMap;
 use http::{HeaderMap, HeaderName, HeaderValue, Method};
 
 use crate::operations::HttpOperation;
-use crate::{
-    client::HttpClient, http::request::HttpRequest,
-};
+use crate::{client::HttpClient, http::request::HttpRequest};
 use ystream::AsyncStream;
 
 /// GET operation implementation with streaming and conditional request support
@@ -116,21 +114,15 @@ impl HttpOperation for GetOperation {
                 return AsyncStream::with_channel(move |sender| {
                     let error_response = crate::prelude::HttpResponse::error(
                         http::StatusCode::BAD_REQUEST,
-                        format!("URL parse error: {e}")
+                        format!("URL parse error: {e}"),
                     );
                     ystream::emit!(sender, error_response);
                 });
             }
         };
 
-        let request = HttpRequest::new(
-            self.method(),
-            url,
-            Some(self.headers.clone()),
-            None,
-            None,
-        )
-        .with_query_params(&query_params_vec);
+        let request = HttpRequest::new(self.method(), url, Some(self.headers.clone()), None, None)
+            .with_query_params(&query_params_vec);
 
         let client = self.client.clone();
         AsyncStream::with_channel(move |sender| {

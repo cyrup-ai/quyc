@@ -6,17 +6,14 @@
 use http::Method;
 use url::Url;
 
-use super::types::{
-    HttpClient, HttpRequest, BodyNotSet, JsonPathStreaming
-};
 use super::builder::QuycBuilder;
-
+use super::types::{BodyNotSet, HttpClient, HttpRequest, JsonPathStreaming};
 
 impl QuycBuilder<BodyNotSet> {
     /// Start building a new request with a shared client instance
     ///
     /// # Panics
-    /// 
+    ///
     /// This function may panic in the extremely unlikely event that all URL parsing attempts fail,
     /// including basic hardcoded URLs like `<http://127.0.0.1>`. This would only occur if the `url`
     /// crate is corrupted or the system is in an invalid state.
@@ -26,16 +23,20 @@ impl QuycBuilder<BodyNotSet> {
         let default_url = if let Ok(url) = Url::parse("https://localhost") {
             url
         } else if let Ok(url) = Url::parse("http://localhost") {
-            url  
+            url
         } else if let Ok(url) = Url::parse("http://127.0.0.1") {
             url
         } else {
             // This should never happen with valid hardcoded URLs, but handle gracefully
             // Try additional safe fallback URLs
-            if let Ok(url) = "http://0.0.0.0".parse::<Url>() { url } else {
+            if let Ok(url) = "http://0.0.0.0".parse::<Url>() {
+                url
+            } else {
                 log::error!("All URL parsing attempts failed - using data URL fallback");
                 // Use a data URL as absolute final fallback - this should always parse
-                if let Ok(url) = Url::parse("data:text/plain,initialization-error") { url } else {
+                if let Ok(url) = Url::parse("data:text/plain,initialization-error") {
+                    url
+                } else {
                     // If even data URL fails, there's a fundamental issue with the url crate
                     // Use manual URL construction as last resort
                     log::error!("Data URL parsing failed - constructing minimal URL");
@@ -75,7 +76,9 @@ impl QuycBuilder<BodyNotSet> {
                                                     Url::parse("https://example.com").unwrap_or_else(|_| {
                                                         // If we reach here, use a guaranteed valid URL
                                                         // This should never fail unless URL crate is broken
-                                                        Url::parse("http://127.0.0.1").expect("Basic URL parsing failed - URL crate may be corrupted")
+                                                        Url::parse("http://127.0.0.1").unwrap_or_else(|_| {
+                                                            panic!("Critical URL parsing failure: basic URL parsing failed - URL crate may be corrupted")
+                                                        })
                                                     })
                                                 }
                                             }
@@ -96,11 +99,6 @@ impl QuycBuilder<BodyNotSet> {
             chunk_handler: None,
         }
     }
-
-
-
-
-
 
     /// Configure `JSONPath` streaming for array responses
     ///

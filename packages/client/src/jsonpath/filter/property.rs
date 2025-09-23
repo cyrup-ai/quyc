@@ -156,20 +156,22 @@ impl PropertyResolver {
 
                     // Handle array indexing: @.items[0]
                     if let Some(Some(index)) = array_indices.get(i)
-                        && let serde_json::Value::Array(arr) = current {
-                            let resolved_index = if *index < 0 {
-                                i64::try_from(arr.len()).unwrap_or(i64::MAX) + index
-                            } else {
-                                *index
-                            };
+                        && let serde_json::Value::Array(arr) = current
+                    {
+                        let resolved_index = if *index < 0 {
+                            i64::try_from(arr.len()).unwrap_or(i64::MAX) + index
+                        } else {
+                            *index
+                        };
 
-                            if resolved_index >= 0 
-                                && usize::try_from(resolved_index).is_ok_and(|idx| idx < arr.len()) {
-                                current = &arr[usize::try_from(resolved_index).unwrap()];
-                            } else {
-                                return Ok(FilterValue::Missing);
-                            }
+                        if resolved_index >= 0
+                            && usize::try_from(resolved_index).is_ok_and(|idx| idx < arr.len())
+                        {
+                            current = &arr[usize::try_from(resolved_index).unwrap()];
+                        } else {
+                            return Ok(FilterValue::Missing);
                         }
+                    }
                 } else {
                     return Ok(FilterValue::Missing);
                 }

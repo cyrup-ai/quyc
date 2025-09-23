@@ -50,7 +50,8 @@ mod normalize_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -81,7 +82,8 @@ mod normalize_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -110,7 +112,8 @@ mod normalize_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -138,7 +141,8 @@ mod normalize_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -174,7 +178,8 @@ mod bounds_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -203,7 +208,8 @@ mod bounds_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -234,7 +240,8 @@ mod bounds_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -264,7 +271,8 @@ mod bounds_function_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -317,7 +325,8 @@ mod step_value_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -346,7 +355,8 @@ mod step_value_tests {
         ];
 
         for (expr, expected_count) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -386,7 +396,8 @@ mod slice_performance_tests {
         for (expr, expected_count) in test_cases {
             let start_time = std::time::Instant::now();
 
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -430,7 +441,8 @@ mod slice_performance_tests {
         for (expr, expected_count) in efficient_slices {
             let start_time = std::time::Instant::now();
 
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -476,7 +488,8 @@ mod slice_performance_tests {
         ];
 
         for (expr, expected_count) in complex_slices {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -515,7 +528,8 @@ mod multidimensional_slice_tests {
         ];
 
         for (expr, expected_count) in nested_slices {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -547,7 +561,8 @@ mod multidimensional_slice_tests {
         ];
 
         for (expr, expected_count) in jagged_slices {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -585,7 +600,8 @@ mod algorithm_compliance_validation {
         ];
 
         for (expr, expected_count, _description) in table8_tests {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -639,7 +655,8 @@ mod algorithm_compliance_validation {
         ];
 
         for (expr, expected_subset, _description) in algorithm_tests {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);

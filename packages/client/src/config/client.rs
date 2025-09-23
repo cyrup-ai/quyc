@@ -2,10 +2,9 @@
 //!
 //! High-level client configuration combining all configuration aspects.
 
-
 use super::{
-    NetworkConfig, BufferConfig, ProtocolConfig, RetryConfig, 
-    PerformanceConfig, SecurityConfig, HttpConfig
+    BufferConfig, HttpConfig, NetworkConfig, PerformanceConfig, ProtocolConfig, RetryConfig,
+    SecurityConfig,
 };
 
 /// Complete client configuration
@@ -33,7 +32,7 @@ impl ClientConfig {
             ..Self::default()
         }
     }
-    
+
     /// Create development-friendly client configuration
     #[must_use]
     pub fn development() -> Self {
@@ -43,7 +42,7 @@ impl ClientConfig {
             ..Self::default()
         }
     }
-    
+
     /// Create low-resource client configuration
     #[must_use]
     pub fn low_resource() -> Self {
@@ -53,11 +52,11 @@ impl ClientConfig {
             ..Self::default()
         }
     }
-    
+
     /// Validate complete client configuration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns a `ConfigurationError` if:
     /// - Network configuration is invalid
     /// - Buffer configuration is invalid  
@@ -68,25 +67,31 @@ impl ClientConfig {
     /// - Any sub-configuration validation fails
     pub fn validate(&self) -> Result<(), crate::config::ConfigurationError> {
         use crate::config::ConfigurationError;
-        
-        self.network.validate()
+
+        self.network
+            .validate()
             .map_err(ConfigurationError::Network)?;
-        
-        self.buffers.validate()
+
+        self.buffers
+            .validate()
             .map_err(|e| ConfigurationError::Validation(format!("Buffer config: {e}")))?;
-        
-        self.protocol.validate()
+
+        self.protocol
+            .validate()
             .map_err(|e| ConfigurationError::Validation(format!("Protocol config: {e}")))?;
-        
-        self.retry.validate()
+
+        self.retry
+            .validate()
             .map_err(|e| ConfigurationError::Validation(format!("Retry config: {e}")))?;
-        
-        self.performance.validate()
+
+        self.performance
+            .validate()
             .map_err(|e| ConfigurationError::Validation(format!("Performance config: {e}")))?;
-        
-        self.security.validate()
+
+        self.security
+            .validate()
             .map_err(|e| ConfigurationError::Validation(format!("Security config: {e}")))?;
-        
+
         Ok(())
     }
 }

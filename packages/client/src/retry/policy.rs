@@ -50,7 +50,7 @@ impl RetryPolicy {
     /// Uses faster retry cycles with more attempts for operations
     /// that must succeed and can tolerate increased retry overhead.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn aggressive() -> Self {
         Self {
             max_attempts: 5,
@@ -67,7 +67,7 @@ impl RetryPolicy {
     /// Uses longer delays and fewer attempts to minimize resource
     /// consumption for operations that can tolerate failure.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn conservative() -> Self {
         Self {
             max_attempts: 2,
@@ -84,7 +84,7 @@ impl RetryPolicy {
     /// Disables retry logic entirely for operations that should
     /// fail fast without consuming additional resources.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn no_retry() -> Self {
         Self {
             max_attempts: 1,
@@ -102,29 +102,39 @@ impl RetryPolicy {
     /// with random jitter to prevent thundering herd effects. Uses zero-allocation
     /// calculations for maximum performance.
     #[inline]
-    #[must_use] 
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[must_use]
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
     pub fn calculate_delay(&self, attempt: u32) -> Duration {
         if attempt == 0 {
             return Duration::from_millis(0);
         }
 
         // Calculate exponential backoff delay with safe precision handling
-        let base_delay = if self.initial_delay_ms > (1u64 << 53) || self.max_delay_ms > (1u64 << 53) {
+        let base_delay = if self.initial_delay_ms > (1u64 << 53) || self.max_delay_ms > (1u64 << 53)
+        {
             // For very large delay values, use integer arithmetic to avoid precision loss
-            let max_safe_multiplier = ((self.max_delay_ms / self.initial_delay_ms.max(1)) as f64).ln() / self.backoff_multiplier.ln();
+            let max_safe_multiplier = ((self.max_delay_ms / self.initial_delay_ms.max(1)) as f64)
+                .ln()
+                / self.backoff_multiplier.ln();
             let safe_attempt = f64::from(attempt - 1).min(max_safe_multiplier);
-            
+
             // Use integer calculation for large values
             let multiplier_times = self.backoff_multiplier.powf(safe_attempt);
             let delay_calc = (self.initial_delay_ms as f64) * multiplier_times;
             delay_calc.min(self.max_delay_ms as f64)
         } else {
             // Safe to use f64 for smaller delay values
-            let base_calc = (self.initial_delay_ms as f64) * self.backoff_multiplier.powi(i32::try_from(attempt - 1).unwrap_or(i32::MAX));
+            let base_calc = (self.initial_delay_ms as f64)
+                * self
+                    .backoff_multiplier
+                    .powi(i32::try_from(attempt - 1).unwrap_or(i32::MAX));
             base_calc.min(self.max_delay_ms as f64)
         };
-        
+
         let capped_delay = base_delay;
 
         // Add jitter to prevent thundering herd
@@ -133,13 +143,14 @@ impl RetryPolicy {
         let jitter = rng.f64() * jitter_range - (jitter_range / 2.0);
 
         let final_delay = (capped_delay + jitter).max(0.0);
-        let delay_millis = if final_delay.is_finite() && final_delay >= 0.0 && final_delay <= u64::MAX as f64 {
-            final_delay as u64
-        } else if final_delay > u64::MAX as f64 {
-            u64::MAX
-        } else {
-            0
-        };
+        let delay_millis =
+            if final_delay.is_finite() && final_delay >= 0.0 && final_delay <= u64::MAX as f64 {
+                final_delay as u64
+            } else if final_delay > u64::MAX as f64 {
+                u64::MAX
+            } else {
+                0
+            };
         Duration::from_millis(delay_millis)
     }
 
@@ -149,7 +160,7 @@ impl RetryPolicy {
     /// an error should trigger a retry attempt. Network errors and server
     /// errors (5xx) are generally retryable, while client errors (4xx) are not.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_retryable_error(&self, error: &HttpError) -> bool {
         match &error.inner.kind {
             crate::error::types::Kind::Request |      // Request errors may be transient
@@ -165,24 +176,24 @@ impl RetryPolicy {
                 use crate::error::types::PartitionError;
                 match partition_error {
                     // Non-retryable errors - server limitations or configuration issues
-                    PartitionError::RangeNotSupported { .. } 
-                    | PartitionError::StaleDownload { .. } 
+                    PartitionError::RangeNotSupported { .. }
+                    | PartitionError::StaleDownload { .. }
                     | PartitionError::PartitionAdjustmentFailed { .. } => false,
-                    
+
                     // Retryable errors - may be transient issues
-                    PartitionError::CorruptedPartition { .. } 
-                    | PartitionError::IntegrityCheckFailed { .. } 
-                    | PartitionError::ResumeValidationFailed { .. } 
+                    PartitionError::CorruptedPartition { .. }
+                    | PartitionError::IntegrityCheckFailed { .. }
+                    | PartitionError::ResumeValidationFailed { .. }
                     | PartitionError::CapabilityDetectionFailed { .. } => true,
                 }
             }
             // All other error types are not retryable
-            crate::error::types::Kind::Builder 
-            | crate::error::types::Kind::Redirect 
-            | crate::error::types::Kind::Body 
-            | crate::error::types::Kind::Decode 
-            | crate::error::types::Kind::Upgrade 
-            | crate::error::types::Kind::PayloadTooLarge 
+            crate::error::types::Kind::Builder
+            | crate::error::types::Kind::Redirect
+            | crate::error::types::Kind::Body
+            | crate::error::types::Kind::Decode
+            | crate::error::types::Kind::Upgrade
+            | crate::error::types::Kind::PayloadTooLarge
             | crate::error::types::Kind::Compression => false,
         }
     }

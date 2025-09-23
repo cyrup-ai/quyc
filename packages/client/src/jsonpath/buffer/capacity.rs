@@ -44,7 +44,7 @@ impl CapacityManager {
         match initial {
             // Small buffers (1-8KB): Allow up to 10MB (handles AI responses)
             size if size <= 8192 => 10 * 1024 * 1024,
-            // Medium buffers (8-64KB): Allow up to 50MB (handles data exports)  
+            // Medium buffers (8-64KB): Allow up to 50MB (handles data exports)
             size if size <= 65536 => 50 * 1024 * 1024,
             // Large buffers (64KB+): Allow up to 200MB (handles massive datasets)
             _ => 200 * 1024 * 1024,
@@ -118,7 +118,9 @@ impl CapacityManager {
                             } else {
                                 // Safe: value is guaranteed to be positive and within usize range
                                 #[allow(clippy::cast_sign_loss)]
-                                { truncated as usize }
+                                {
+                                    truncated as usize
+                                }
                             }
                         } else {
                             usize::MAX
@@ -126,10 +128,8 @@ impl CapacityManager {
                     }
                 }
             };
-            let new_capacity = std::cmp::min(
-                self.max_capacity,
-                std::cmp::max(required, growth_target),
-            );
+            let new_capacity =
+                std::cmp::min(self.max_capacity, std::cmp::max(required, growth_target));
 
             buffer.reserve(new_capacity - current_capacity);
 
@@ -148,9 +148,11 @@ impl CapacityManager {
             0.0 // Avoid division by zero
         } else if size > (1u64 << 53) as usize || capacity > (1u64 << 53) as usize {
             // For very large sizes, use integer comparison to avoid precision loss
-            if size * 4 < capacity { // Less than 25% utilized
+            if size * 4 < capacity {
+                // Less than 25% utilized
                 0.2 // Below shrink threshold
-            } else if size * 2 < capacity { // Less than 50% utilized
+            } else if size * 2 < capacity {
+                // Less than 50% utilized
                 0.4 // Between thresholds
             } else {
                 0.8 // Above shrink threshold
@@ -167,9 +169,10 @@ impl CapacityManager {
 
         // Don't shrink to a size we recently shrunk from (prevents oscillation)
         if let Some(last_shrink) = self.last_shrink_size
-            && capacity <= last_shrink * 2 {
-                return;
-            }
+            && capacity <= last_shrink * 2
+        {
+            return;
+        }
 
         // Only shrink if significantly under-utilized and above initial capacity
         // Additional check: only shrink if we can save significant memory (at least 8KB)
@@ -224,7 +227,9 @@ impl CapacityManager {
                             } else {
                                 // Safe: value is guaranteed to be positive and within usize range
                                 #[allow(clippy::cast_sign_loss)]
-                                { truncated as usize }
+                                {
+                                    truncated as usize
+                                }
                             }
                         } else {
                             usize::MAX

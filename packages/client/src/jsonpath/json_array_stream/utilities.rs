@@ -11,7 +11,7 @@ impl<T> JsonArrayStream<T> {
     /// Returns `true` when the entire JSON structure has been parsed and all matching
     /// array elements have been yielded.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         self.state.is_complete()
     }
@@ -19,7 +19,7 @@ impl<T> JsonArrayStream<T> {
     /// Get current parsing statistics for monitoring and debugging
     ///
     /// Returns metrics including bytes processed, objects yielded, and parsing errors.
-    #[must_use] 
+    #[must_use]
     pub fn stats(&self) -> StreamStats {
         StreamStats {
             bytes_processed: self.buffer.total_bytes_processed(),

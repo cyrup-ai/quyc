@@ -5,13 +5,13 @@
 
 use std::net::{SocketAddr, UdpSocket};
 
-use ystream::{emit, AsyncStreamSender, prelude::MessageChunk};
-use http::{Method, HeaderMap};
+use http::{HeaderMap, Method};
+use ystream::{AsyncStreamSender, emit, prelude::MessageChunk};
 
-use crate::protocols::strategy::H3Config;
-use crate::http::response::{HttpHeader, HttpBodyChunk};
 use super::body_preparation::BodyPreparation;
 use super::response::ResponseProcessor;
+use crate::http::response::{HttpBodyChunk, HttpHeader};
+use crate::protocols::strategy::H3Config;
 
 /// H3 Request Processor
 ///
@@ -35,7 +35,7 @@ impl Default for H3RequestProcessor {
 
 impl H3RequestProcessor {
     /// Create new request processor
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             compression_algorithm: None,
@@ -89,7 +89,10 @@ impl H3RequestProcessor {
                     path = %path,
                     "Failed to send HTTP/3 request headers"
                 );
-                emit!(body_tx, HttpBodyChunk::bad_chunk(format!("Failed to send H3 request: {e}")));
+                emit!(
+                    body_tx,
+                    HttpBodyChunk::bad_chunk(format!("Failed to send H3 request: {e}"))
+                );
                 return;
             }
         };
@@ -114,20 +117,16 @@ impl H3RequestProcessor {
                         error = %e,
                         "Failed to prepare request body for H3 transmission"
                     );
-                    emit!(body_tx, HttpBodyChunk::bad_chunk(format!("Request body preparation failed: {e}")));
+                    emit!(
+                        body_tx,
+                        HttpBodyChunk::bad_chunk(format!("Request body preparation failed: {e}"))
+                    );
                     return;
                 }
             }
         }
 
         // Process response
-        self.process_response(
-            quic_conn,
-            h3_conn,
-            socket,
-            local_addr,
-            headers_tx,
-            body_tx,
-        );
+        self.process_response(quic_conn, h3_conn, socket, local_addr, headers_tx, body_tx);
     }
 }

@@ -36,7 +36,7 @@ impl PropertyAccess {
                             // If this is the final property in the path, return null
                             if index == path.len() - 1 {
                                 return PropertyAccessResult::NullValue;
-                            } 
+                            }
                             // Cannot traverse through null to access deeper properties
                             return PropertyAccessResult::Missing;
                         }
@@ -79,31 +79,31 @@ pub enum PropertyAccessResult {
 impl PropertyAccessResult {
     /// Check if this result represents a present value (null or non-null)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_present(&self) -> bool {
         match self {
             PropertyAccessResult::NullValue | PropertyAccessResult::Value(_) => true, // null and non-null values are present
-            PropertyAccessResult::Missing => false,  // missing is not present
+            PropertyAccessResult::Missing => false, // missing is not present
         }
     }
 
     /// Check if this result represents a missing property
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_missing(&self) -> bool {
         matches!(self, PropertyAccessResult::Missing)
     }
 
     /// Check if this result represents a null value
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_null(&self) -> bool {
         matches!(self, PropertyAccessResult::NullValue)
     }
 
     /// Get the `JsonValue` if present, otherwise return None
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn value(&self) -> Option<&JsonValue> {
         match self {
             PropertyAccessResult::Value(v) => Some(v),
@@ -113,7 +113,7 @@ impl PropertyAccessResult {
 
     /// Get the `JsonValue` with null preserved
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn value_with_null(&self) -> Option<JsonValue> {
         match self {
             PropertyAccessResult::Value(v) => Some(v.clone()),
@@ -157,7 +157,7 @@ pub fn access_property_path(root: &JsonValue, path: &[String]) -> PropertyAccess
                         // If this is the final property in the path, return null
                         if index == path.len() - 1 {
                             return PropertyAccessResult::NullValue;
-                        } 
+                        }
                         // Cannot traverse through null to access deeper properties
                         return PropertyAccessResult::Missing;
                     }

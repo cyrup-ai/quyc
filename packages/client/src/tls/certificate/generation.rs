@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType, Issuer};
+use rcgen::{CertificateParams, DistinguishedName, DnType, Issuer, KeyPair, SanType};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use tokio::fs;
 use tracing::info;
@@ -191,11 +191,7 @@ async fn load_ca(
 
     let issuer = Issuer::<'static>::new(params, ca_key_pair);
 
-    Ok((
-        CertificateDer::from(ca_cert_der.to_vec()),
-        key_der,
-        issuer,
-    ))
+    Ok((CertificateDer::from(ca_cert_der.to_vec()), key_der, issuer))
 }
 
 /// Generate server certificate signed by CA
@@ -215,11 +211,12 @@ async fn generate_server_cert(
 
     // Add hostname if available
     if let Ok(hostname) = hostname::get()
-        && let Some(hostname_str) = hostname.to_str() {
-            #[allow(clippy::unnecessary_fallible_conversions)]
-            let dns_name = SanType::DnsName(hostname_str.try_into()?);
-            params.subject_alt_names.push(dns_name);
-        }
+        && let Some(hostname_str) = hostname.to_str()
+    {
+        #[allow(clippy::unnecessary_fallible_conversions)]
+        let dns_name = SanType::DnsName(hostname_str.try_into()?);
+        params.subject_alt_names.push(dns_name);
+    }
 
     let mut dn = DistinguishedName::new();
     dn.push(DnType::OrganizationName, "SweetMCP");

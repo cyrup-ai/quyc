@@ -3,17 +3,17 @@
 //! This module provides HTTP/2 connection types and stream management using h2 crate
 //! direct polling primitives integrated with ystream streaming patterns.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Poll, Waker};
 use std::time::Instant;
-use std::pin::Pin;
-use std::future::Future;
 
 use bytes::Bytes;
 use crossbeam_utils::Backoff;
-use ystream::{AsyncStream, emit};
 use h2;
 use http::Request;
+use ystream::{AsyncStream, emit};
 
 use super::streaming::H2ConnectionManager;
 use crate::prelude::*;
@@ -58,7 +58,7 @@ impl Default for H2Connection {
 }
 
 impl H2Connection {
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self::with_config(H2Config::default())
     }
@@ -149,7 +149,13 @@ impl H2Connection {
         body: Option<Bytes>,
     ) -> AsyncStream<HttpChunk, 1024>
     where
-        T: std::io::Read + std::io::Write + tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+        T: std::io::Read
+            + std::io::Write
+            + tokio::io::AsyncRead
+            + tokio::io::AsyncWrite
+            + Unpin
+            + Send
+            + 'static,
     {
         AsyncStream::<HttpChunk, 1024>::with_channel(move |sender| {
             let processor = H2RequestProcessor::new(sender);
@@ -167,31 +173,35 @@ impl H2RequestProcessor {
         Self { sender }
     }
 
-    fn process_request<T>(
-        self,
-        io: T,
-        request: Request<()>,
-        body: Option<Bytes>,
-    ) where
-        T: std::io::Read + std::io::Write + tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    fn process_request<T>(self, io: T, request: Request<()>, body: Option<Bytes>)
+    where
+        T: std::io::Read
+            + std::io::Write
+            + tokio::io::AsyncRead
+            + tokio::io::AsyncWrite
+            + Unpin
+            + Send
+            + 'static,
     {
         // Elite polling backoff setup - same as ystream pattern
         let waker = create_thread_safe_noop_waker();
         let mut cx = std::task::Context::from_waker(&waker);
         let backoff = Backoff::new();
-        
+
         // Non-blocking handshake with elite polling
         let mut handshake = Box::pin(h2::client::Builder::new().handshake(io));
-        
+
         loop {
             match handshake.as_mut().poll(&mut cx) {
                 Poll::Ready(Ok((mut send_request, mut connection))) => {
                     // Elite polling for send readiness
-                    if let Err(e) = self.wait_for_send_readiness(&mut send_request, &mut cx, &backoff) {
+                    if let Err(e) =
+                        self.wait_for_send_readiness(&mut send_request, &mut cx, &backoff)
+                    {
                         let _ = self.sender.try_send(HttpChunk::Error(e));
                         return;
                     }
-                    
+
                     // Send HTTP request
                     match send_request.send_request(request, body.is_none()) {
                         Ok((response_future, mut request_stream)) => {
@@ -200,10 +210,10 @@ impl H2RequestProcessor {
                                 let _ = self.sender.try_send(HttpChunk::Error(e));
                                 return;
                             }
-                            
-                            // Process response with elite polling  
+
+                            // Process response with elite polling
                             self.process_response(response_future, &mut cx, &backoff);
-                            
+
                             // Monitor connection with elite polling backoff
                             let connection_backoff = Backoff::new();
                             loop {
@@ -211,7 +221,9 @@ impl H2RequestProcessor {
                                 match Future::poll(pinned_conn, &mut cx) {
                                     Poll::Ready(Ok(())) => break, // Connection done
                                     Poll::Ready(Err(e)) => {
-                                        let _ = self.sender.try_send(HttpChunk::Error(format!("Connection error: {e}")));
+                                        let _ = self.sender.try_send(HttpChunk::Error(format!(
+                                            "Connection error: {e}"
+                                        )));
                                         break;
                                     }
                                     Poll::Pending => {
@@ -223,13 +235,17 @@ impl H2RequestProcessor {
                             break;
                         }
                         Err(e) => {
-                            let _ = self.sender.try_send(HttpChunk::Error(format!("Send request error: {e}")));
+                            let _ = self
+                                .sender
+                                .try_send(HttpChunk::Error(format!("Send request error: {e}")));
                             break;
                         }
                     }
                 }
                 Poll::Ready(Err(e)) => {
-                    let _ = self.sender.try_send(HttpChunk::Error(format!("Handshake failed: {e}")));
+                    let _ = self
+                        .sender
+                        .try_send(HttpChunk::Error(format!("Handshake failed: {e}")));
                     break;
                 }
                 Poll::Pending => {
@@ -251,7 +267,11 @@ impl H2RequestProcessor {
                 Poll::Ready(Ok(())) => break,
                 Poll::Ready(Err(e)) => {
                     let error_msg = format!("Send readiness error: {e}");
-                    if self.sender.try_send(HttpChunk::Error(error_msg.clone())).is_err() {
+                    if self
+                        .sender
+                        .try_send(HttpChunk::Error(error_msg.clone()))
+                        .is_err()
+                    {
                         return Err(error_msg);
                     }
                     return Err(error_msg);
@@ -270,13 +290,18 @@ impl H2RequestProcessor {
         request_stream: &mut h2::SendStream<Bytes>,
     ) -> Result<(), String> {
         if let Some(body_data) = body
-            && let Err(e) = request_stream.send_data(body_data, true) {
-                let error_msg = format!("Send body error: {e}");
-                if self.sender.try_send(HttpChunk::Error(error_msg.clone())).is_err() {
-                    return Err(error_msg);
-                }
+            && let Err(e) = request_stream.send_data(body_data, true)
+        {
+            let error_msg = format!("Send body error: {e}");
+            if self
+                .sender
+                .try_send(HttpChunk::Error(error_msg.clone()))
+                .is_err()
+            {
                 return Err(error_msg);
             }
+            return Err(error_msg);
+        }
         Ok(())
     }
 
@@ -295,7 +320,9 @@ impl H2RequestProcessor {
                     break;
                 }
                 Poll::Ready(Err(e)) => {
-                    let _ = self.sender.try_send(HttpChunk::Error(format!("Response error: {e}")));
+                    let _ = self
+                        .sender
+                        .try_send(HttpChunk::Error(format!("Response error: {e}")));
                     break;
                 }
                 Poll::Pending => {
@@ -325,7 +352,9 @@ impl H2RequestProcessor {
                     let _ = body_stream.flow_control().release_capacity(data_len);
                 }
                 Poll::Ready(Some(Err(e))) => {
-                    let _ = self.sender.try_send(HttpChunk::Error(format!("Body stream error: {e}")));
+                    let _ = self
+                        .sender
+                        .try_send(HttpChunk::Error(format!("Body stream error: {e}")));
                     break;
                 }
                 Poll::Ready(None) => {
@@ -355,7 +384,9 @@ impl H2RequestProcessor {
                     break;
                 }
                 Poll::Ready(Err(e)) => {
-                    let _ = self.sender.try_send(HttpChunk::Error(format!("Trailers error: {e}")));
+                    let _ = self
+                        .sender
+                        .try_send(HttpChunk::Error(format!("Trailers error: {e}")));
                     break;
                 }
                 Poll::Pending => {
@@ -383,8 +414,6 @@ impl H2Connection {
     }
 }
 
-
-
 /// HTTP/2 stream wrapper that bridges `h2::RecvStream` to `AsyncStream`
 pub struct H2Stream {
     stream: AsyncStream<HttpChunk, 1024>,
@@ -396,7 +425,7 @@ impl H2Stream {
     /// Note: This method currently delegates to an empty stream as recv-only streams
     /// are not the primary use case for this HTTP client library. The main pattern
     /// is request-response via `send_request_stream()`.
-    #[must_use] 
+    #[must_use]
     pub fn from_recv_stream(_recv_stream: h2::RecvStream) -> Self {
         // Create an empty stream for recv-only scenario
         // Most HTTP client usage goes through send_request_stream() which handles the full lifecycle
@@ -410,13 +439,13 @@ impl H2Stream {
     }
 
     /// Get the underlying `AsyncStream`
-    #[must_use] 
+    #[must_use]
     pub fn into_stream(self) -> AsyncStream<HttpChunk, 1024> {
         self.stream
     }
 
     /// Collect all chunks from the stream
-    #[must_use] 
+    #[must_use]
     pub fn collect(self) -> Vec<HttpChunk> {
         self.stream.collect()
     }
@@ -442,7 +471,6 @@ impl ystream::prelude::MessageChunk for H2Connection {
         }
     }
 }
-
 
 impl Clone for H2Connection {
     fn clone(&self) -> Self {

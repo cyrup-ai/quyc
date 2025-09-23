@@ -199,7 +199,7 @@ impl Default for ComplexityMetrics {
 impl ComplexityMetrics {
     /// Create new complexity metrics with zero values
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             recursive_descent_depth: 0,
@@ -232,14 +232,14 @@ impl ComplexityMetrics {
 impl FilterExpression {
     /// Calculate complexity score for filter expressions
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn complexity_score(&self) -> u32 {
         match self {
             FilterExpression::Current | FilterExpression::Literal { .. } => 1,
             FilterExpression::Property { path } => {
                 // Cap at u32::MAX for complexity scoring
                 u32::try_from(path.len()).unwrap_or(u32::MAX)
-            },
+            }
             FilterExpression::Comparison { left, right, .. } => {
                 2 + left.complexity_score() + right.complexity_score()
             }
@@ -250,11 +250,16 @@ impl FilterExpression {
                 5 + target.complexity_score() // Regex operations are more expensive
             }
             FilterExpression::Function { args, .. } => {
-                5 + args.iter().map(FilterExpression::complexity_score).sum::<u32>()
+                5 + args
+                    .iter()
+                    .map(FilterExpression::complexity_score)
+                    .sum::<u32>()
             }
             FilterExpression::JsonPath { selectors } => {
                 // Complex JSONPath expressions are more expensive, cap at u32::MAX
-                u32::try_from(selectors.len()).unwrap_or(u32::MAX).saturating_mul(2)
+                u32::try_from(selectors.len())
+                    .unwrap_or(u32::MAX)
+                    .saturating_mul(2)
             }
         }
     }

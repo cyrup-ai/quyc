@@ -1,10 +1,9 @@
 //! Request and response types for requestbin server with complete MessageChunk implementations
 
-use std::collections::HashMap;
-use serde::{Deserialize, Serialize};
-use ystream::prelude::MessageChunk;
 use quyc::BadChunk;
-
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use ystream::prelude::MessageChunk;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SerdeRequestType {
@@ -13,7 +12,6 @@ pub struct SerdeRequestType {
 }
 
 // Manual implementation for JSON serialization support
-
 
 #[derive(Deserialize, Serialize, Debug, Default)]
 pub struct SerdeResponseType {
@@ -37,7 +35,7 @@ impl MessageChunk for SerdeResponseType {
             count: 0,
         }
     }
-    
+
     fn error(&self) -> Option<&str> {
         if self.result == "error" {
             Some(&self.result)
@@ -57,7 +55,6 @@ pub struct JsonRequest {
 }
 
 // Manual implementation for JSON serialization support
-
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct JsonResponse {
@@ -90,7 +87,7 @@ impl MessageChunk for JsonResponse {
             settings: HashMap::new(),
         }
     }
-    
+
     fn error(&self) -> Option<&str> {
         if !self.success {
             Some("Request failed")
@@ -111,7 +108,6 @@ pub struct FormRequest {
 }
 
 // Manual implementation for JSON serialization support
-
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct FormResponse {
@@ -144,7 +140,7 @@ impl MessageChunk for FormResponse {
             discount_applied: false,
         }
     }
-    
+
     fn error(&self) -> Option<&str> {
         if self.order_id.is_empty() {
             Some("Order processing failed")
@@ -164,7 +160,6 @@ pub struct BinaryRequest {
 }
 
 // Manual implementation for JSON serialization support
-
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct BinaryResponse {
@@ -194,7 +189,7 @@ impl MessageChunk for BinaryResponse {
             validation_result: false,
         }
     }
-    
+
     fn error(&self) -> Option<&str> {
         if self.status == "error" {
             Some(&self.status)

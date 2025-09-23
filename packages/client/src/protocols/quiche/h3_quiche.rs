@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 
-use ystream::prelude::*;
 use http::{HeaderMap, Method};
 use quiche;
+use ystream::prelude::*;
 
 use super::h3_adapter::{Http3Chunk, Http3Connection};
 
@@ -12,7 +12,7 @@ pub struct Connection {
 }
 
 impl Connection {
-    #[must_use] 
+    #[must_use]
     pub fn new(
         conn: quiche::Connection,
         socket: std::net::UdpSocket,

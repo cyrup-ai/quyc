@@ -9,9 +9,9 @@
 //! - `intelligence`: Protocol intelligence management and tracking
 //! - `trait_impls`: `ProtocolStrategy` trait and additional method implementations
 
-pub mod core;
-pub mod connection;
 pub mod alt_svc;
+pub mod connection;
+pub mod core;
 pub mod intelligence;
 pub mod trait_impls;
 

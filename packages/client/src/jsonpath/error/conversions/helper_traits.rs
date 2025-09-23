@@ -49,13 +49,13 @@ where
 
             // Add context information if it's a processing error with IO context
             match error {
-                JsonPathError::ProcessingError { message, context: Some(ctx) } 
-                    if ctx == "IO operation" => {
-                    JsonPathError::ProcessingError {
-                        message: format!("{context}: {message}"),
-                        context: Some(ctx),
-                    }
-                }
+                JsonPathError::ProcessingError {
+                    message,
+                    context: Some(ctx),
+                } if ctx == "IO operation" => JsonPathError::ProcessingError {
+                    message: format!("{context}: {message}"),
+                    context: Some(ctx),
+                },
                 other => other,
             }
         })

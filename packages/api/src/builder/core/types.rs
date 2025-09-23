@@ -9,7 +9,8 @@ use std::sync::Arc;
 pub use quyc_client::{HttpChunk, HttpClient, HttpError, HttpRequest};
 
 /// Type alias for HTTP chunk handler to reduce complexity
-pub type HttpChunkHandler = Arc<dyn Fn(Result<HttpChunk, HttpError>) -> HttpChunk + Send + Sync + 'static>;
+pub type HttpChunkHandler =
+    Arc<dyn Fn(Result<HttpChunk, HttpError>) -> HttpChunk + Send + Sync + 'static>;
 
 /// Content type enumeration for elegant API
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +66,7 @@ pub struct BodyNotSet;
 pub struct BodySet;
 
 /// `JSONPath` streaming configuration state
-/// 
+///
 /// This state indicates the builder is configured for `JSONPath` streaming,
 /// where responses will be processed to extract matching JSON objects.
 #[derive(Debug, Clone)]

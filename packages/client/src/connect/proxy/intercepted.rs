@@ -22,7 +22,7 @@ pub struct ProxyConfig {
 
 impl Intercepted {
     /// Creates an intercepted configuration with no proxies.
-    #[must_use] 
+    #[must_use]
     pub fn none() -> Self {
         Self {
             proxies: Vec::new(),
@@ -44,15 +44,12 @@ impl Intercepted {
         for proxy in proxies {
             // Extract proxy information from intercept field
             let uri = match &proxy.intercept {
-                crate::proxy::core::types::Intercept::All(url) => {
-                    Uri::try_from(url.as_str()).unwrap_or_else(|_| Uri::from_static("http://127.0.0.1:8080"))
-                }
-                crate::proxy::core::types::Intercept::Http(url) => {
-                    Uri::try_from(url.as_str()).unwrap_or_else(|_| Uri::from_static("http://127.0.0.1:8080"))
-                }
-                crate::proxy::core::types::Intercept::Https(url) => {
-                    Uri::try_from(url.as_str()).unwrap_or_else(|_| Uri::from_static("https://127.0.0.1:8080"))
-                }
+                crate::proxy::core::types::Intercept::All(url) => Uri::try_from(url.as_str())
+                    .unwrap_or_else(|_| Uri::from_static("http://127.0.0.1:8080")),
+                crate::proxy::core::types::Intercept::Http(url) => Uri::try_from(url.as_str())
+                    .unwrap_or_else(|_| Uri::from_static("http://127.0.0.1:8080")),
+                crate::proxy::core::types::Intercept::Https(url) => Uri::try_from(url.as_str())
+                    .unwrap_or_else(|_| Uri::from_static("https://127.0.0.1:8080")),
                 crate::proxy::core::types::Intercept::Custom(_custom) => {
                     // For custom logic, use a default URL
                     Uri::from_static("http://127.0.0.1:8080")
@@ -103,7 +100,7 @@ impl Intercepted {
     }
 
     /// Returns the URI of the first proxy.
-    /// 
+    ///
     /// # Errors
     /// Returns an error if no proxies are configured. Check `has_proxies()` first.
     pub fn uri(&self) -> Result<&Uri, &'static str> {
@@ -117,19 +114,19 @@ impl Intercepted {
 
     /// Returns the URI of the first proxy, or None if no proxies configured.
     /// Safe alternative that doesn't return Result.
-    #[must_use] 
+    #[must_use]
     pub fn first_uri(&self) -> Option<&Uri> {
         self.proxies.first().map(|p| &p.uri)
     }
 
     /// Check if there are any proxies configured
-    #[must_use] 
+    #[must_use]
     pub fn has_proxies(&self) -> bool {
         !self.proxies.is_empty()
     }
 
     /// Get the first available proxy, if any
-    #[must_use] 
+    #[must_use]
     pub fn first_proxy(&self) -> Option<&ProxyConfig> {
         self.proxies.first()
     }
@@ -167,13 +164,13 @@ impl Intercepted {
     }
 
     /// Returns basic authentication credentials for the first proxy.
-    #[must_use] 
+    #[must_use]
     pub fn basic_auth(&self) -> Option<&str> {
         self.proxies.first()?.basic_auth.as_deref()
     }
 
     /// Returns custom headers for the first proxy.
-    #[must_use] 
+    #[must_use]
     pub fn custom_headers(&self) -> Option<&hyper::HeaderMap> {
         self.proxies.first()?.custom_headers.as_ref()
     }

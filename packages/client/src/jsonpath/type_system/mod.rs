@@ -13,5 +13,3 @@ mod signatures;
 mod utilities;
 
 pub use core::{FunctionSignature, FunctionType, TypeSystem, TypedValue};
-
-

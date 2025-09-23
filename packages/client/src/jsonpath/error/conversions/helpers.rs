@@ -35,20 +35,22 @@ where
 
             // Add context information based on error type
             match error {
-                JsonPathError::StreamError { message, recoverable, .. } => {
-                    JsonPathError::StreamError {
-                        message,
-                        state: context.to_string(),
-                        recoverable,
-                    }
-                }
-                JsonPathError::ProcessingError { message, context: Some(ctx) } 
-                    if ctx == "IO operation" => {
-                    JsonPathError::ProcessingError {
-                        message: format!("{context}: {message}"),
-                        context: Some(ctx),
-                    }
-                }
+                JsonPathError::StreamError {
+                    message,
+                    recoverable,
+                    ..
+                } => JsonPathError::StreamError {
+                    message,
+                    state: context.to_string(),
+                    recoverable,
+                },
+                JsonPathError::ProcessingError {
+                    message,
+                    context: Some(ctx),
+                } if ctx == "IO operation" => JsonPathError::ProcessingError {
+                    message: format!("{context}: {message}"),
+                    context: Some(ctx),
+                },
                 other => other,
             }
         })
@@ -65,7 +67,7 @@ where
 /// Specialized conversions for common scenarios
 impl JsonPathError {
     /// Creates a `JsonPathError` from a `serde_json::Error` with additional context
-    #[must_use] 
+    #[must_use]
     pub fn from_serde_with_context(
         error: &serde_json::Error,
         json_fragment: &str,
@@ -79,15 +81,15 @@ impl JsonPathError {
     }
 
     /// Creates a `JsonPathError` from an IO error with stream context
-    #[must_use] 
+    #[must_use]
     pub fn from_io_with_context(error: &std::io::Error, state: &str) -> Self {
         use std::io::ErrorKind;
-        
+
         let recoverable = matches!(
             error.kind(),
             ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut
         );
-        
+
         JsonPathError::StreamError {
             message: format!("IO error in state '{state}': {error}"),
             state: state.to_string(),

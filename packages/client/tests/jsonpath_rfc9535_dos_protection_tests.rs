@@ -84,7 +84,8 @@ mod dos_protection_tests {
             let expr = "$..*"; // Recursive descent to all values
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             // Set reasonable timeout for DoS protection
@@ -149,7 +150,8 @@ mod dos_protection_tests {
             let expr = "$..nested.deep"; // Recursive descent with property access
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -214,7 +216,8 @@ mod dos_protection_tests {
 
             match compileresult {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(json_data);
 
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -263,7 +266,8 @@ mod dos_protection_tests {
             let json_data = create_wide_json_structure(data_size, 5);
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -305,7 +309,8 @@ mod recursive_descent_performance_tests {
             let expr = "$..value";
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -346,7 +351,8 @@ mod recursive_descent_performance_tests {
             let json_data = create_deeply_nested_json(20);
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -388,7 +394,8 @@ mod recursive_descent_performance_tests {
             );
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             // This should not cause stack overflow
@@ -448,7 +455,8 @@ mod dos_attack_simulation_tests {
 
             match JsonPathParser::compile(expr) {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(json_data);
 
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -494,7 +502,8 @@ mod dos_attack_simulation_tests {
             let json_data = create_wide_json_structure(data_multiplier / 10, 10);
 
             let start_time = Instant::now();
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             let results: Vec<_> = stream.process_chunk_sync(&chunk);

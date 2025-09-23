@@ -47,7 +47,7 @@ pub enum AcceptValue {
 impl AcceptValue {
     /// Convert to string representation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
             AcceptValue::String(s) => s,
@@ -227,7 +227,7 @@ impl<S> QuycBuilder<S> {
 
 /// Helper function to create header value from string
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn header(name: &str, value: &str) -> (HeaderName, HeaderValue) {
     let header_name = HeaderName::from_bytes(name.as_bytes()).unwrap_or_else(|_| {
         log::error!("Invalid header name: {name}");

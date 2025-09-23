@@ -3,19 +3,19 @@
 //! This module contains factory methods for creating `HttpResponse` instances
 //! from various sources like cache entries, HTTP/2, HTTP/3, and error states.
 
-use std::sync::atomic::AtomicU16;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicU16;
 use std::time::Instant;
 
 use bytes::Bytes;
-use ystream::AsyncStream;
 use http::{HeaderMap, HeaderValue, StatusCode, Version};
+use ystream::AsyncStream;
 
-use super::types::{HttpResponse, HttpHeader, HttpBodyChunk};
+use super::types::{HttpBodyChunk, HttpHeader, HttpResponse};
 
 impl HttpResponse {
     /// Create an empty response (used for errors)
-    #[must_use] 
+    #[must_use]
     pub fn empty() -> Self {
         // Create proper AsyncStreams using channel factory method
         let (_, headers_stream) = AsyncStream::channel();
@@ -38,7 +38,7 @@ impl HttpResponse {
 
     /// Create `HttpResponse` from cached entry
     /// Create `HttpResponse` from HTTP/2 response
-    #[must_use] 
+    #[must_use]
     pub fn from_http2_response(
         status: StatusCode,
         headers: &HeaderMap,
@@ -75,7 +75,7 @@ impl HttpResponse {
     }
 
     /// Create `HttpResponse` from HTTP/3 response
-    #[must_use] 
+    #[must_use]
     pub fn from_http3_response(
         status: StatusCode,
         headers: &HeaderMap,
@@ -112,7 +112,7 @@ impl HttpResponse {
     }
 
     /// Create error `HttpResponse`
-    #[must_use] 
+    #[must_use]
     pub fn error(status_code: StatusCode, message: String) -> Self {
         // Create channels
         let (headers_sender, headers_stream) = AsyncStream::channel();
@@ -130,13 +130,9 @@ impl HttpResponse {
 
         // Clone message for response_source before moving it
         let message_for_source = message.clone();
-        
+
         // Emit error message as body
-        let error_chunk = HttpBodyChunk::new(
-            Bytes::from(message), 
-            0, 
-            true
-        );
+        let error_chunk = HttpBodyChunk::new(Bytes::from(message), 0, true);
         // Intentionally ignore send result - error response setup
         drop(body_sender.send(error_chunk));
 

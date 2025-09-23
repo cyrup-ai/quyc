@@ -50,7 +50,7 @@ fn debug_infinite_loop_patterns() -> Result<(), Box<dyn std::error::Error>> {
 
         match JsonPathParser::compile(pattern) {
             Ok(_compiled) => {
-                let evaluator = CoreJsonPathEvaluator::new("$..books[*]")?;
+                let evaluator = CoreJsonPathEvaluator::new(pattern)?;
 
                 // Test with timeout to prevent infinite loops
                 let result = std::panic::catch_unwind(|| evaluator.evaluate(&bookstore_json));

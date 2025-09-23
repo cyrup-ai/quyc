@@ -3,8 +3,8 @@
 //! Contains all test cases for descendant traversal, collection, filtering,
 //! and analysis operations with RFC 9535 compliance verification.
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::descendant_operations::DescendantOperations;
+use serde_json::json;
 
 #[test]
 fn test_collect_all_descendants_owned() {
@@ -42,7 +42,8 @@ fn test_collect_descendants_at_depth() {
 
     assert_eq!(results.len(), 1);
     assert_eq!(results[0], json!({"level3": "target"}));
-}#[test]
+}
+#[test]
 fn test_count_descendants() {
     let json = json!({
         "a": "value1",
@@ -91,7 +92,8 @@ fn test_collect_descendants_with_paths() {
     assert!(results.iter().any(|(path, _)| path == "a.b"));
     assert!(results.iter().any(|(path, _)| path == "c"));
     assert!(results.iter().any(|(path, _)| path == "c[0]"));
-}#[test]
+}
+#[test]
 fn test_filter_descendants() {
     let json = json!({
         "numbers": [1, 2, 3],
@@ -131,7 +133,8 @@ fn test_collect_leaf_values() {
     assert!(results.contains(&json!("leaf2")));
     assert!(results.contains(&json!([])));
     assert!(results.contains(&json!({})));
-}#[test]
+}
+#[test]
 fn test_has_descendants() {
     assert!(DescendantOperations::has_descendants(
         &json!({"a": "value"})

@@ -6,7 +6,7 @@ use quyc_client::jsonpath::JsonPathParser;
 fn debug_core_function_call() {
     env_logger::init();
     log::debug!("Testing core function call parsing");
-    
+
     // Test the simplest function call first - length() requires exactly one argument per RFC 9535
     let result = JsonPathParser::compile("$.test[?length(@) == 0]");
     log::debug!("Core function result: {:?}", result);
@@ -22,7 +22,7 @@ fn debug_core_function_call() {
 fn debug_function_with_property() {
     env_logger::init();
     log::debug!("Starting compilation of problematic expression...");
-    
+
     // Test function with property argument - this is the problematic case
     let result = JsonPathParser::compile("$.items[?length(@.name) == 5]");
     log::debug!("Property function result: {:?}", result);
@@ -31,7 +31,10 @@ fn debug_function_with_property() {
         log::error!("Error details: {}", error);
         // For now, we expect this might fail as the implementation may be incomplete
         // but we want to ensure the error is meaningful
-        assert!(!error.to_string().is_empty(), "Error message should not be empty");
+        assert!(
+            !error.to_string().is_empty(),
+            "Error message should not be empty"
+        );
     } else {
         log::debug!("Property function parsed successfully");
     }
@@ -41,7 +44,7 @@ fn debug_function_with_property() {
 fn debug_basic_property_access() {
     env_logger::init();
     log::debug!("Testing basic property access");
-    
+
     // Test basic property access without function
     let result = JsonPathParser::compile("$.items[?@.name == 'test']");
     log::debug!("Basic property access result: {:?}", result);

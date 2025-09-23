@@ -12,10 +12,7 @@ use crate::jsonpath::parser::FilterValue;
 /// Check if property path exists and is truthy in filter context
 /// This is the correct semantics for [?@.property] filters  
 #[inline]
-pub(super) fn property_exists_and_truthy(
-    context: &serde_json::Value,
-    path: &[String],
-) -> bool {
+pub(super) fn property_exists_and_truthy(context: &serde_json::Value, path: &[String]) -> bool {
     tracing::debug!(
         target: "quyc::jsonpath::filter",
         context = %serde_json::to_string(context).unwrap_or("invalid".to_string()),

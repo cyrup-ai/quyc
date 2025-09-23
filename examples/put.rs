@@ -2,13 +2,16 @@
 //!
 //! Shows how to use the high-level PUT API with different content types
 
+use quyc::{Auth, Quyc};
+use requestbin::{
+    BinaryRequest, BinaryResponse, FormResponse, JsonRequest, JsonResponse, RequestbinServer,
+};
 use std::collections::HashMap;
-use quyc::{Quyc, Auth};
-use requestbin::{RequestbinServer, JsonRequest, JsonResponse, BinaryRequest, BinaryResponse, FormResponse};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,7 +43,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show Content-Type detection
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Request: {:#?}", json_request);
     println!("   Response: {:#?}\n", json_response);
 
@@ -59,7 +62,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show form Content-Type detection
         .put(&form_url)
         .collect_one();
-    
+
     println!("   Form Data: {:#?}", form_params);
     println!("   Response: {:#?}\n", form_response);
 
@@ -77,7 +80,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-upload-session", "session-123")])
         .put(&binary_url)
         .collect_one();
-    
+
     println!("   Request: {:#?}", binary_request);
     println!("   Response: {:#?}\n", binary_response);
 
@@ -87,7 +90,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .auth(Auth::x_api_key("secret-put-key"))
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Response: {:#?}\n", auth_response);
 
     // 5. PUT with error handling
@@ -102,7 +105,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             roles: vec!["error".to_string()],
             settings: HashMap::new(),
         });
-    
+
     println!("   Error Response: {:#?}\n", error_response);
 
     // 6. Equivalent fluent builder pattern
@@ -111,7 +114,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-fluent", "true")])
         .put(&json_url)
         .collect_one();
-    
+
     println!("   Response: {:#?}\n", fluent_response);
 
     // Cleanup

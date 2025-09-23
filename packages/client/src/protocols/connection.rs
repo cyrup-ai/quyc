@@ -25,7 +25,9 @@ pub enum Connection {
 impl Default for Connection {
     fn default() -> Self {
         match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-            (Ok(local_addr), Ok(remote_addr)) => Connection::new_h2_with_addr(local_addr, remote_addr),
+            (Ok(local_addr), Ok(remote_addr)) => {
+                Connection::new_h2_with_addr(local_addr, remote_addr)
+            }
             _ => Connection::Error("Failed to parse localhost address".to_string()),
         }
     }
@@ -51,14 +53,20 @@ impl MessageChunk for Connection {
 impl Connection {
     /// Create new H2 connection with real network addresses
     #[inline]
-    #[must_use] 
-    pub fn new_h2_with_addr(_local_addr: std::net::SocketAddr, _remote_addr: std::net::SocketAddr) -> Self {
+    #[must_use]
+    pub fn new_h2_with_addr(
+        _local_addr: std::net::SocketAddr,
+        _remote_addr: std::net::SocketAddr,
+    ) -> Self {
         Connection::H2(H2Connection::new())
     }
 
     /// Create new H3 connection with real network addresses
     #[inline]
-    pub fn new_h3_with_addr(local_addr: std::net::SocketAddr, remote_addr: std::net::SocketAddr) -> Self {
+    pub fn new_h3_with_addr(
+        local_addr: std::net::SocketAddr,
+        remote_addr: std::net::SocketAddr,
+    ) -> Self {
         let mut config = match quiche::Config::new(quiche::PROTOCOL_VERSION) {
             Ok(cfg) => cfg,
             Err(e) => {
@@ -70,7 +78,7 @@ impl Connection {
                 return Connection::Error(format!("QUIC config creation failed: {e}"));
             }
         };
-        
+
         if let Err(e) = config.set_application_protos(&[b"h3"]) {
             tracing::error!(
                 target: "quyc::protocols::connection",
@@ -79,7 +87,7 @@ impl Connection {
             );
             return Connection::Error(format!("H3 protocol setup failed: {e}"));
         }
-        
+
         config.set_max_idle_timeout(30000);
         config.set_max_recv_udp_payload_size(1350);
         config.set_max_send_udp_payload_size(1350);
@@ -89,9 +97,11 @@ impl Connection {
         config.set_initial_max_streams_bidi(100);
         config.set_initial_max_streams_uni(100);
         config.set_disable_active_migration(true);
-        
-        let scid = quiche::ConnectionId::from_ref(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
-        
+
+        let scid = quiche::ConnectionId::from_ref(&[
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        ]);
+
         let conn = match quiche::connect(None, &scid, local_addr, remote_addr, &mut config) {
             Ok(connection) => connection,
             Err(e) => {
@@ -105,16 +115,12 @@ impl Connection {
                 return Connection::Error(format!("QUIC connection failed: {e}"));
             }
         };
-        
+
         Connection::H3(H3Connection::new(
             conn,
             crate::protocols::core::TimeoutConfig::default(),
         ))
     }
-
-
-
-
 
     /// Check if connection is H2
     #[inline]
@@ -217,7 +223,7 @@ impl Default for ConnectionManager {
 impl ConnectionManager {
     /// Create new connection manager
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         ConnectionManager {
             connections: HashMap::new(),
@@ -237,14 +243,19 @@ impl ConnectionManager {
     pub fn create_h2_connection(&mut self, _is_client: bool) -> AsyncStream<Connection, 1024> {
         let connection_id = self.next_id();
         let connection = match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-            (Ok(local_addr), Ok(remote_addr)) => Connection::new_h2_with_addr(local_addr, remote_addr),
+            (Ok(local_addr), Ok(remote_addr)) => {
+                Connection::new_h2_with_addr(local_addr, remote_addr)
+            }
             _ => Connection::Error("Failed to parse localhost address".to_string()),
         };
         let connection_for_storage = match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-            (Ok(local_addr), Ok(remote_addr)) => Connection::new_h2_with_addr(local_addr, remote_addr),
+            (Ok(local_addr), Ok(remote_addr)) => {
+                Connection::new_h2_with_addr(local_addr, remote_addr)
+            }
             _ => Connection::Error("Failed to parse localhost address".to_string()),
         };
-        self.connections.insert(connection_id, connection_for_storage);
+        self.connections
+            .insert(connection_id, connection_for_storage);
 
         AsyncStream::with_channel(move |sender| {
             emit!(sender, connection);
@@ -255,14 +266,19 @@ impl ConnectionManager {
     pub fn create_h3_connection(&mut self, _is_client: bool) -> AsyncStream<Connection, 1024> {
         let connection_id = self.next_id();
         let connection = match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-            (Ok(local_addr), Ok(remote_addr)) => Connection::new_h3_with_addr(local_addr, remote_addr),
+            (Ok(local_addr), Ok(remote_addr)) => {
+                Connection::new_h3_with_addr(local_addr, remote_addr)
+            }
             _ => Connection::Error("Failed to parse localhost address".to_string()),
         };
         let connection_for_storage = match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-            (Ok(local_addr), Ok(remote_addr)) => Connection::new_h3_with_addr(local_addr, remote_addr),
+            (Ok(local_addr), Ok(remote_addr)) => {
+                Connection::new_h3_with_addr(local_addr, remote_addr)
+            }
             _ => Connection::Error("Failed to parse localhost address".to_string()),
         };
-        self.connections.insert(connection_id, connection_for_storage);
+        self.connections
+            .insert(connection_id, connection_for_storage);
 
         AsyncStream::with_channel(move |sender| {
             emit!(sender, connection);
@@ -271,7 +287,7 @@ impl ConnectionManager {
 
     /// Get connection by ID
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn get_connection(&self, id: &str) -> Option<&Connection> {
         self.connections.get(id)
     }
@@ -290,14 +306,14 @@ impl ConnectionManager {
 
     /// List all connection IDs
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn connection_ids(&self) -> Vec<String> {
         self.connections.keys().cloned().collect()
     }
 
     /// Get connection count
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn connection_count(&self) -> usize {
         self.connections.len()
     }
@@ -309,13 +325,13 @@ impl ConnectionManager {
         AsyncStream::with_channel(move |sender| {
             ystream::spawn_task(move || {
                 let mut close_streams = Vec::new();
-                
+
                 // Collect all close streams first
                 for connection in connections {
                     let close_stream = connection.close();
                     close_streams.push(close_stream);
                 }
-                
+
                 // Process each close stream properly
                 for (index, close_stream) in close_streams.into_iter().enumerate() {
                     for frame_chunk in close_stream {
@@ -330,7 +346,7 @@ impl ConnectionManager {
                             }
                             FrameChunk::Error { ref message } => {
                                 tracing::warn!(
-                                    target: "quyc::protocols::connection", 
+                                    target: "quyc::protocols::connection",
                                     connection_index = index,
                                     error = message,
                                     "Connection close error"
@@ -344,7 +360,7 @@ impl ConnectionManager {
                         }
                     }
                 }
-                
+
                 // Emit final completion marker after all connections processed
                 ystream::emit!(sender, FrameChunk::ConnectionClosed);
             });
@@ -352,14 +368,17 @@ impl ConnectionManager {
     }
 
     /// Advanced connection closing with timeout and graceful degradation
-    pub fn close_all_connections_with_timeout(&mut self, timeout: std::time::Duration) -> AsyncStream<FrameChunk, 1024> {
+    pub fn close_all_connections_with_timeout(
+        &mut self,
+        timeout: std::time::Duration,
+    ) -> AsyncStream<FrameChunk, 1024> {
         let connections: Vec<Connection> = self.connections.drain().map(|(_, conn)| conn).collect();
 
         AsyncStream::with_channel(move |sender| {
             ystream::spawn_task(move || {
                 let start_time = std::time::Instant::now();
                 let mut close_streams = Vec::new();
-                
+
                 // Phase 1: Initiate all closures
                 for connection in connections {
                     if start_time.elapsed() > timeout {
@@ -367,19 +386,24 @@ impl ConnectionManager {
                             target: "quyc::protocols::connection",
                             "Timeout exceeded during connection closure initiation"
                         );
-                        ystream::emit!(sender, FrameChunk::Error { message: "Connection closure timeout".to_string() });
+                        ystream::emit!(
+                            sender,
+                            FrameChunk::Error {
+                                message: "Connection closure timeout".to_string()
+                            }
+                        );
                         return;
                     }
-                    
+
                     let close_stream = connection.close();
                     close_streams.push(close_stream);
                 }
-                
+
                 // Phase 2: Process close streams with individual timeouts
                 for (index, close_stream) in close_streams.into_iter().enumerate() {
                     let per_connection_start = std::time::Instant::now();
                     let per_connection_timeout = timeout / 4; // Distribute timeout across connections
-                    
+
                     for frame_chunk in close_stream {
                         if per_connection_start.elapsed() > per_connection_timeout {
                             tracing::warn!(
@@ -388,16 +412,19 @@ impl ConnectionManager {
                                 timeout_ms = per_connection_timeout.as_millis(),
                                 "Individual connection close timeout"
                             );
-                            ystream::emit!(sender, FrameChunk::Error {
-                                message: format!("Connection {index} close timeout")
-                            });
+                            ystream::emit!(
+                                sender,
+                                FrameChunk::Error {
+                                    message: format!("Connection {index} close timeout")
+                                }
+                            );
                             break; // Move to next connection
                         }
-                        
+
                         ystream::emit!(sender, frame_chunk);
                     }
                 }
-                
+
                 ystream::emit!(sender, FrameChunk::ConnectionClosed);
             });
         })
@@ -415,7 +442,7 @@ pub struct ConnectionStats {
 
 impl ConnectionManager {
     /// Get connection statistics
-    #[must_use] 
+    #[must_use]
     pub fn stats(&self) -> ConnectionStats {
         let mut h2_count = 0;
         let mut h3_count = 0;

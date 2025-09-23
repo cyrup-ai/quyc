@@ -1,9 +1,9 @@
 // packages/client/src/operations/into_download.rs
-use crate::error::HttpError;
 use super::download_config::DownloadConfig;
+use crate::error::HttpError;
 
 /// Trait for types that can be converted into download configurations
-/// 
+///
 /// This enables method overloading for the `download_file()` API:
 /// - `download_file("url")` - Simple string download
 /// - `download_file(config)` - Advanced partitioned download

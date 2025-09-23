@@ -59,9 +59,10 @@ pub fn apply_slice_to_array(
                     if i >= 0 {
                         // Safe conversion: i >= 0 check ensures non-negative value
                         if let Ok(i_usize) = usize::try_from(i)
-                            && i_usize < arr.len() {
-                                results.push(arr[i_usize].clone());
-                            }
+                            && i_usize < arr.len()
+                        {
+                            results.push(arr[i_usize].clone());
+                        }
                     }
                     i += step;
                 }
@@ -70,9 +71,10 @@ pub fn apply_slice_to_array(
                 while i > end_norm && i >= 0 {
                     if i < len
                         && let Ok(idx) = usize::try_from(i)
-                            && idx < arr.len() {
-                                results.push(arr[idx].clone());
-                            }
+                        && idx < arr.len()
+                    {
+                        results.push(arr[idx].clone());
+                    }
                     i += step;
                 }
             }
@@ -173,9 +175,10 @@ impl CoreJsonPathEvaluator {
                 if i >= 0 {
                     // Safe conversion: i >= 0 check ensures non-negative value
                     if let Ok(i_usize) = usize::try_from(i)
-                        && i_usize < arr.len() {
-                            results.push(arr[i_usize].clone());
-                        }
+                        && i_usize < arr.len()
+                    {
+                        results.push(arr[i_usize].clone());
+                    }
                 }
                 i += step;
             }
@@ -185,9 +188,10 @@ impl CoreJsonPathEvaluator {
                 if i >= 0 {
                     // Safe conversion: i >= 0 check ensures non-negative value
                     if let Ok(i_usize) = usize::try_from(i)
-                        && i_usize < arr.len() {
-                            results.push(arr[i_usize].clone());
-                        }
+                        && i_usize < arr.len()
+                    {
+                        results.push(arr[i_usize].clone());
+                    }
                 }
                 i += step;
             }
@@ -279,9 +283,10 @@ impl CoreJsonPathEvaluator {
                     if i >= 0 {
                         // Safe conversion: i >= 0 check ensures non-negative value
                         if let Ok(i_usize) = usize::try_from(i)
-                            && i_usize < arr.len() {
-                                results.push(&arr[i_usize]);
-                            }
+                            && i_usize < arr.len()
+                        {
+                            results.push(&arr[i_usize]);
+                        }
                     }
                     i += step;
                 }
@@ -291,9 +296,10 @@ impl CoreJsonPathEvaluator {
                     if i >= 0 {
                         // Safe conversion: i >= 0 check ensures non-negative value
                         if let Ok(i_usize) = usize::try_from(i)
-                            && i_usize < arr.len() {
-                                results.push(&arr[i_usize]);
-                            }
+                            && i_usize < arr.len()
+                        {
+                            results.push(&arr[i_usize]);
+                        }
                     }
                     i += step;
                 }

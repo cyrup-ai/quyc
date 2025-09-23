@@ -5,8 +5,8 @@
 
 use serde::de::DeserializeOwned;
 
-use super::super::iterator::JsonPathIterator;
 use super::super::byte_processor::{JsonByteProcessor, SharedByteProcessor};
+use super::super::iterator::JsonPathIterator;
 use crate::jsonpath::error::JsonPathResult;
 
 /// Result of processing a single JSON byte
@@ -28,11 +28,11 @@ where
 {
     /// Read next byte from streaming buffer using shared byte processor
     #[inline]
-    pub(in crate::jsonpath::deserializer) fn read_next_byte(&mut self) -> JsonPathResult<Option<u8>> {
-        let mut processor = SharedByteProcessor::new(
-            self.deserializer.buffer,
-            self.deserializer.buffer_position
-        );
+    pub(in crate::jsonpath::deserializer) fn read_next_byte(
+        &mut self,
+    ) -> JsonPathResult<Option<u8>> {
+        let mut processor =
+            SharedByteProcessor::new(self.deserializer.buffer, self.deserializer.buffer_position);
         let result = processor.read_next_byte();
         self.deserializer.buffer_position = processor.position();
         self.bytes_consumed += processor.bytes_consumed();
@@ -41,11 +41,18 @@ where
 
     /// Process single JSON byte using shared processor
     #[inline]
-    pub(in crate::jsonpath::deserializer) fn process_json_byte(&mut self, byte: u8) -> JsonPathResult<JsonProcessResult> {
+    pub(in crate::jsonpath::deserializer) fn process_json_byte(
+        &mut self,
+        byte: u8,
+    ) -> JsonPathResult<JsonProcessResult> {
         match &self.deserializer.state {
             super::super::core::DeserializerState::Initial => Ok(self.process_initial_byte(byte)),
-            super::super::core::DeserializerState::Navigating => Ok(self.process_navigating_byte(byte)),
-            super::super::core::DeserializerState::ProcessingArray => Ok(self.process_array_byte(byte)),
+            super::super::core::DeserializerState::Navigating => {
+                Ok(self.process_navigating_byte(byte))
+            }
+            super::super::core::DeserializerState::ProcessingArray => {
+                Ok(self.process_array_byte(byte))
+            }
             super::super::core::DeserializerState::ProcessingObject => {
                 self.process_object_byte(byte)
             }

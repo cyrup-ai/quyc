@@ -45,7 +45,12 @@ pub enum TcpConnectionChunk {
 impl Clone for TcpConnectionChunk {
     fn clone(&self) -> Self {
         match self {
-            Self::Connected { connection_id, local_addr, remote_addr, stream: _ } => {
+            Self::Connected {
+                connection_id,
+                local_addr,
+                remote_addr,
+                stream: _,
+            } => {
                 // Cannot clone the stream, so create a new Connected without stream
                 Self::Connected {
                     connection_id: *connection_id,
@@ -53,21 +58,41 @@ impl Clone for TcpConnectionChunk {
                     remote_addr: *remote_addr,
                     stream: None, // Stream cannot be cloned
                 }
+            }
+            Self::Disconnected {
+                connection_id,
+                reason,
+            } => Self::Disconnected {
+                connection_id: *connection_id,
+                reason: reason.clone(),
             },
-            Self::Disconnected { connection_id, reason } => {
-                Self::Disconnected { connection_id: *connection_id, reason: reason.clone() }
+            Self::DataReceived {
+                connection_id,
+                data,
+            } => Self::DataReceived {
+                connection_id: *connection_id,
+                data: data.clone(),
             },
-            Self::DataReceived { connection_id, data } => {
-                Self::DataReceived { connection_id: *connection_id, data: data.clone() }
+            Self::DataSent {
+                connection_id,
+                bytes_sent,
+            } => Self::DataSent {
+                connection_id: *connection_id,
+                bytes_sent: *bytes_sent,
             },
-            Self::DataSent { connection_id, bytes_sent } => {
-                Self::DataSent { connection_id: *connection_id, bytes_sent: *bytes_sent }
+            Self::ConnectionClosed {
+                connection_id,
+                reason,
+            } => Self::ConnectionClosed {
+                connection_id: *connection_id,
+                reason: reason.clone(),
             },
-            Self::ConnectionClosed { connection_id, reason } => {
-                Self::ConnectionClosed { connection_id: *connection_id, reason: reason.clone() }
-            },
-            Self::Error { connection_id, message } => {
-                Self::Error { connection_id: *connection_id, message: message.clone() }
+            Self::Error {
+                connection_id,
+                message,
+            } => Self::Error {
+                connection_id: *connection_id,
+                message: message.clone(),
             },
         }
     }
@@ -105,7 +130,7 @@ impl Default for TcpConnectionChunk {
 
 impl TcpConnectionChunk {
     /// Get the connection ID for this chunk
-    #[must_use] 
+    #[must_use]
     pub fn connection_id(&self) -> u64 {
         match self {
             Self::Connected { connection_id, .. }
@@ -118,7 +143,11 @@ impl TcpConnectionChunk {
     }
 
     /// Create a new connected chunk
-    pub fn connected(local_addr: SocketAddr, remote_addr: SocketAddr, stream: Option<Box<dyn crate::connect::types::ConnectionTrait + Send>>) -> Self {
+    pub fn connected(
+        local_addr: SocketAddr,
+        remote_addr: SocketAddr,
+        stream: Option<Box<dyn crate::connect::types::ConnectionTrait + Send>>,
+    ) -> Self {
         let connection_id = TCP_COUNTER.fetch_add(1, Ordering::Relaxed);
         Self::Connected {
             connection_id,
@@ -129,7 +158,7 @@ impl TcpConnectionChunk {
     }
 
     /// Create a disconnected chunk
-    #[must_use] 
+    #[must_use]
     pub fn disconnected(connection_id: u64, reason: String) -> Self {
         Self::Disconnected {
             connection_id,
@@ -138,7 +167,7 @@ impl TcpConnectionChunk {
     }
 
     /// Create a data received chunk
-    #[must_use] 
+    #[must_use]
     pub fn data_received(connection_id: u64, data: Vec<u8>) -> Self {
         Self::DataReceived {
             connection_id,
@@ -147,7 +176,7 @@ impl TcpConnectionChunk {
     }
 
     /// Create a data sent chunk
-    #[must_use] 
+    #[must_use]
     pub fn data_sent(connection_id: u64, bytes_sent: usize) -> Self {
         Self::DataSent {
             connection_id,
@@ -156,7 +185,7 @@ impl TcpConnectionChunk {
     }
 
     /// Create a connection closed chunk
-    #[must_use] 
+    #[must_use]
     pub fn connection_closed(connection_id: u64, reason: String) -> Self {
         Self::ConnectionClosed {
             connection_id,

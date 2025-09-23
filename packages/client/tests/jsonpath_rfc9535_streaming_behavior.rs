@@ -56,7 +56,8 @@ mod openai_streaming_tests {
             ]
         }"#;
 
-        let mut stream = JsonArrayStream::<OpenAiModel>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<OpenAiModel>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(openai_response);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -108,7 +109,8 @@ mod openai_streaming_tests {
             }
         }"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.choices[*].message").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.choices[*].message")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(chat_response);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -134,7 +136,8 @@ mod openai_streaming_tests {
             "data": []
         }"#;
 
-        let mut stream = JsonArrayStream::<OpenAiModel>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<OpenAiModel>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(empty_response);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -158,7 +161,8 @@ mod openai_streaming_tests {
             }
         }"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(error_response);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -170,7 +174,8 @@ mod openai_streaming_tests {
         );
 
         // Test error path extraction
-        let mut error_stream = JsonArrayStream::<serde_json::Value>::new("$.error").expect("Valid JSONPath expression should compile successfully");
+        let mut error_stream = JsonArrayStream::<serde_json::Value>::new("$.error")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(error_response);
         let errorresults: Vec<_> = error_stream.process_chunk_sync(&chunk);
@@ -194,7 +199,8 @@ mod chunked_streaming_tests {
             r#"]}"#,
         ];
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let mut allresults = Vec::new();
 
@@ -230,7 +236,8 @@ mod chunked_streaming_tests {
             r#", "name": "complete"}]}"#,   // Completion
         ];
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         // First chunk should not yield results (incomplete)
         let chunk1 = Bytes::from(incomplete_chunks[0]);
@@ -261,7 +268,8 @@ mod chunked_streaming_tests {
 
         let json_data = serde_json::json!({"data": large_array}).to_string();
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let start_time = Instant::now();
@@ -292,7 +300,8 @@ mod chunked_streaming_tests {
             r#"{"id": "3", "valid": true}]}"#,
         ];
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let mut allresults = Vec::new();
 
@@ -328,7 +337,8 @@ mod streaming_stats_tests {
             ]
         }"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         // Get initial stats
         let initial_stats = stream.stats();
@@ -365,7 +375,8 @@ mod streaming_stats_tests {
         // RFC 9535: Test stream completion detection
         let json_data = r#"{"data": [{"id": "1"}, {"id": "2"}]}"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         assert!(
             !stream.is_complete(),
@@ -383,7 +394,8 @@ mod streaming_stats_tests {
     #[test]
     fn test_buffer_size_management() {
         // RFC 9535: Test buffer size management for streaming
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let initial_stats = stream.stats();
         let initial_buffer_size = initial_stats.buffer_size;
@@ -440,7 +452,8 @@ mod complex_streaming_tests {
             ]
         }"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.departments[*].employees[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.departments[*].employees[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(nested_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -491,7 +504,8 @@ mod complex_streaming_tests {
         ];
 
         for (expr, expected_count) in filter_expressions {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(data_with_conditions);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -527,7 +541,8 @@ mod complex_streaming_tests {
             }
         }"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..items[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..items[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(deep_nested_data);
         let start_time = Instant::now();

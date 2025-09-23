@@ -8,12 +8,12 @@
 //! - `keychain`: System keychain-based operations  
 //! - `remote`: Remote URL-based certificate authority loading
 
-pub mod types;
-pub mod utils;
 pub mod builders;
 pub mod filesystem;
 pub mod keychain;
 pub mod remote;
+pub mod types;
+pub mod utils;
 
 // Import the responses module that this module depends on
 pub mod responses {
@@ -21,8 +21,8 @@ pub mod responses {
 }
 
 // Re-export all public types and builders for backward compatibility
-pub use types::*;
 pub use builders::AuthorityBuilder;
 pub use filesystem::AuthorityFilesystemBuilder;
 pub use keychain::AuthorityKeychainBuilder;
 pub use remote::AuthorityRemoteBuilder;
+pub use types::*;

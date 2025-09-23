@@ -32,21 +32,21 @@ impl Default for CacheConfig {
     fn default() -> Self {
         Self {
             max_entries: 1000,
-            max_memory_bytes: 100 * 1024 * 1024,     // 100MB
-            default_ttl: Duration::from_secs(3600),  // ✅ 1 hour default TTL
-            auto_cleanup: true,                      // ✅ Enable by default
+            max_memory_bytes: 100 * 1024 * 1024,        // 100MB
+            default_ttl: Duration::from_secs(3600),     // ✅ 1 hour default TTL
+            auto_cleanup: true,                         // ✅ Enable by default
             cleanup_interval: Duration::from_secs(300), // ✅ 5 minute cleanup
-            max_ttl: Duration::from_secs(86400),           // 24 hour max
-            min_ttl: Duration::from_secs(60),              // 1 minute min  
-            enable_heuristic_ttl: false,                   // Conservative default
-            heuristic_ttl_factor: 0.1,                     // RFC 9111 recommendation
+            max_ttl: Duration::from_secs(86400),        // 24 hour max
+            min_ttl: Duration::from_secs(60),           // 1 minute min
+            enable_heuristic_ttl: false,                // Conservative default
+            heuristic_ttl_factor: 0.1,                  // RFC 9111 recommendation
         }
     }
 }
 
 impl CacheConfig {
     /// Create aggressive caching configuration
-    #[must_use] 
+    #[must_use]
     pub fn aggressive() -> Self {
         Self {
             max_entries: 5000,
@@ -54,15 +54,15 @@ impl CacheConfig {
             default_ttl: Duration::from_secs(3600), // 1 hour
             auto_cleanup: true,
             cleanup_interval: Duration::from_secs(30),
-            max_ttl: Duration::from_secs(86400 * 7),       // 7 days max
-            min_ttl: Duration::from_secs(30),              // 30 seconds min  
-            enable_heuristic_ttl: true,                    // Enable for aggressive
-            heuristic_ttl_factor: 0.2,                     // Higher factor
+            max_ttl: Duration::from_secs(86400 * 7), // 7 days max
+            min_ttl: Duration::from_secs(30),        // 30 seconds min
+            enable_heuristic_ttl: true,              // Enable for aggressive
+            heuristic_ttl_factor: 0.2,               // Higher factor
         }
     }
 
     /// Create conservative caching configuration
-    #[must_use] 
+    #[must_use]
     pub fn conservative() -> Self {
         Self {
             max_entries: 200,
@@ -70,15 +70,15 @@ impl CacheConfig {
             default_ttl: Duration::from_secs(60), // 1 minute
             auto_cleanup: true,
             cleanup_interval: Duration::from_secs(120), // 2 minutes
-            max_ttl: Duration::from_secs(3600),            // 1 hour max
-            min_ttl: Duration::from_secs(30),              // 30 seconds min  
-            enable_heuristic_ttl: false,                   // Disabled for conservative
-            heuristic_ttl_factor: 0.05,                    // Lower factor
+            max_ttl: Duration::from_secs(3600),         // 1 hour max
+            min_ttl: Duration::from_secs(30),           // 30 seconds min
+            enable_heuristic_ttl: false,                // Disabled for conservative
+            heuristic_ttl_factor: 0.05,                 // Lower factor
         }
     }
 
     /// Create no-cache configuration (disabled caching)
-    #[must_use] 
+    #[must_use]
     pub fn no_cache() -> Self {
         Self {
             max_entries: 0,
@@ -86,10 +86,10 @@ impl CacheConfig {
             default_ttl: Duration::ZERO,
             auto_cleanup: false,
             cleanup_interval: Duration::MAX,
-            max_ttl: Duration::ZERO,                       // No TTL cap needed
-            min_ttl: Duration::ZERO,                       // No min TTL  
-            enable_heuristic_ttl: false,                   // Disabled
-            heuristic_ttl_factor: 0.0,                     // No factor
+            max_ttl: Duration::ZERO,     // No TTL cap needed
+            min_ttl: Duration::ZERO,     // No min TTL
+            enable_heuristic_ttl: false, // Disabled
+            heuristic_ttl_factor: 0.0,   // No factor
         }
     }
 }

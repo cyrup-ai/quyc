@@ -70,13 +70,13 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Get the parsed selectors for this evaluator
-    #[must_use] 
+    #[must_use]
     pub fn selectors(&self) -> &[JsonSelector] {
         &self.selectors
     }
 
     /// Get the original expression string
-    #[must_use] 
+    #[must_use]
     pub fn expression(&self) -> &str {
         &self.expression
     }
@@ -98,7 +98,7 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Check if the expression is safe for evaluation (no deep nesting patterns)
-    #[must_use] 
+    #[must_use]
     pub fn is_safe_expression(&self) -> bool {
         // Check for potentially problematic patterns
         let expr = &self.expression;
@@ -126,7 +126,7 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Get a summary of the evaluator's configuration
-    #[must_use] 
+    #[must_use]
     pub fn summary(&self) -> String {
         format!(
             "JSONPath Evaluator: '{}' with {} selectors (safe: {})",

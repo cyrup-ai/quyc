@@ -6,12 +6,12 @@ use serde_json::Value;
 
 use super::engine::{CoreJsonPathEvaluator, JsonPathResult};
 use super::recursive_descent::RecursiveDescentProcessor;
-use crate::jsonpath::parser::JsonSelector;
 use crate::jsonpath::error::JsonPathError;
+use crate::jsonpath::parser::JsonSelector;
 
 impl CoreJsonPathEvaluator {
     /// Collect all descendant values from a JSON structure
-    #[must_use] 
+    #[must_use]
     pub fn collect_descendants(&self, json: &Value) -> Vec<Value> {
         let mut descendants = Vec::new();
         self.collect_descendants_impl(json, &mut descendants);
@@ -20,9 +20,9 @@ impl CoreJsonPathEvaluator {
 
     /// Protected descendant collection with cycle detection
     fn collect_descendants_impl_with_processor(
-        json: &Value, 
+        json: &Value,
         descendants: &mut Vec<Value>,
-        processor: &mut RecursiveDescentProcessor
+        processor: &mut RecursiveDescentProcessor,
     ) -> Result<(), JsonPathError> {
         // Check recursion depth limit
         if processor.recursion_depth > processor.max_depth {
@@ -36,7 +36,7 @@ impl CoreJsonPathEvaluator {
         if processor.cycle_detection_enabled {
             let value_hash = processor.calculate_value_hash(json);
             if processor.visited_objects.contains(&value_hash) {
-                return Ok(());  // Skip cycles
+                return Ok(()); // Skip cycles
             }
             processor.visited_objects.insert(value_hash);
         }
@@ -101,14 +101,16 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Collect descendants with cycle detection (new protected version)
-    #[must_use] 
+    #[must_use]
     pub fn collect_descendants_with_cycle_detection(&self, json: &Value) -> Vec<Value> {
         let mut descendants = Vec::new();
         let mut processor = RecursiveDescentProcessor::new()
             .with_cycle_detection()
             .with_max_depth(1000);
-        
-        if let Err(e) = Self::collect_descendants_impl_with_processor(json, &mut descendants, &mut processor) {
+
+        if let Err(e) =
+            Self::collect_descendants_impl_with_processor(json, &mut descendants, &mut processor)
+        {
             log::error!("Error collecting descendants with cycle detection: {e}");
             // Fallback to basic collection on error
             self.collect_descendants_impl(json, &mut descendants);

@@ -15,7 +15,7 @@ impl TypeSystem {
     /// Bridges the gap between `FilterValue` (used in existing code)
     /// and `TypedValue` (used in the new type system).
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn filter_value_to_typed_value(value: &FilterValue) -> TypedValue {
         match value {
             FilterValue::String(s) => TypedValue::Value(serde_json::Value::String(s.clone())),
@@ -72,7 +72,7 @@ impl TypeSystem {
     ///
     /// Helper function for creating `NodesType` values from `JSONPath` evaluation results.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn create_nodes_value(nodes: Vec<serde_json::Value>) -> TypedValue {
         TypedValue::Nodes(nodes)
     }
@@ -103,7 +103,7 @@ impl TypeSystem {
     ///
     /// Used for optimizing filter expressions and short-circuit evaluation.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_empty_or_falsy(value: &TypedValue) -> bool {
         match value {
             TypedValue::Value(json_val) => !Self::value_to_logical(json_val),
@@ -120,7 +120,7 @@ impl TypeSystem {
     /// - Strings: empty string is false, all others are true
     /// - Arrays and objects: always true (even if empty)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn value_to_logical(value: &serde_json::Value) -> bool {
         match value {
             serde_json::Value::Null => false,

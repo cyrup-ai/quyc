@@ -3,14 +3,13 @@
 //! Terminal methods for executing HTTP requests (POST, PUT, PATCH)
 //! when a request body has been set.
 
-use ystream::AsyncStream;
 use http::Method;
 use url::Url;
+use ystream::AsyncStream;
 
 use crate::builder::core::{BodySet, QuycBuilder};
 
 // Re-export types from client package - using direct types, no confusing aliases
-
 
 // Terminal methods for BodySet (body has been set)
 impl QuycBuilder<BodySet> {
@@ -48,8 +47,8 @@ impl QuycBuilder<BodySet> {
     ///     .body(&user)
     ///     .post::<UserResponse>("https://api.example.com/users");
     /// ```
-    pub fn post<T>(mut self, url: &str) -> AsyncStream<T, 1024> 
-    where 
+    pub fn post<T>(mut self, url: &str) -> AsyncStream<T, 1024>
+    where
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         // Set intelligent Accept header based on return type T
@@ -58,22 +57,22 @@ impl QuycBuilder<BodySet> {
 
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::POST)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::POST).with_url(parsed_url);
 
         if self.debug_enabled {
             log::debug!("HTTP3 Builder: POST {url}");
@@ -115,8 +114,8 @@ impl QuycBuilder<BodySet> {
     ///     .body(&user)
     ///     .put("https://api.example.com/users/123");
     /// ```
-    pub fn put<T>(mut self, url: &str) -> AsyncStream<T, 1024> 
-    where 
+    pub fn put<T>(mut self, url: &str) -> AsyncStream<T, 1024>
+    where
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         // Set intelligent Accept header based on return type T
@@ -125,22 +124,22 @@ impl QuycBuilder<BodySet> {
 
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::PUT)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::PUT).with_url(parsed_url);
 
         if self.debug_enabled {
             log::debug!("HTTP3 Builder: PUT {url}");
@@ -191,7 +190,8 @@ impl QuycBuilder<BodySet> {
     ///     .patch::<User>("https://api.example.com/users/123");
     /// ```
     pub fn patch<T>(mut self, url: &str) -> AsyncStream<T, 1024>
-    where T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static
+    where
+        T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         // Set intelligent Accept header based on return type T
         let accept_type = crate::builder::intelligent_headers::detect_accept_type::<T>();
@@ -199,22 +199,22 @@ impl QuycBuilder<BodySet> {
 
         // Convert to owned string to avoid lifetime issues
         let url_string = url.to_string();
-        
+
         // Parse URL for validation
         let parsed_url = match url_string.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
                 // Return parse error stream for invalid URLs
                 return AsyncStream::with_channel(move |sender| {
-                    ystream::emit!(sender, T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}")));
+                    ystream::emit!(
+                        sender,
+                        T::bad_chunk(format!("Invalid URL '{url_string}': {parse_error}"))
+                    );
                 });
             }
         };
 
-        self.request = self
-            .request
-            .with_method(Method::PATCH)
-            .with_url(parsed_url);
+        self.request = self.request.with_method(Method::PATCH).with_url(parsed_url);
 
         if self.debug_enabled {
             log::debug!("HTTP3 Builder: PATCH {url_string}");

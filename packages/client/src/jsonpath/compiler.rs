@@ -34,7 +34,7 @@ impl JsonPathParser {
     /// uses pre-compiled selectors for maximum performance.
     pub fn compile(expression: &str) -> JsonPathResult<JsonPathExpression> {
         log::debug!("JSONPath compilation starting for expression: '{expression}'");
-        
+
         if expression.is_empty() {
             log::debug!("JSONPath compilation failed: empty expression");
             return Err(invalid_expression_error(
@@ -95,26 +95,27 @@ impl JsonPathParser {
         // Valid: "$..property" (recursive descent from root)
         // Invalid: "$.property..property" (property followed by recursive descent followed by property)
         if let Some(double_dot_pos) = expression.find("..")
-            && double_dot_pos > 2 {
-                // More than just "$."
-                let before_double_dot = &expression[..double_dot_pos];
-                let after_double_dot = &expression[double_dot_pos + 2..];
+            && double_dot_pos > 2
+        {
+            // More than just "$."
+            let before_double_dot = &expression[..double_dot_pos];
+            let after_double_dot = &expression[double_dot_pos + 2..];
 
-                // Check if we have a property before .. and a property after ..
-                if before_double_dot.len() > 2
-                    && !before_double_dot.ends_with('.')
-                    && !after_double_dot.is_empty()
-                    && !after_double_dot.starts_with('[')
-                    && !after_double_dot.starts_with('*')
-                {
-                    // This is a pattern like "$.store..book" which is invalid
-                    return Err(invalid_expression_error(
-                        expression,
-                        "invalid recursive descent pattern: use either '$.property.subproperty' for direct access or '$..property' for recursive search",
-                        Some(double_dot_pos),
-                    ));
-                }
+            // Check if we have a property before .. and a property after ..
+            if before_double_dot.len() > 2
+                && !before_double_dot.ends_with('.')
+                && !after_double_dot.is_empty()
+                && !after_double_dot.starts_with('[')
+                && !after_double_dot.starts_with('*')
+            {
+                // This is a pattern like "$.store..book" which is invalid
+                return Err(invalid_expression_error(
+                    expression,
+                    "invalid recursive descent pattern: use either '$.property.subproperty' for direct access or '$..property' for recursive search",
+                    Some(double_dot_pos),
+                ));
             }
+        }
 
         // RFC 9535: descendant-segment = ".." S bracket-segment
         // According to RFC 9535, ".." can be followed by bracket-segment, wildcard '*', or identifier
@@ -139,8 +140,10 @@ impl JsonPathParser {
             matches_stream
         });
 
-        log::debug!("JSONPath compilation successful for expression: '{expression}', selectors: {selectors:?}, is_array_stream: {is_array_stream}");
-        
+        log::debug!(
+            "JSONPath compilation successful for expression: '{expression}', selectors: {selectors:?}, is_array_stream: {is_array_stream}"
+        );
+
         Ok(JsonPathExpression::new(
             selectors,
             expression.to_string(),

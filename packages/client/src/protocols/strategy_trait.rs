@@ -28,15 +28,15 @@ pub trait ProtocolStrategy: Send + Sync {
     /// # Returns
     /// * `HttpResponse` - A high-level response object with streaming internals
     fn execute(&self, request: HttpRequest) -> HttpResponse;
-    
+
     /// Get the protocol name for debugging/logging
     fn protocol_name(&self) -> &'static str;
-    
+
     /// Check if this strategy supports server push
     fn supports_push(&self) -> bool {
         false
     }
-    
+
     /// Get maximum concurrent streams supported
     fn max_concurrent_streams(&self) -> usize {
         100

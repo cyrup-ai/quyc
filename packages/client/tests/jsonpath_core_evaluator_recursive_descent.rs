@@ -3,8 +3,8 @@
 //! Tests for recursive descent operator (..) with various selectors,
 //! ensuring proper traversal and RFC 9535 compliance.
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::CoreJsonPathEvaluator;
+use serde_json::json;
 
 #[cfg(test)]
 mod tests {
@@ -99,7 +99,7 @@ mod tests {
         let results = evaluator
             .evaluate(&json)
             .expect("Failed to evaluate recursive descent");
-        
+
         assert_eq!(results.len(), 2);
         assert!(results.contains(&json!("found")));
         assert!(results.contains(&json!("also_found")));

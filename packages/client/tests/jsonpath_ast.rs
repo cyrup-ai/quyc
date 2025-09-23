@@ -122,9 +122,10 @@ impl MessageChunk for ComplexKeyModel {
 
     fn error(&self) -> Option<&str> {
         if let Some(ref cafe) = self.cafe
-            && cafe.starts_with("ERROR: ") {
-                return Some(&cafe[7..]);
-            }
+            && cafe.starts_with("ERROR: ")
+        {
+            return Some(&cafe[7..]);
+        }
         None
     }
 }
@@ -193,7 +194,8 @@ mod ast_construction_tests {
             ]
         }}"#;
 
-        let equivalent_path_groups = [vec![
+        let equivalent_path_groups = [
+            vec![
                 "$.data.items[0].name",
                 "$['data']['items'][0]['name']",
                 "$[\"data\"][\"items\"][0][\"name\"]",
@@ -202,7 +204,8 @@ mod ast_construction_tests {
                 "$.data.items[*].name",
                 "$['data']['items'][*]['name']",
                 "$[\"data\"][\"items\"][*][\"name\"]",
-            ]];
+            ],
+        ];
 
         for (group_idx, path_group) in equivalent_path_groups.iter().enumerate() {
             println!("AST equivalent path group {}:", group_idx + 1);
@@ -210,7 +213,8 @@ mod ast_construction_tests {
             let mut results_sets = Vec::new();
 
             for path in path_group {
-                let mut stream = JsonArrayStream::<StringWrapper>::new(path).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<StringWrapper>::new(path)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -264,8 +268,10 @@ mod ast_construction_tests {
         ];
 
         for (dot_notation, bracket_notation) in dot_to_bracket_conversions {
-            let mut dot_stream = JsonArrayStream::<serde_json::Value>::new(dot_notation).expect("Valid JSONPath expression should compile successfully");
-            let mut bracket_stream = JsonArrayStream::<serde_json::Value>::new(bracket_notation).expect("Valid JSONPath expression should compile successfully");
+            let mut dot_stream = JsonArrayStream::<serde_json::Value>::new(dot_notation)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut bracket_stream = JsonArrayStream::<serde_json::Value>::new(bracket_notation)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let dotresults: Vec<_> = dot_stream.process_chunk_sync(&chunk);
@@ -352,11 +358,13 @@ mod ast_segment_tests {
 
         let expr1 = "$.level1['target']";
         let expr2 = "$..['target']";
-        
+
         println!("Testing expressions: {} and {}", expr1, expr2);
 
-        let mut child_stream = JsonArrayStream::<String>::new(expr1).expect("Valid JSONPath expression should compile successfully");
-        let mut descendant_stream = JsonArrayStream::<String>::new(expr2).expect("Valid JSONPath expression should compile successfully");
+        let mut child_stream = JsonArrayStream::<String>::new(expr1)
+            .expect("Valid JSONPath expression should compile successfully");
+        let mut descendant_stream = JsonArrayStream::<String>::new(expr2)
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         println!("Processing chunk of {} bytes", chunk.len());
@@ -391,7 +399,8 @@ mod ast_segment_tests {
             }
         }"#;
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..books[0]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..books[0]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -417,7 +426,8 @@ mod ast_segment_tests {
 
         let json_data = serde_json::to_string(&nested_json).expect("JSON serialization");
 
-        let mut stream = JsonArrayStream::<i32>::new("$..value").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<i32>::new("$..value")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let start_time = std::time::Instant::now();
@@ -498,7 +508,8 @@ mod ast_validation_tests {
             let result = JsonPathParser::compile(path);
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<i32>::new(path).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<i32>::new(path)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -538,8 +549,10 @@ mod ast_validation_tests {
         ];
 
         for (original, normalized, _description) in unicode_key_tests {
-            let mut original_stream = JsonArrayStream::<String>::new(original).expect("Valid JSONPath expression should compile successfully");
-            let mut normalized_stream = JsonArrayStream::<String>::new(normalized).expect("Valid JSONPath expression should compile successfully");
+            let mut original_stream = JsonArrayStream::<String>::new(original)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut normalized_stream = JsonArrayStream::<String>::new(normalized)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let originalresults: Vec<_> = original_stream.process_chunk_sync(&chunk);

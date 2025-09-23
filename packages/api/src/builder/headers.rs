@@ -17,7 +17,7 @@ pub enum AcceptValue {
 
 impl AcceptValue {
     /// Convert to string representation
-    #[must_use] 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
             AcceptValue::String(s) => s,
@@ -84,7 +84,7 @@ impl<S> QuycBuilder<S> {
     ///     .get("https://api.example.com/data");
     /// ```
     #[must_use]
-    pub fn header<K, V>(mut self, key: K, value: V) -> Self 
+    pub fn header<K, V>(mut self, key: K, value: V) -> Self
     where
         K: TryInto<HeaderName>,
         V: TryInto<HeaderValue>,
@@ -241,5 +241,4 @@ impl<S> QuycBuilder<S> {
             Err(_) => self, // Skip invalid header value
         }
     }
-
 }

@@ -44,7 +44,8 @@ mod full_spec_integration {
         ];
 
         for (expr, expected_count) in child_expressions {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(complex_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -68,7 +69,8 @@ mod full_spec_integration {
         ];
 
         for (expr, min_expected) in descendant_expressions {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(complex_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -184,7 +186,8 @@ mod full_spec_integration {
                     println!("✓ {} syntax supported: {}", _description, expr);
 
                     // Try to execute if compilation succeeds
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
                     let chunk = Bytes::from(function_test_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
                     println!("  → Returned {} results", results.len());
@@ -229,7 +232,8 @@ mod full_spec_integration {
                 expr
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(unicode_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -285,7 +289,8 @@ mod full_spec_integration {
         ];
 
         for (_json_data, expr, expected_count) in edge_case_scenarios {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(_json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -324,7 +329,8 @@ mod full_spec_integration {
         ];
 
         for (scenario_name, _json_data, expr) in performance_scenarios {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(_json_data);
             let start_time = std::time::Instant::now();

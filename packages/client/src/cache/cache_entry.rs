@@ -11,8 +11,8 @@ use std::{
 use bytes::Bytes;
 use http::{StatusCode, Version};
 
-use crate::http::response::HttpHeader;
 use crate::cache::http_date::httpdate;
+use crate::http::response::HttpHeader;
 
 /// Cached response entry with metadata - stores individual chunks to preserve boundaries
 #[derive(Debug)]
@@ -43,7 +43,7 @@ pub struct CacheEntry {
 
 impl CacheEntry {
     /// Create new cache entry from individual chunks (streaming-first compatible)
-    /// 
+    ///
     /// This method preserves chunk boundaries for `JSONPath` compatibility
     pub fn new(
         status: StatusCode,
@@ -52,7 +52,7 @@ impl CacheEntry {
         version: Version,
     ) -> Self {
         let now = Instant::now();
-        
+
         let etag = headers
             .iter()
             .find(|h| h.name.as_str().eq_ignore_ascii_case("etag"))
@@ -74,7 +74,10 @@ impl CacheEntry {
         let expires_at = Self::parse_expires(&header_map);
 
         // Calculate total size from individual chunks
-        let size_bytes = body_chunks.iter().map(|chunk| chunk.len() as u64).sum::<u64>()
+        let size_bytes = body_chunks
+            .iter()
+            .map(|chunk| chunk.len() as u64)
+            .sum::<u64>()
             + headers.len() as u64 * 64; // Estimate header overhead
 
         Self {
@@ -97,24 +100,26 @@ impl CacheEntry {
     fn parse_expires(headers: &http::HeaderMap) -> Option<Instant> {
         // Check for explicit no-cache directives first
         if let Some(cache_control) = headers.get("cache-control")
-            && let Ok(cache_control_str) = cache_control.to_str() {
-                let cache_control_lower = cache_control_str.to_lowercase();
-                
-                // RFC 9111: no-cache, no-store, private = don't cache
-                if cache_control_lower.contains("no-cache") 
-                    || cache_control_lower.contains("no-store") 
-                    || cache_control_lower.contains("private") {
-                    return None;
-                }
-                
-                // Check for max-age directive
-                if let Some(max_age) = Self::parse_max_age(cache_control_str) {
-                    if max_age == 0 {
-                        return None; // max-age=0 means don't cache
-                    }
-                    return Some(Instant::now() + Duration::from_secs(max_age));
-                }
+            && let Ok(cache_control_str) = cache_control.to_str()
+        {
+            let cache_control_lower = cache_control_str.to_lowercase();
+
+            // RFC 9111: no-cache, no-store, private = don't cache
+            if cache_control_lower.contains("no-cache")
+                || cache_control_lower.contains("no-store")
+                || cache_control_lower.contains("private")
+            {
+                return None;
             }
+
+            // Check for max-age directive
+            if let Some(max_age) = Self::parse_max_age(cache_control_str) {
+                if max_age == 0 {
+                    return None; // max-age=0 means don't cache
+                }
+                return Some(Instant::now() + Duration::from_secs(max_age));
+            }
+        }
 
         // Fall back to Expires header
         if let Some(expires) = headers.get("expires")
@@ -140,9 +145,10 @@ impl CacheEntry {
         for directive in cache_control.split(',') {
             let directive = directive.trim();
             if directive.starts_with("max-age=")
-                && let Ok(seconds) = directive[8..].parse::<u64>() {
-                    return Some(seconds);
-                }
+                && let Ok(seconds) = directive[8..].parse::<u64>()
+            {
+                return Some(seconds);
+            }
         }
         None
     }

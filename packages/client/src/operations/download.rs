@@ -1,19 +1,19 @@
 //! Download Operations Module - File downloads with progress, resume, and throttling
 
-use http::{HeaderMap, HeaderName, HeaderValue, Method};
-use ystream::AsyncStream;
 use bytes::Bytes;
-use std::time::Instant;
+use http::{HeaderMap, HeaderName, HeaderValue, Method};
 use std::path::Path;
+use std::time::Instant;
 use url::Url;
+use ystream::AsyncStream;
 
 use crate::{
-    client::HttpClient, http::request::HttpRequest, operations::HttpOperation,
+    client::HttpClient,
+    http::request::HttpRequest,
     http::response::HttpBodyChunk,
+    operations::HttpOperation,
     operations::{
-        download_config::DownloadConfig,
-        partition_manager::PartitionManager,
-        partitioned_download,
+        download_config::DownloadConfig, partition_manager::PartitionManager, partitioned_download,
     },
 };
 
@@ -26,7 +26,7 @@ pub struct DownloadOperation {
     url: String,
     headers: HeaderMap,
     resume_from: Option<u64>,
-    
+
     // New fields for partitioned downloads
     partition_manager: Option<PartitionManager>,
     config: DownloadConfig,
@@ -35,7 +35,7 @@ pub struct DownloadOperation {
 impl DownloadOperation {
     /// Create a new download operation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(client: HttpClient, url: String) -> Self {
         Self {
             client,
@@ -49,7 +49,7 @@ impl DownloadOperation {
 
     /// Add custom header
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn header(mut self, key: &str, value: &str) -> Self {
         if let (Ok(header_name), Ok(header_value)) = (
             HeaderName::from_bytes(key.as_bytes()),
@@ -63,7 +63,7 @@ impl DownloadOperation {
 
     /// Set headers from a `HeaderMap`
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn headers(mut self, headers: HeaderMap) -> Self {
         self.headers = headers;
         self
@@ -71,19 +71,19 @@ impl DownloadOperation {
 
     /// Set the byte offset to resume the download from
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn resume_from(mut self, offset: u64) -> Self {
         self.resume_from = Some(offset);
         self
     }
 
     /// Set download configuration for partitioned downloads
-    #[must_use] 
+    #[must_use]
     pub fn with_config(mut self, config: DownloadConfig) -> Self {
         self.config = config;
         self
     }
-    
+
     /// Enable partitioned downloads with target path
     #[must_use]
     pub fn with_partitions(mut self, target_path: impl AsRef<Path>) -> Self {
@@ -108,12 +108,15 @@ impl DownloadOperation {
                 // Return error stream using bad_chunk pattern
                 return AsyncStream::with_channel(move |sender| {
                     use ystream::emit;
-                    emit!(sender, HttpBodyChunk {
-                        data: Bytes::from(format!("Invalid URL: {e}")),
-                        offset: 0,
-                        is_final: true,
-                        timestamp: Instant::now(),
-                    });
+                    emit!(
+                        sender,
+                        HttpBodyChunk {
+                            data: Bytes::from(format!("Invalid URL: {e}")),
+                            offset: 0,
+                            is_final: true,
+                            timestamp: Instant::now(),
+                        }
+                    );
                 });
             }
         };
@@ -125,32 +128,32 @@ impl DownloadOperation {
             None,
             Some(std::time::Duration::from_secs(30)),
         );
-        
+
         // Execute the request and get the response
         let response = self.client.execute(request);
-        
+
         // Convert response to properly initialized body stream using blocking pattern
         AsyncStream::with_channel(move |sender| {
             use ystream::emit;
-            
+
             // Extract body stream from response
             let body_stream = response.into_body_stream();
             let backoff = crossbeam_utils::Backoff::new();
-            
+
             // Use blocking pattern to ensure chunks are properly received
             loop {
                 if let Some(body_chunk) = body_stream.try_next() {
                     // Emit the chunk
                     emit!(sender, body_chunk.clone());
                     backoff.reset();
-                    
+
                     // Check if this is the final chunk
                     if body_chunk.is_final {
                         break;
                     }
                     continue;
                 }
-                
+
                 // Use backoff pattern for efficient waiting
                 if backoff.is_completed() {
                     std::thread::sleep(std::time::Duration::from_millis(1));
@@ -168,10 +171,10 @@ impl DownloadOperation {
         let client = self.client.clone();
         let url = self.url.clone();
         let config = self.config.clone();
-        
+
         partitioned_download::execute_partitioned(client, url, manager, config)
     }
-    
+
     /// Keep existing single download for backward compatibility
     fn execute_single(self) -> DownloadStream {
         // Existing implementation unchanged
@@ -185,12 +188,16 @@ impl HttpOperation for DownloadOperation {
     fn execute(&self) -> Self::Output {
         let partition_count = self.config.partition_count.unwrap_or(1);
         let has_partition_manager = self.partition_manager.is_some();
-        
-        println!("🔧 DEBUG: DownloadOperation.execute() - partition_count: {partition_count}, has_partition_manager: {has_partition_manager}");
-        
+
+        println!(
+            "🔧 DEBUG: DownloadOperation.execute() - partition_count: {partition_count}, has_partition_manager: {has_partition_manager}"
+        );
+
         if partition_count <= 1 || !has_partition_manager {
             if partition_count > 1 && !has_partition_manager {
-                println!("⚠️  WARNING: Partitioned download requested (count: {partition_count}) but partition_manager is None - falling back to single download");
+                println!(
+                    "⚠️  WARNING: Partitioned download requested (count: {partition_count}) but partition_manager is None - falling back to single download"
+                );
             }
             // Use existing single-file download path
             let op = self.clone();
@@ -224,5 +231,3 @@ impl Clone for DownloadOperation {
         }
     }
 }
-
-

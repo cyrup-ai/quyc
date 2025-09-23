@@ -4,12 +4,12 @@
 
 use ystream::{AsyncStream, emit};
 
-use crate::protocols::frames::{FrameChunk, H3Frame};
 use super::parsing::H3FrameParser;
+use crate::protocols::frames::{FrameChunk, H3Frame};
 
 impl H3FrameParser {
     /// Serialize H3 frame to bytes using `AsyncStream`
-    #[must_use] 
+    #[must_use]
     pub fn serialize_frame_streaming(frame: H3Frame) -> AsyncStream<FrameChunk, 1024> {
         AsyncStream::with_channel(move |sender| {
             let mut buffer = Vec::new();
@@ -110,18 +110,18 @@ impl H3FrameParser {
     pub fn serialize_headers(headers: &Vec<(String, String)>) -> Vec<u8> {
         let mut block = Vec::new();
         let static_table = super::qpack::get_qpack_static_table();
-        
+
         // QPACK header block prefix
         // Required Insert Count (0 for static-only encoding)
         Self::encode_qpack_integer(&mut block, 0, 8, 0);
-        
-        // Base (0 for static-only encoding) 
+
+        // Base (0 for static-only encoding)
         Self::encode_qpack_integer(&mut block, 0, 7, 0);
-        
+
         // Create reverse lookup for static table
         let mut exact_match_map = std::collections::HashMap::new();
         let mut name_index_map = std::collections::HashMap::new();
-        
+
         for (index, (name, value)) in &static_table {
             if value.is_empty() {
                 name_index_map.insert(name.clone(), *index);
@@ -129,7 +129,7 @@ impl H3FrameParser {
                 exact_match_map.insert((name.clone(), value.clone()), *index);
             }
         }
-        
+
         for (name, value) in headers {
             // Check for exact match in static table
             if let Some(&index) = exact_match_map.get(&(name.clone(), value.clone())) {
@@ -146,41 +146,46 @@ impl H3FrameParser {
                 Self::encode_qpack_string(&mut block, value);
             }
         }
-        
+
         block
     }
-    
+
     /// Encode QPACK integer (similar to HPACK but with different wire format)
-    pub fn encode_qpack_integer(buffer: &mut Vec<u8>, mut value: u64, prefix_bits: usize, first_byte: u8) {
+    pub fn encode_qpack_integer(
+        buffer: &mut Vec<u8>,
+        mut value: u64,
+        prefix_bits: usize,
+        first_byte: u8,
+    ) {
         let mask = (1u64 << prefix_bits) - 1;
-        
+
         if value < mask {
             let value_u8 = u8::try_from(value).unwrap_or(0); // value < mask ≤ 255
             buffer.push(first_byte | value_u8);
             return;
         }
-        
+
         let mask_u8 = u8::try_from(mask).unwrap_or(0xFF); // mask is always ≤ 255 for valid prefix_bits
         buffer.push(first_byte | mask_u8);
         value -= mask;
-        
+
         while value >= 128 {
             let value_low_u8 = u8::try_from(value & 0x7F).unwrap_or(0); // Only low 7 bits
             buffer.push(0x80 | value_low_u8);
             value >>= 7;
         }
-        
+
         let final_value_u8 = u8::try_from(value).unwrap_or(0); // value < 128
         buffer.push(final_value_u8);
     }
-    
+
     /// Encode QPACK string (without Huffman for simplicity)
     pub fn encode_qpack_string(buffer: &mut Vec<u8>, value: &str) {
         let bytes = value.as_bytes();
         Self::encode_qpack_integer(buffer, bytes.len() as u64, 7, 0); // No Huffman encoding
         buffer.extend_from_slice(bytes);
     }
-    
+
     /// Serialize H3 frame to bytes with central dispatch
     ///
     /// Converts HTTP/3 frame structures into their binary wire format representation

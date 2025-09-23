@@ -3,20 +3,20 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BufferError {
     /// Insufficient bytes available for operation
-    InsufficientBytes { 
-        requested: usize, 
+    InsufficientBytes {
+        requested: usize,
         available: usize,
         operation: String,
     },
     /// Invalid position for buffer operation  
-    InvalidPosition { 
-        position: usize, 
+    InvalidPosition {
+        position: usize,
         buffer_size: usize,
         operation: String,
     },
     /// Buffer capacity exceeded during operation
-    CapacityExceeded { 
-        required: usize, 
+    CapacityExceeded {
+        required: usize,
         max_capacity: usize,
         current_size: usize,
     },
@@ -27,26 +27,51 @@ pub enum BufferError {
         context: String,
     },
     /// Zero-sized operation attempt (potential logic error)
-    ZeroSizeOperation {
-        operation: String,
-        context: String,
-    },
+    ZeroSizeOperation { operation: String, context: String },
 }
 
 impl std::fmt::Display for BufferError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BufferError::InsufficientBytes { requested, available, operation } => {
-                write!(f, "Buffer operation '{operation}' failed: requested {requested} bytes, only {available} available")
+            BufferError::InsufficientBytes {
+                requested,
+                available,
+                operation,
+            } => {
+                write!(
+                    f,
+                    "Buffer operation '{operation}' failed: requested {requested} bytes, only {available} available"
+                )
             }
-            BufferError::InvalidPosition { position, buffer_size, operation } => {
-                write!(f, "Buffer operation '{operation}' failed: position {position} invalid for buffer size {buffer_size}")
+            BufferError::InvalidPosition {
+                position,
+                buffer_size,
+                operation,
+            } => {
+                write!(
+                    f,
+                    "Buffer operation '{operation}' failed: position {position} invalid for buffer size {buffer_size}"
+                )
             }
-            BufferError::CapacityExceeded { required, max_capacity, current_size } => {
-                write!(f, "Buffer capacity exceeded: need {required} bytes, max {max_capacity} (current: {current_size})")
+            BufferError::CapacityExceeded {
+                required,
+                max_capacity,
+                current_size,
+            } => {
+                write!(
+                    f,
+                    "Buffer capacity exceeded: need {required} bytes, max {max_capacity} (current: {current_size})"
+                )
             }
-            BufferError::CorruptionDetected { expected_state, actual_state, context } => {
-                write!(f, "Buffer corruption in {context}: expected '{expected_state}', found '{actual_state}'")
+            BufferError::CorruptionDetected {
+                expected_state,
+                actual_state,
+                context,
+            } => {
+                write!(
+                    f,
+                    "Buffer corruption in {context}: expected '{expected_state}', found '{actual_state}'"
+                )
             }
             BufferError::ZeroSizeOperation { operation, context } => {
                 write!(f, "Zero-size {operation} operation in context: {context}")

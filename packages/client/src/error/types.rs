@@ -123,7 +123,11 @@ pub enum CorruptionAction {
 impl Error {
     pub fn new(kind: Kind) -> Error {
         Error {
-            inner: Box::new(Inner { kind, source: None, url: None }),
+            inner: Box::new(Inner {
+                kind,
+                source: None,
+                url: None,
+            }),
         }
     }
 
@@ -145,7 +149,7 @@ impl Error {
         self
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn with_url(mut self, url: url::Url) -> Self {
         // Store URL context for better error reporting and debugging
         let mut inner = (*self.inner).clone();
@@ -159,9 +163,9 @@ impl Error {
     pub fn kind(&self) -> &Kind {
         &self.inner.kind
     }
-    
+
     /// Get the URL associated with this error, if any
-    #[must_use] 
+    #[must_use]
     pub fn url(&self) -> Option<&url::Url> {
         self.inner.url.as_ref()
     }
@@ -231,35 +235,89 @@ impl fmt::Display for Error {
 impl fmt::Display for PartitionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PartitionError::RangeNotSupported { url, fallback_available } => {
+            PartitionError::RangeNotSupported {
+                url,
+                fallback_available,
+            } => {
                 if *fallback_available {
-                    write!(f, "Server at {url} doesn't support Range requests, fallback available")
+                    write!(
+                        f,
+                        "Server at {url} doesn't support Range requests, fallback available"
+                    )
                 } else {
-                    write!(f, "Server at {url} doesn't support Range requests, no fallback")
+                    write!(
+                        f,
+                        "Server at {url} doesn't support Range requests, no fallback"
+                    )
                 }
-            },
-            PartitionError::CorruptedPartition { partition_index, corruption_type, recovery_action } => {
-                write!(f, "Partition {partition_index} corrupted ({corruption_type:?}), recovery: {recovery_action:?}")
-            },
-            PartitionError::StaleDownload { expected_etag, actual_etag, age } => {
-                write!(f, "Stale download detected: ETag changed from '{expected_etag}' to '{actual_etag}', age: {age:?}")
-            },
-            PartitionError::PartitionAdjustmentFailed { old_count, new_count, reason } => {
-                write!(f, "Failed to adjust partitions from {old_count} to {new_count}: {reason}")
-            },
-            PartitionError::ResumeValidationFailed { reason, recommended_action } => {
-                write!(f, "Resume validation failed: {reason} (recommended: {recommended_action})")
-            },
-            PartitionError::IntegrityCheckFailed { partition_index, checksum_expected, checksum_actual, reason } => {
+            }
+            PartitionError::CorruptedPartition {
+                partition_index,
+                corruption_type,
+                recovery_action,
+            } => {
+                write!(
+                    f,
+                    "Partition {partition_index} corrupted ({corruption_type:?}), recovery: {recovery_action:?}"
+                )
+            }
+            PartitionError::StaleDownload {
+                expected_etag,
+                actual_etag,
+                age,
+            } => {
+                write!(
+                    f,
+                    "Stale download detected: ETag changed from '{expected_etag}' to '{actual_etag}', age: {age:?}"
+                )
+            }
+            PartitionError::PartitionAdjustmentFailed {
+                old_count,
+                new_count,
+                reason,
+            } => {
+                write!(
+                    f,
+                    "Failed to adjust partitions from {old_count} to {new_count}: {reason}"
+                )
+            }
+            PartitionError::ResumeValidationFailed {
+                reason,
+                recommended_action,
+            } => {
+                write!(
+                    f,
+                    "Resume validation failed: {reason} (recommended: {recommended_action})"
+                )
+            }
+            PartitionError::IntegrityCheckFailed {
+                partition_index,
+                checksum_expected,
+                checksum_actual,
+                reason,
+            } => {
                 if let (Some(expected), Some(actual)) = (checksum_expected, checksum_actual) {
-                    write!(f, "Integrity check failed for partition {partition_index}: expected '{expected}', got '{actual}' ({reason})")
+                    write!(
+                        f,
+                        "Integrity check failed for partition {partition_index}: expected '{expected}', got '{actual}' ({reason})"
+                    )
                 } else {
-                    write!(f, "Integrity check failed for partition {partition_index}: {reason}")
+                    write!(
+                        f,
+                        "Integrity check failed for partition {partition_index}: {reason}"
+                    )
                 }
-            },
-            PartitionError::CapabilityDetectionFailed { url, detection_type, error } => {
-                write!(f, "Failed to detect {detection_type} capability for {url}: {error}")
-            },
+            }
+            PartitionError::CapabilityDetectionFailed {
+                url,
+                detection_type,
+                error,
+            } => {
+                write!(
+                    f,
+                    "Failed to detect {detection_type} capability for {url}: {error}"
+                )
+            }
         }
     }
 }

@@ -22,25 +22,28 @@ impl RegexCache {
     pub(super) fn get_or_compile(&self, pattern: &str) -> Result<regex::Regex, regex::Error> {
         // Try read lock first for fast path
         if let Ok(cache) = self.cache.read()
-            && let Some(regex) = cache.get(pattern) {
-                return Ok(regex.clone());
-            }
+            && let Some(regex) = cache.get(pattern)
+        {
+            return Ok(regex.clone());
+        }
 
         // Compile new regex
         let regex = regex::Regex::new(pattern)?;
 
         // Store in cache with write lock
         if let Ok(mut cache) = self.cache.write()
-            && cache.len() < 32 {
-                // Limit cache size for memory efficiency
-                cache.insert(pattern.to_string(), regex.clone());
-            }
+            && cache.len() < 32
+        {
+            // Limit cache size for memory efficiency
+            cache.insert(pattern.to_string(), regex.clone());
+        }
 
         Ok(regex)
     }
 }
 
-pub(super) static REGEX_CACHE: std::sync::LazyLock<RegexCache> = std::sync::LazyLock::new(RegexCache::new);
+pub(super) static REGEX_CACHE: std::sync::LazyLock<RegexCache> =
+    std::sync::LazyLock::new(RegexCache::new);
 
 /// RFC 9535 Function Extensions Implementation
 pub struct FunctionEvaluator;

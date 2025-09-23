@@ -39,7 +39,10 @@ impl HttpChunkCache {
                 let entry_count_raw = self.entry_count.load(Ordering::Relaxed);
                 let current_entries = usize::try_from(entry_count_raw).unwrap_or_else(|_| {
                     // If count exceeds usize::MAX, we definitely need eviction
-                    tracing::warn!("Entry count {} exceeds usize::MAX during eviction", entry_count_raw);
+                    tracing::warn!(
+                        "Entry count {} exceeds usize::MAX during eviction",
+                        entry_count_raw
+                    );
                     usize::MAX
                 });
 
@@ -58,7 +61,8 @@ impl HttpChunkCache {
     pub fn cleanup_expired(&self) {
         if self
             .cleanup_running
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err()
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
         {
             return; // Cleanup already running
         }
@@ -83,5 +87,3 @@ impl HttpChunkCache {
         self.cleanup_running.store(false, Ordering::Release);
     }
 }
-
-

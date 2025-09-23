@@ -6,9 +6,9 @@
 
 use http::{HeaderMap, Method};
 
-use crate::protocols::core::HttpMethod;
 use super::types::HttpRequest;
-use super::url_utils::{create_safe_url, SAFE_FALLBACK_URL};
+use super::url_utils::{SAFE_FALLBACK_URL, create_safe_url};
+use crate::protocols::core::HttpMethod;
 
 /// HTTP request builder that implements the `HttpRequestBuilder` trait
 #[derive(Debug, Clone)]
@@ -22,7 +22,7 @@ pub struct HttpRequestBuilder {
 
 impl HttpRequestBuilder {
     /// Create a new request builder
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             method: HttpMethod::Get,
@@ -125,14 +125,20 @@ mod tests {
     #[test]
     fn test_builder_headers() {
         let mut headers = HeaderMap::new();
-        headers.insert("x-test", "value".parse().unwrap());
-        
+        headers.insert(
+            "x-test",
+            "value".parse().expect("Failed to parse test header value"),
+        );
+
         let builder = HttpRequestBuilder::new();
-        let request = builder
-            .uri("https://example.com")
-            .headers(headers)
-            .build();
-        
-        assert_eq!(request.headers().get("x-test").unwrap(), "value");
+        let request = builder.uri("https://example.com").headers(headers).build();
+
+        assert_eq!(
+            request
+                .headers()
+                .get("x-test")
+                .expect("Test header should be present"),
+            "value"
+        );
     }
 }

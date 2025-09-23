@@ -4,11 +4,11 @@
 //! to provide proper Debug implementations and streaming interfaces.
 
 use bytes::Bytes;
-use ystream::prelude::*;
 use quiche::Connection;
+use ystream::prelude::*;
 
-use crate::protocols::quiche::chunks::{QuicheStreamChunk, QuicheWriteResult};
 use super::io::{read_stream_data, write_stream_data};
+use crate::protocols::quiche::chunks::{QuicheStreamChunk, QuicheWriteResult};
 
 /// Debug wrapper for `quiche::Connection`
 pub struct QuicheConnectionWrapper {
@@ -25,7 +25,7 @@ impl std::fmt::Debug for QuicheConnectionWrapper {
 
 impl QuicheConnectionWrapper {
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(connection: Connection) -> Self {
         Self { inner: connection }
     }
@@ -36,7 +36,7 @@ impl QuicheConnectionWrapper {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn into_inner(self) -> Connection {
         self.inner
     }
@@ -52,7 +52,7 @@ pub struct QuicheStreamWrapper {
 
 impl QuicheStreamWrapper {
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(connection: Connection, stream_id: u64) -> Self {
         Self {
             connection: Some(QuicheConnectionWrapper::new(connection)),
@@ -62,13 +62,13 @@ impl QuicheStreamWrapper {
     }
 
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn stream_id(&self) -> u64 {
         self.stream_id
     }
 
     /// Read data from this stream
-    #[must_use] 
+    #[must_use]
     pub fn read_data(self) -> AsyncStream<QuicheStreamChunk, 1024> {
         if let Some(connection) = self.connection {
             read_stream_data(connection.into_inner(), self.stream_id)
@@ -83,7 +83,7 @@ impl QuicheStreamWrapper {
     }
 
     /// Write data to this stream
-    #[must_use] 
+    #[must_use]
     pub fn write_data(self, data: Vec<u8>, fin: bool) -> AsyncStream<QuicheWriteResult, 1024> {
         if let Some(connection) = self.connection {
             write_stream_data(connection.into_inner(), self.stream_id, data, fin)

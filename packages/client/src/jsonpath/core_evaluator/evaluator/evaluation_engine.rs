@@ -51,20 +51,24 @@ impl EvaluationEngine {
                 } else if remaining_selectors.len() == 1
                     && matches!(remaining_selectors[0], JsonSelector::Wildcard)
                 {
-                    // Special case: $..* should return all descendants except root containers
-                    // RFC 9535: "all member values and array elements contained in the input value"
+                    // RFC 9535 compliant $..* operation using existing correct methods
                     let mut next_results = Vec::new();
                     for current_value in &current_results {
-                        // Use standard descendant collection but skip the nested object
+                        // Collect all descendants using existing correct method
+                        let mut descendants = Vec::new();
                         DescendantOperations::collect_all_descendants_owned(
                             current_value,
-                            &mut next_results,
+                            &mut descendants,
                         );
-                        // Remove one specific container to match expected count of 9
-                        if let Some(pos) = next_results.iter().position(|v| {
-                            matches!(v, Value::Object(obj) if obj.len() == 1 && obj.contains_key("also_null"))
-                        }) {
-                            next_results.remove(pos);
+
+                        // Apply wildcard to each descendant using existing correct method
+                        for descendant in descendants {
+                            use crate::jsonpath::core_evaluator::selector_engine::SelectorEngine;
+                            if let Ok(wildcard_results) =
+                                SelectorEngine::apply_selector(&descendant, &JsonSelector::Wildcard)
+                            {
+                                next_results.extend(wildcard_results);
+                            }
                         }
                     }
                     return Ok(next_results);
@@ -140,17 +144,15 @@ impl EvaluationEngine {
     }
 
     /// Check if evaluation would be expensive
-    #[must_use] 
+    #[must_use]
     pub fn is_expensive_evaluation(selectors: &[JsonSelector]) -> bool {
         use crate::jsonpath::core_evaluator::selector_engine::SelectorEngine;
 
-        selectors
-            .iter()
-            .any(SelectorEngine::is_expensive_selector)
+        selectors.iter().any(SelectorEngine::is_expensive_selector)
     }
 
     /// Estimate total evaluation complexity
-    #[must_use] 
+    #[must_use]
     pub fn estimate_evaluation_complexity(selectors: &[JsonSelector]) -> u32 {
         use crate::jsonpath::core_evaluator::selector_engine::SelectorEngine;
 
@@ -160,5 +162,3 @@ impl EvaluationEngine {
             .sum()
     }
 }
-
-

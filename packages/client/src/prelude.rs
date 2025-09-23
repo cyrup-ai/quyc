@@ -5,7 +5,10 @@
 
 // Essential HTTP types - the core of what users interact with
 pub use crate::http::request::HttpRequest;
-pub use crate::http::response::{HttpResponse, HttpStatus, HttpHeader, HttpBodyChunk, HttpChunk, HttpDownloadChunk, HttpDownloadStream};
+pub use crate::http::response::{
+    HttpBodyChunk, HttpChunk, HttpDownloadChunk, HttpDownloadStream, HttpHeader, HttpResponse,
+    HttpStatus,
+};
 
 // Type alias for backward compatibility with example
 pub type BadChunk = HttpChunk;
@@ -19,10 +22,10 @@ pub use crate::config::HttpConfig;
 
 // Builder for fluent API
 pub use crate::builder::QuycBuilder;
-pub use crate::builder::state_types::{BodySet, BodyNotSet, JsonPathStreaming};
-pub use crate::builder::execution::{HttpStream, HttpStreamExt};
 pub use crate::builder::content_type::ContentType;
+pub use crate::builder::execution::{HttpStream, HttpStreamExt};
 pub use crate::builder::fluent::{DownloadBuilder, DownloadProgress};
+pub use crate::builder::state_types::{BodyNotSet, BodySet, JsonPathStreaming};
 
 // Essential async streaming types
 pub use ystream::{AsyncStream, prelude::MessageChunk};
@@ -39,5 +42,3 @@ pub use crate::telemetry::{ClientStats, ClientStatsSnapshot};
 // WASM-specific types (conditionally compiled)
 #[cfg(target_family = "wasm")]
 pub use crate::wasm::body::Body;
-
-

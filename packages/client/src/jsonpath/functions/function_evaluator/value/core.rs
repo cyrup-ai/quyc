@@ -3,8 +3,8 @@
 //! Converts single-node nodelist to value (errors on multi-node or empty)
 
 use super::super::core::FunctionEvaluator;
-use crate::jsonpath::functions::jsonpath_nodelist::JsonPathNodelistEvaluator;
 use crate::jsonpath::error::{JsonPathResult, constructors::invalid_expression_error};
+use crate::jsonpath::functions::jsonpath_nodelist::JsonPathNodelistEvaluator;
 use crate::jsonpath::parser::{FilterExpression, FilterValue};
 
 /// RFC 9535 Section 2.4.8: `value()` function
@@ -77,10 +77,7 @@ fn evaluate_jsonpath_expression(
 }
 
 /// Evaluate property access expression
-fn evaluate_property_expression(
-    context: &serde_json::Value,
-    path: &[String],
-) -> FilterValue {
+fn evaluate_property_expression(context: &serde_json::Value, path: &[String]) -> FilterValue {
     // Property access produces exactly one node or null
     let mut current = context;
     for segment in path {

@@ -8,7 +8,7 @@
 //! ## String Form Data
 //! ```rust
 //! use quyc::Quyc;
-//! 
+//!
 //! let response = Quyc::form("username=user&password=pass")
 //!     .post("https://api.example.com/login");
 //! ```
@@ -16,7 +16,7 @@
 //! ## Array Tuples
 //! ```rust
 //! use quyc::Quyc;
-//! 
+//!
 //! let form_data = [("username", "user"), ("password", "pass")];
 //! let response = Quyc::form(&form_data)
 //!     .post("https://api.example.com/login");
@@ -28,45 +28,35 @@
 //! ```rust
 //! use quyc::Quyc;
 //! use serde::Serialize;
-//! 
+//!
 //! #[derive(Serialize)]
 //! struct LoginForm {
 //!     username: String,
 //!     password: String,
 //! }
-//! 
-//! let form = LoginForm { 
-//!     username: "user".to_string(), 
-//!     password: "pass".to_string() 
+//!
+//! let form = LoginForm {
+//!     username: "user".to_string(),
+//!     password: "pass".to_string()
 //! };
 //! let response = Quyc::form(&form)
 //!     .post("https://api.example.com/login");
 //! ```
 
-use bytes::Bytes;
 use crate::builder::core::ContentType;
+use bytes::Bytes;
 
 /// Comprehensive error types for form data processing
 #[derive(Debug, Clone)]
 pub enum FormError {
     /// Invalid form data string format
-    InvalidFormat { 
-        reason: &'static str,
-        input: String,
-    },
+    InvalidFormat { reason: &'static str, input: String },
     /// Serialization failed for serde types
-    SerializationFailed {
-        error: String,
-    },
+    SerializationFailed { error: String },
     /// Array length mismatch in multiple arrays syntax
-    ArrayLengthMismatch {
-        expected: usize,
-        actual: usize,
-    },
+    ArrayLengthMismatch { expected: usize, actual: usize },
     /// URL encoding failed
-    EncodingFailed {
-        reason: &'static str,
-    },
+    EncodingFailed { reason: &'static str },
     /// Empty input provided
     EmptyInput,
 }
@@ -76,19 +66,22 @@ impl std::fmt::Display for FormError {
         match self {
             FormError::InvalidFormat { reason, input } => {
                 write!(f, "Invalid form format: {reason} (input: {input})")
-            },
+            }
             FormError::SerializationFailed { error } => {
                 write!(f, "Form serialization failed: {error}")
-            },
+            }
             FormError::ArrayLengthMismatch { expected, actual } => {
-                write!(f, "Array length mismatch: expected {expected}, got {actual}")
-            },
+                write!(
+                    f,
+                    "Array length mismatch: expected {expected}, got {actual}"
+                )
+            }
             FormError::EncodingFailed { reason } => {
                 write!(f, "URL encoding failed: {reason}")
-            },
+            }
             FormError::EmptyInput => {
                 write!(f, "Empty form input provided")
-            },
+            }
         }
     }
 }
@@ -153,18 +146,19 @@ impl<const N: usize> IntoFormData for [(&str, &str); N] {
         }
 
         // Pre-calculate capacity for zero reallocation
-        let capacity = self.iter()
+        let capacity = self
+            .iter()
             .map(|(k, v)| k.len() + v.len() + 2) // key=value&
             .sum::<usize>()
             .saturating_sub(1); // Remove last &
 
         let mut form_data = String::with_capacity(capacity);
-        
+
         for (i, (key, value)) in self.iter().enumerate() {
             if i > 0 {
                 form_data.push('&');
             }
-            
+
             // URL encode key and value efficiently
             url_encode_into(key, &mut form_data);
             form_data.push('=');
@@ -185,18 +179,19 @@ impl<const N: usize> IntoFormData for &[(&str, &str); N] {
         }
 
         // Pre-calculate capacity for zero reallocation
-        let capacity = self.iter()
+        let capacity = self
+            .iter()
             .map(|(k, v)| k.len() + v.len() + 2) // key=value&
             .sum::<usize>()
             .saturating_sub(1); // Remove last &
 
         let mut form_data = String::with_capacity(capacity);
-        
+
         for (i, (key, value)) in self.iter().enumerate() {
             if i > 0 {
                 form_data.push('&');
             }
-            
+
             // URL encode key and value efficiently
             url_encode_into(key, &mut form_data);
             form_data.push('=');
@@ -217,18 +212,19 @@ impl IntoFormData for Vec<(&str, &str)> {
         }
 
         // Pre-calculate capacity for zero reallocation
-        let capacity = self.iter()
+        let capacity = self
+            .iter()
             .map(|(k, v)| k.len() + v.len() + 2) // key=value&
             .sum::<usize>()
             .saturating_sub(1); // Remove last &
 
         let mut form_data = String::with_capacity(capacity);
-        
+
         for (i, (key, value)) in self.iter().enumerate() {
             if i > 0 {
                 form_data.push('&');
             }
-            
+
             // URL encode key and value efficiently
             url_encode_into(key, &mut form_data);
             form_data.push('=');
@@ -239,8 +235,6 @@ impl IntoFormData for Vec<(&str, &str)> {
         Ok((bytes, ContentType::ApplicationFormUrlEncoded))
     }
 }
-
-
 
 /// Auto trait to exclude types with specific implementations
 auto trait NotSpecificFormType {}
@@ -253,11 +247,11 @@ impl !NotSpecificFormType for bytes::Bytes {}
 impl !NotSpecificFormType for &[u8] {}
 
 /// High-performance serde implementation for all other serializable types
-/// 
+///
 /// This implementation works alongside specific array tuple implementations,
 /// providing maximum flexibility for form data handling.
-impl<T> IntoFormData for T 
-where 
+impl<T> IntoFormData for T
+where
     T: serde::Serialize + NotSpecificFormType,
 {
     #[inline]
@@ -270,9 +264,9 @@ where
                     let bytes = Bytes::from(form_string.into_bytes());
                     Ok((bytes, ContentType::ApplicationFormUrlEncoded))
                 }
-            },
-            Err(e) => Err(FormError::SerializationFailed { 
-                error: e.to_string() 
+            }
+            Err(e) => Err(FormError::SerializationFailed {
+                error: e.to_string(),
             }),
         }
     }
@@ -302,19 +296,21 @@ impl<const N: usize> IntoFormData for MultiArrayForm<[&str; N], [&str; N]> {
         }
 
         // Pre-calculate capacity for zero reallocation
-        let capacity = self.keys.iter()
+        let capacity = self
+            .keys
+            .iter()
             .zip(self.values.iter())
             .map(|(k, v)| k.len() + v.len() + 2) // key=value&
             .sum::<usize>()
             .saturating_sub(1); // Remove last &
 
         let mut form_data = String::with_capacity(capacity);
-        
+
         for (i, (key, value)) in self.keys.iter().zip(self.values.iter()).enumerate() {
             if i > 0 {
                 form_data.push('&');
             }
-            
+
             // URL encode key and value efficiently
             url_encode_into(key, &mut form_data);
             form_data.push('=');
@@ -342,19 +338,21 @@ impl IntoFormData for MultiArrayForm<&[&str], &[&str]> {
         }
 
         // Pre-calculate capacity for zero reallocation
-        let capacity = self.keys.iter()
+        let capacity = self
+            .keys
+            .iter()
             .zip(self.values.iter())
             .map(|(k, v)| k.len() + v.len() + 2) // key=value&
             .sum::<usize>()
             .saturating_sub(1); // Remove last &
 
         let mut form_data = String::with_capacity(capacity);
-        
+
         for (i, (key, value)) in self.keys.iter().zip(self.values.iter()).enumerate() {
             if i > 0 {
                 form_data.push('&');
             }
-            
+
             // URL encode key and value efficiently
             url_encode_into(key, &mut form_data);
             form_data.push('=');
@@ -365,7 +363,6 @@ impl IntoFormData for MultiArrayForm<&[&str], &[&str]> {
         Ok((bytes, ContentType::ApplicationFormUrlEncoded))
     }
 }
-
 
 /// Blazing-fast URL encoding with zero allocation for ASCII fast path
 #[inline]
@@ -381,25 +378,23 @@ fn url_encode_into(input: &str, output: &mut String) {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 output.push(byte as char);
-            },
+            }
             b' ' => {
                 output.push('+');
-            },
+            }
             _ => {
                 output.push('%');
                 let hex = format!("{byte:02X}");
                 output.push_str(&hex);
-            },
+            }
         }
     }
-
-
 }
 
 /// Fast ASCII unreserved character check for hot path optimization
 #[inline]
 const fn is_unreserved_ascii(c: char) -> bool {
-    matches!(c, 
+    matches!(c,
         'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '_' | '.' | '~'
     )
 }

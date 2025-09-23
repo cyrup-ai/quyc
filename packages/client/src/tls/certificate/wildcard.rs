@@ -109,9 +109,7 @@ pub async fn generate_wildcard_certificate(xdg_config_home: &Path) -> Result<(),
         perms.set_mode(0o600); // Owner read/write only
         fs::set_permissions(&wildcard_cert_path, perms)
             .await
-            .map_err(|e| {
-                TlsError::FileOperation(format!("Failed to set file permissions: {e}"))
-            })?;
+            .map_err(|e| TlsError::FileOperation(format!("Failed to set file permissions: {e}")))?;
     }
 
     info!(

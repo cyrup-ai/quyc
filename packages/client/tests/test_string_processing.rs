@@ -12,34 +12,39 @@ fn test_json_string_processing() {
     let mut test_data = HashMap::new();
     test_data.insert("simple".to_string(), "hello world".to_string());
     test_data.insert("with_quotes".to_string(), "He said \"hello\"".to_string());
-    test_data.insert("with_escapes".to_string(), "Line 1\nLine 2\tTabbed".to_string());
+    test_data.insert(
+        "with_escapes".to_string(),
+        "Line 1\nLine 2\tTabbed".to_string(),
+    );
     test_data.insert("with_unicode".to_string(), "Hello 世界 🌍".to_string());
     test_data.insert("empty".to_string(), "".to_string());
-    
+
     // Create request with JSON body
-    let request = HttpRequest::post("https://httpbin.org/post")
-        .json(&test_data);
-    
+    let request = HttpRequest::post("https://httpbin.org/post").json(&test_data);
+
     // Verify the request was created successfully
     assert!(request.body().is_some(), "Request should have a body");
-    
+
     if let Some(body) = request.body() {
         match body {
             quyc_client::http::request::RequestBody::Json(json_value) => {
                 let obj = json_value.as_object().expect("Should be JSON object");
                 assert_eq!(obj.len(), 5, "Should have all 5 test fields");
-                
+
                 // Verify specific values were preserved
                 assert_eq!(obj["simple"].as_str().unwrap(), "hello world");
                 assert_eq!(obj["with_quotes"].as_str().unwrap(), "He said \"hello\"");
-                assert_eq!(obj["with_escapes"].as_str().unwrap(), "Line 1\nLine 2\tTabbed");
+                assert_eq!(
+                    obj["with_escapes"].as_str().unwrap(),
+                    "Line 1\nLine 2\tTabbed"
+                );
                 assert_eq!(obj["with_unicode"].as_str().unwrap(), "Hello 世界 🌍");
                 assert_eq!(obj["empty"].as_str().unwrap(), "");
             }
             _ => panic!("Expected JSON body"),
         }
     }
-    
+
     println!("✅ JSON string processing test passed");
 }
 
@@ -54,13 +59,12 @@ fn test_text_body_processing() {
         "Special chars: !@#$%^&*()_+-={}[]|\\:;\"'<>?,./",
         "", // Empty string
     ];
-    
+
     for (i, text) in test_cases.iter().enumerate() {
-        let request = HttpRequest::post("https://httpbin.org/post")
-            .body_text(*text);
-        
+        let request = HttpRequest::post("https://httpbin.org/post").body_text(*text);
+
         assert!(request.body().is_some(), "Request {} should have a body", i);
-        
+
         if let Some(body) = request.body() {
             match body {
                 quyc_client::http::request::RequestBody::Text(body_text) => {
@@ -70,7 +74,7 @@ fn test_text_body_processing() {
             }
         }
     }
-    
+
     println!("✅ Text body processing test passed");
 }
 
@@ -83,15 +87,18 @@ fn test_header_string_processing() {
         .header("X-With-Numbers", "value123")
         .header("X-With-Special", "value-with_special.chars")
         .header("X-Empty", "");
-    
+
     let headers = request.headers();
-    
+
     assert_eq!(headers.get("X-Simple").unwrap(), "simple-value");
     assert_eq!(headers.get("X-With-Spaces").unwrap(), "value with spaces");
     assert_eq!(headers.get("X-With-Numbers").unwrap(), "value123");
-    assert_eq!(headers.get("X-With-Special").unwrap(), "value-with_special.chars");
+    assert_eq!(
+        headers.get("X-With-Special").unwrap(),
+        "value-with_special.chars"
+    );
     assert_eq!(headers.get("X-Empty").unwrap(), "");
-    
+
     println!("✅ Header string processing test passed");
 }
 
@@ -105,12 +112,16 @@ fn test_url_string_processing() {
         ("https://example.com/path", "https://example.com/path"),
         ("https://example.com/path/", "https://example.com/path/"),
     ];
-    
+
     for (input_url, expected_url) in test_cases {
         let request = HttpRequest::get(input_url);
-        assert_eq!(request.url().as_str(), expected_url, "URL should be normalized correctly");
+        assert_eq!(
+            request.url().as_str(),
+            expected_url,
+            "URL should be normalized correctly"
+        );
     }
-    
+
     println!("✅ URL string processing test passed");
 }
 
@@ -124,17 +135,19 @@ fn test_query_parameter_string_processing() {
         ("empty", ""),
         ("unicode", "测试"),
     ];
-    
-    let request = HttpRequest::get("https://example.com")
-        .query(&params);
-    
+
+    let request = HttpRequest::get("https://example.com").query(&params);
+
     let url_str = request.url().as_str();
-    
+
     // Verify the URL contains query parameters
     assert!(url_str.contains("?"), "URL should contain query parameters");
-    assert!(url_str.contains("simple=value"), "Should contain simple parameter");
+    assert!(
+        url_str.contains("simple=value"),
+        "Should contain simple parameter"
+    );
     assert!(url_str.contains("empty="), "Should contain empty parameter");
-    
+
     println!("✅ Query parameter string processing test passed");
 }
 
@@ -146,12 +159,11 @@ fn test_form_data_string_processing() {
     form_data.insert("field2".to_string(), "value with spaces".to_string());
     form_data.insert("field3".to_string(), "".to_string());
     form_data.insert("unicode_field".to_string(), "Unicode: 🌟".to_string());
-    
-    let request = HttpRequest::post("https://httpbin.org/post")
-        .form(form_data.clone());
-    
+
+    let request = HttpRequest::post("https://httpbin.org/post").form(form_data.clone());
+
     assert!(request.body().is_some(), "Form request should have a body");
-    
+
     if let Some(body) = request.body() {
         match body {
             quyc_client::http::request::RequestBody::Form(form) => {
@@ -164,6 +176,6 @@ fn test_form_data_string_processing() {
             _ => panic!("Expected form body"),
         }
     }
-    
+
     println!("✅ Form data string processing test passed");
 }

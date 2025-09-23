@@ -3,13 +3,16 @@
 //! Provides cooperative cancellation-based timeout handling to prevent excessive processing time
 //! on pathological `JSONPath` expressions or deeply nested JSON structures.
 
-use std::time::{Duration, Instant};
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::convert::TryFrom;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::{Duration, Instant};
 
 use crossbeam_utils::Backoff;
-use ystream::spawn_task;
 use serde_json::Value;
+use ystream::spawn_task;
 
 use super::core_types::{CoreJsonPathEvaluator, JsonPathResult};
 
@@ -89,7 +92,11 @@ impl TimeoutHandler {
         // ELITE COOPERATIVE EXECUTION: Replace spawn_blocking with ystream spawn_task
         // This provides cooperative execution without blocking the runtime
         let evaluation_task = spawn_task(move || {
-            Self::evaluate_internal_with_cancellation(&expression_for_task, &json_clone, cancel_clone)
+            Self::evaluate_internal_with_cancellation(
+                &expression_for_task,
+                &json_clone,
+                cancel_clone,
+            )
         });
 
         // ELITE POLLING BACKOFF: Replace tokio timeout with cooperative timeout checking
@@ -110,9 +117,7 @@ impl TimeoutHandler {
                     Ok(Err(e)) => {
                         let elapsed = start_time.elapsed();
                         if config.log_timeouts {
-                            log::error!(
-                                "JSONPath evaluation task failed after {elapsed:?}: {e:?}"
-                            );
+                            log::error!("JSONPath evaluation task failed after {elapsed:?}: {e:?}");
                         }
                         return Err(crate::jsonpath::error::invalid_expression_error(
                             expression,
@@ -160,9 +165,9 @@ impl TimeoutHandler {
     /// Internal evaluation method with cooperative cancellation support
     #[allow(clippy::needless_pass_by_value)]
     fn evaluate_internal_with_cancellation(
-        expression: &str, 
-        json: &Value, 
-        cancel_flag: Arc<AtomicBool>
+        expression: &str,
+        json: &Value,
+        cancel_flag: Arc<AtomicBool>,
     ) -> JsonPathResult<Vec<Value>> {
         use super::evaluation_engine::EvaluationEngine;
 
@@ -193,10 +198,8 @@ impl TimeoutHandler {
         result
     }
 
-
-
     /// Check if an expression is likely to cause timeout
-    #[must_use] 
+    #[must_use]
     pub fn is_potentially_slow(expression: &str) -> bool {
         // Patterns that are known to be expensive
         expression.contains("..") ||  // Recursive descent
@@ -207,28 +210,28 @@ impl TimeoutHandler {
     }
 
     /// Estimate evaluation complexity
-    #[must_use] 
+    #[must_use]
     pub fn estimate_complexity(expression: &str) -> u32 {
         let mut complexity: u32 = 1;
 
         // Add complexity for expensive operations with overflow protection
-        
+
         // Recursive descent - cap at reasonable maximum to prevent overflow
         let recursive_count = u32::try_from(expression.matches("..").count()).unwrap_or(1000);
         complexity = complexity.saturating_add(recursive_count.saturating_mul(50));
-        
+
         // Wildcard operations
         let wildcard_count = u32::try_from(expression.matches('*').count()).unwrap_or(1000);
         complexity = complexity.saturating_add(wildcard_count.saturating_mul(10));
-        
+
         // Filter operations
         let filter_count = u32::try_from(expression.matches("[?").count()).unwrap_or(1000);
         complexity = complexity.saturating_add(filter_count.saturating_mul(20));
-        
+
         // Slice operations
         let slice_count = u32::try_from(expression.matches("[:").count()).unwrap_or(1000);
         complexity = complexity.saturating_add(slice_count.saturating_mul(5));
-        
+
         // Array access operations
         let array_count = u32::try_from(expression.matches('[').count()).unwrap_or(1000);
         complexity = complexity.saturating_add(array_count.saturating_mul(2));
@@ -237,7 +240,7 @@ impl TimeoutHandler {
     }
 
     /// Get recommended timeout for expression
-    #[must_use] 
+    #[must_use]
     pub fn recommended_timeout(expression: &str) -> Duration {
         let complexity = Self::estimate_complexity(expression);
 
@@ -249,5 +252,3 @@ impl TimeoutHandler {
         }
     }
 }
-
-

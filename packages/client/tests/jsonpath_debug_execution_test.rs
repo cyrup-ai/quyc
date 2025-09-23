@@ -52,7 +52,8 @@ fn debug_at_execution() {
 
     for (expr, expected_count, description) in test_expressions {
         log::debug!("Testing: {} (expected: {})", expr, expected_count);
-        let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(TEST_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
         log::debug!("Got {} results", results.len());

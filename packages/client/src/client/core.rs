@@ -3,8 +3,8 @@
 //! Provides the main `HttpClient` with connection pooling, protocol strategy,
 //! comprehensive telemetry, and enterprise-grade error handling.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::config::HttpConfig;
@@ -57,7 +57,7 @@ pub struct ClientStats {
 impl ClientStats {
     /// Create new client statistics
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -65,13 +65,19 @@ impl ClientStats {
     /// Create a snapshot of current statistics
     pub fn snapshot(&self) -> crate::telemetry::ClientStatsSnapshot {
         // Safe conversion with overflow protection for cross-platform compatibility
-        let request_count = usize::try_from(self.total_requests.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-        let connection_count = usize::try_from(self.connection_pool_size.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-        let successful_requests = usize::try_from(self.successful_requests.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-        let failed_requests = usize::try_from(self.failed_requests.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-        let cache_hits = usize::try_from(self.cache_hits.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-        let cache_misses = usize::try_from(self.cache_misses.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
-        
+        let request_count =
+            usize::try_from(self.total_requests.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+        let connection_count = usize::try_from(self.connection_pool_size.load(Ordering::Relaxed))
+            .unwrap_or(usize::MAX);
+        let successful_requests =
+            usize::try_from(self.successful_requests.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+        let failed_requests =
+            usize::try_from(self.failed_requests.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+        let cache_hits =
+            usize::try_from(self.cache_hits.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+        let cache_misses =
+            usize::try_from(self.cache_misses.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+
         crate::telemetry::ClientStatsSnapshot {
             request_count,
             connection_count,
@@ -103,7 +109,7 @@ pub struct HttpClient {
 impl HttpClient {
     /// Create `HttpClient` with default configuration
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             config: HttpConfig::default(),
@@ -115,7 +121,7 @@ impl HttpClient {
 
     /// Create `HttpClient` with custom configuration
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn with_config(config: HttpConfig) -> Self {
         Self {
             config,
@@ -137,11 +143,9 @@ impl HttpClient {
         }
     }
 
-
-
     /// Create `HttpClient` with custom configuration and strategy
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn with_config_and_strategy(config: HttpConfig, strategy: HttpProtocolStrategy) -> Self {
         Self {
             config,
@@ -151,60 +155,58 @@ impl HttpClient {
         }
     }
 
-
-
     /// Get client statistics for monitoring and telemetry
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn stats(&self) -> Arc<ClientStats> {
         self.stats.clone()
     }
 
     /// Get current configuration
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn config(&self) -> &HttpConfig {
         &self.config
     }
 
     /// Get current strategy
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn strategy(&self) -> &HttpProtocolStrategy {
         &self.strategy
     }
 
     /// Get client uptime
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn uptime(&self) -> std::time::Duration {
         self.created_at.elapsed()
     }
 
     /// Get connection pool size
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn connection_pool_size(&self) -> u64 {
         self.stats.connection_pool_size.load(Ordering::Relaxed)
     }
 
     /// Get active connections count
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn active_connections(&self) -> u64 {
         self.stats.active_connections.load(Ordering::Relaxed)
     }
 
     /// Get average response time in milliseconds
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn avg_response_time_ms(&self) -> u64 {
         self.stats.avg_response_time_ms.load(Ordering::Relaxed)
     }
 
     /// Get cache hit rate (0.0 to 1.0)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn cache_hit_rate(&self) -> f64 {
         // Precision loss acceptable for cache hit rate statistics
         #[allow(clippy::cast_precision_loss)]
@@ -217,7 +219,7 @@ impl HttpClient {
 
     /// Get success rate (0.0 to 1.0)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn success_rate(&self) -> f64 {
         // Precision loss acceptable for success rate statistics
         #[allow(clippy::cast_precision_loss)]
@@ -225,20 +227,24 @@ impl HttpClient {
         #[allow(clippy::cast_precision_loss)]
         let failed = self.stats.failed_requests.load(Ordering::Relaxed) as f64;
         let total = successful + failed;
-        if total == 0.0 { 1.0 } else { successful / total }
+        if total == 0.0 {
+            1.0
+        } else {
+            successful / total
+        }
     }
 
     /// Get total bytes transferred (sent + received)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn total_bytes_transferred(&self) -> u64 {
-        self.stats.bytes_sent.load(Ordering::Relaxed) + 
-        self.stats.bytes_received.load(Ordering::Relaxed)
+        self.stats.bytes_sent.load(Ordering::Relaxed)
+            + self.stats.bytes_received.load(Ordering::Relaxed)
     }
 
     /// Check if client has metrics available
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn has_metrics(&self) -> bool {
         self.stats.total_requests.load(Ordering::Relaxed) > 0
     }
@@ -260,7 +266,7 @@ impl HttpClient {
 
     /// Check if client is closed (always false for canonical client)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_closed(&self) -> bool {
         false
     }
@@ -272,10 +278,12 @@ impl HttpClient {
     #[inline]
     pub fn execute(&self, request: HttpRequest) -> crate::http::response::HttpResponse {
         let stats = self.stats.clone();
-        
+
         // Track request
-        stats.total_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        
+        stats
+            .total_requests
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
         // Add Accept-Encoding headers for response decompression
         let mut headers = request.headers().clone();
         crate::http::headers::add_compression_headers(&mut headers, &self.config);
@@ -284,16 +292,18 @@ impl HttpClient {
         // Build and execute strategy - compression handled transparently at protocol layer
         let strategy = self.strategy.build();
         let response = strategy.execute(request_with_headers);
-        
+
         // Track result
         if response.is_success() {
-            stats.successful_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            stats
+                .successful_requests
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         } else if response.is_error() {
-            stats.failed_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            stats
+                .failed_requests
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        
+
         response
     }
-
-
 }

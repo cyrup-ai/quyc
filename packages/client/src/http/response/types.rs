@@ -3,8 +3,8 @@
 //! This module contains the core type definitions for HTTP responses,
 //! including chunks, status codes, headers, and download progress tracking.
 
-use std::sync::atomic::AtomicU16;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicU16;
 use std::time::Instant;
 
 use bytes::Bytes;
@@ -13,7 +13,10 @@ use ystream::AsyncStream;
 /// Response source enumeration for header collection
 pub enum ResponseSource {
     Stream(Box<dyn Iterator<Item = HttpChunk> + Send>),
-    Cached { headers: Vec<(String, String)>, body: Vec<u8> },
+    Cached {
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    },
     Error(String),
 }
 
@@ -46,15 +49,15 @@ pub struct HttpResponse {
     /// Stream ID for HTTP/2 and HTTP/3 multiplexing
     pub stream_id: u64,
 
-    /// Atomic cached etag value (set from first frame) 
+    /// Atomic cached etag value (set from first frame)
     pub(super) cached_etag: once_cell::sync::OnceCell<String>,
-    
+
     /// Atomic cached last-modified value (set from first frame)
     pub(super) cached_last_modified: once_cell::sync::OnceCell<String>,
-    
+
     /// Cached headers collected from the stream
     pub(super) cached_headers: RwLock<Option<Vec<HttpHeader>>>,
-    
+
     /// Response source for header collection
     pub(super) response_source: ResponseSource,
 }
@@ -64,13 +67,13 @@ pub struct HttpResponse {
 pub struct HttpStatus {
     /// HTTP status code
     pub code: StatusCode,
-    
+
     /// Reason phrase (if available)  
     pub reason: String,
-    
+
     /// HTTP version
     pub version: Version,
-    
+
     /// When the status was received
     pub timestamp: Instant,
 }
@@ -80,10 +83,10 @@ pub struct HttpStatus {
 pub struct HttpHeader {
     /// Header name
     pub name: HeaderName,
-    
+
     /// Header value
     pub value: HeaderValue,
-    
+
     /// When the header was received
     pub timestamp: Instant,
 }
@@ -124,30 +127,30 @@ pub enum HttpChunk {
 #[derive(Debug, Clone)]
 pub enum HttpDownloadChunk {
     /// Data chunk with download progress information
-    Data { 
+    Data {
         /// Raw chunk data
-        chunk: Vec<u8>, 
+        chunk: Vec<u8>,
         /// Total bytes downloaded so far
-        downloaded: u64, 
+        downloaded: u64,
         /// Total file size if known
-        total_size: Option<u64> 
+        total_size: Option<u64>,
     },
-    
+
     /// Progress update without data (for progress-only notifications)
-    Progress { 
+    Progress {
         /// Total bytes downloaded so far
-        downloaded: u64, 
+        downloaded: u64,
         /// Total file size if known
-        total_size: Option<u64> 
+        total_size: Option<u64>,
     },
-    
+
     /// Download completed successfully
     Complete,
-    
+
     /// Error occurred during download
-    Error { 
+    Error {
         /// Error message
-        message: String 
+        message: String,
     },
 }
 
@@ -184,7 +187,7 @@ impl HttpBodyChunk {
     pub fn data(&self) -> Option<&[u8]> {
         Some(&self.data)
     }
-    
+
     /// Check if this chunk has an error
     pub fn error(&self) -> Option<&str> {
         None // HttpBodyChunk doesn't carry errors directly
@@ -201,8 +204,6 @@ impl HttpBodyChunk {
     }
 }
 
-
-
 impl From<HttpBodyChunk> for HttpChunk {
     fn from(chunk: HttpBodyChunk) -> Self {
         HttpChunk::Body(chunk.data)
@@ -214,15 +215,18 @@ impl HttpChunk {
     pub fn data(&self) -> Option<&Bytes> {
         match self {
             HttpChunk::Body(data) | HttpChunk::Data(data) | HttpChunk::Chunk(data) => Some(data),
-            HttpChunk::Headers(_, _) | HttpChunk::Trailers(_) | HttpChunk::Error(_) | HttpChunk::End => None,
+            HttpChunk::Headers(_, _)
+            | HttpChunk::Trailers(_)
+            | HttpChunk::Error(_)
+            | HttpChunk::End => None,
         }
     }
-    
+
     /// Check if this is an error chunk
     pub fn is_error(&self) -> bool {
         matches!(self, HttpChunk::Error(_))
     }
-    
+
     /// Get error message if this is an error chunk
     pub fn error(&self) -> Option<&str> {
         match self {
@@ -234,26 +238,33 @@ impl HttpChunk {
 
 impl HttpDownloadChunk {
     /// Get the raw data bytes from this chunk if it's a data chunk
-    #[must_use] 
+    #[must_use]
     pub fn data(&self) -> Option<&[u8]> {
         match self {
             HttpDownloadChunk::Data { chunk, .. } => Some(chunk),
             _ => None,
         }
     }
-    
+
     /// Get download progress information (bytes downloaded, total size if known)
-    #[must_use] 
+    #[must_use]
     pub fn progress(&self) -> Option<(u64, Option<u64>)> {
         match self {
-            HttpDownloadChunk::Data { downloaded, total_size, .. } 
-            | HttpDownloadChunk::Progress { downloaded, total_size } => Some((*downloaded, *total_size)),
+            HttpDownloadChunk::Data {
+                downloaded,
+                total_size,
+                ..
+            }
+            | HttpDownloadChunk::Progress {
+                downloaded,
+                total_size,
+            } => Some((*downloaded, *total_size)),
             _ => None,
         }
     }
-    
+
     /// Check if this is the completion marker
-    #[must_use] 
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         matches!(self, HttpDownloadChunk::Complete)
     }
@@ -261,7 +272,7 @@ impl HttpDownloadChunk {
 
 impl HttpStatus {
     /// Create a new `HttpStatus`
-    #[must_use] 
+    #[must_use]
     pub fn new(code: StatusCode, reason: String, version: Version) -> Self {
         Self {
             code,
@@ -272,7 +283,7 @@ impl HttpStatus {
     }
 
     /// Create from just a status code (for HTTP/2 and HTTP/3)
-    #[must_use] 
+    #[must_use]
     pub fn from_code(code: StatusCode, version: Version) -> Self {
         Self {
             code,
@@ -302,8 +313,9 @@ pub struct ResponseStream {
 impl ResponseStream {
     /// Peek at header chunks without consuming stream
     pub fn peek_headers(&self) -> impl Iterator<Item = HttpChunk> + '_ {
-        self.chunks.iter().take_while(|chunk| {
-            matches!(chunk, HttpChunk::Headers(_, _) | HttpChunk::End)
-        }).cloned()
+        self.chunks
+            .iter()
+            .take_while(|chunk| matches!(chunk, HttpChunk::Headers(_, _) | HttpChunk::End))
+            .cloned()
     }
 }

@@ -2,9 +2,9 @@
 //!
 //! Tests that verify proper conversion between JSON values and FilterValue types
 
-use serde_json::json;
 use quyc_client::jsonpath::functions::FunctionEvaluator;
 use quyc_client::jsonpath::parser::FilterValue;
+use serde_json::json;
 
 #[test]
 fn test_integration_json_value_conversion() {

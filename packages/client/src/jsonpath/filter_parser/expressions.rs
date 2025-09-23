@@ -154,9 +154,7 @@ impl FilterParser<'_> {
                 } else {
                     Err(invalid_expression_error(
                         self.input,
-                        format!(
-                            "unexpected identifier '{name}' - did you mean a function call?"
-                        ),
+                        format!("unexpected identifier '{name}' - did you mean a function call?"),
                         Some(self.position),
                     ))
                 }
@@ -175,7 +173,7 @@ impl FilterParser<'_> {
     /// Parse `JSONPath` expression starting with $ or @
     fn parse_root_jsonpath(&mut self) -> JsonPathResult<FilterExpression> {
         use crate::jsonpath::ast::JsonSelector;
-        
+
         // Parse JSONPath expression starting with $ or @
         let mut jsonpath_tokens = Vec::new();
 

@@ -1,15 +1,21 @@
 //! Certificate validator components
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
-use std::collections::HashMap;
 
 use super::super::authority::CertificateAuthority;
-use super::super::responses::{CertificateValidationResponse, CertificateInfo, ValidationSummary, CheckResult, ValidationIssue, IssueSeverity, IssueCategory, ValidationPerformance};
+use super::super::responses::{
+    CertificateInfo, CertificateValidationResponse, CheckResult, IssueCategory, IssueSeverity,
+    ValidationIssue, ValidationPerformance, ValidationSummary,
+};
 use super::utils::format_dn_hashmap;
-use crate::tls::certificate::{parse_certificate_from_pem, validate_basic_constraints, validate_certificate_time, validate_key_usage};
-use crate::tls::types::ParsedCertificate;
+use crate::tls::certificate::{
+    parse_certificate_from_pem, validate_basic_constraints, validate_certificate_time,
+    validate_key_usage,
+};
 use crate::tls::types::CertificateUsage;
+use crate::tls::types::ParsedCertificate;
 
 /// Validation check results grouped together to reduce parameter count
 #[derive(Debug, Clone)]
@@ -28,7 +34,7 @@ pub struct CertificateValidator {
 }
 
 impl CertificateValidator {
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {}
     }
@@ -44,7 +50,7 @@ impl CertificateValidator {
     }
 
     /// Load certificate from PEM string
-    #[must_use] 
+    #[must_use]
     pub fn from_string(self, pem: &str) -> CertificateValidatorWithInput {
         CertificateValidatorWithInput {
             input_source: InputSource::String(pem.to_string()),
@@ -55,7 +61,7 @@ impl CertificateValidator {
     }
 
     /// Load certificate from bytes
-    #[must_use] 
+    #[must_use]
     pub fn from_bytes(self, bytes: &[u8]) -> CertificateValidatorWithInput {
         CertificateValidatorWithInput {
             input_source: InputSource::Bytes(bytes.to_vec()),
@@ -83,7 +89,7 @@ pub struct CertificateValidatorWithInput {
 
 impl CertificateValidatorWithInput {
     /// Validate certificate for specific domain
-    #[must_use] 
+    #[must_use]
     pub fn domain(self, domain: &str) -> Self {
         Self {
             domain: Some(domain.to_string()),
@@ -95,13 +101,18 @@ impl CertificateValidatorWithInput {
     #[must_use = "Certificate validator builder methods return a new validator and should be used"]
     pub fn domains(self, domains: &[&str]) -> Self {
         Self {
-            domains: Some(domains.iter().map(std::string::ToString::to_string).collect()),
+            domains: Some(
+                domains
+                    .iter()
+                    .map(std::string::ToString::to_string)
+                    .collect(),
+            ),
             ..self
         }
     }
 
     /// Validate certificate against specific authority
-    #[must_use] 
+    #[must_use]
     pub fn authority(self, ca: &CertificateAuthority) -> Self {
         Self {
             authority: Some(ca.clone()),
@@ -122,13 +133,18 @@ impl CertificateValidatorWithInput {
         };
 
         // Parse certificate
-        let parsed_cert = match Self::parse_certificate_content(&cert_content, &mut validation_breakdown, start_time) {
+        let parsed_cert = match Self::parse_certificate_content(
+            &cert_content,
+            &mut validation_breakdown,
+            start_time,
+        ) {
             Ok(cert) => cert,
             Err(response) => return *response,
         };
 
         // Perform basic validations
-        let time_check = Self::validate_certificate_time(&parsed_cert, &mut issues, &mut validation_breakdown);
+        let time_check =
+            Self::validate_certificate_time(&parsed_cert, &mut issues, &mut validation_breakdown);
         Self::validate_basic_constraints(&parsed_cert, &mut issues, &mut validation_breakdown);
         Self::validate_key_usage(&parsed_cert, &mut issues, &mut validation_breakdown);
 
@@ -136,17 +152,26 @@ impl CertificateValidatorWithInput {
         let Some(tls_manager) = self.create_tls_manager(&mut issues).await else {
             // Return early response with basic validation only
             return self.create_basic_validation_response(
-                &parsed_cert, 
-                time_check, 
-                issues, 
-                validation_breakdown, 
-                start_time
+                &parsed_cert,
+                time_check,
+                issues,
+                validation_breakdown,
+                start_time,
             );
         };
 
         // Perform advanced validations
-        let (ocsp_check, crl_check) = self.perform_revocation_checks(&cert_content, &tls_manager, &mut issues, &mut validation_breakdown).await;
-        let ca_check = self.validate_certificate_chain(&cert_content, &mut issues, &mut validation_breakdown).await;
+        let (ocsp_check, crl_check) = self
+            .perform_revocation_checks(
+                &cert_content,
+                &tls_manager,
+                &mut issues,
+                &mut validation_breakdown,
+            )
+            .await;
+        let ca_check = self
+            .validate_certificate_chain(&cert_content, &mut issues, &mut validation_breakdown)
+            .await;
         let domain_check = self.validate_domain_match(&parsed_cert, &mut issues);
 
         // Create final response
@@ -164,24 +189,26 @@ impl CertificateValidatorWithInput {
             issues,
             validation_breakdown,
             start_time,
-            &tls_manager
+            &tls_manager,
         )
     }
 
     /// Load certificate content from the configured input source
-    fn load_certificate_content(&self, start_time: Instant, validation_breakdown: &HashMap<String, std::time::Duration>) -> Result<String, super::super::responses::BoxedCertificateValidationResponse> {
+    fn load_certificate_content(
+        &self,
+        start_time: Instant,
+        validation_breakdown: &HashMap<String, std::time::Duration>,
+    ) -> Result<String, super::super::responses::BoxedCertificateValidationResponse> {
         match &self.input_source {
-            InputSource::File(path) => {
-                match std::fs::read_to_string(path) {
-                    Ok(content) => Ok(content),
-                    Err(e) => Err(Box::new(Self::create_error_response(
-                        start_time,
-                        validation_breakdown.clone(),
-                        CheckResult::Failed(format!("Failed to read file: {e}")),
-                        format!("Failed to read certificate file: {e}"),
-                        "Check file path and permissions",
-                    ))),
-                }
+            InputSource::File(path) => match std::fs::read_to_string(path) {
+                Ok(content) => Ok(content),
+                Err(e) => Err(Box::new(Self::create_error_response(
+                    start_time,
+                    validation_breakdown.clone(),
+                    CheckResult::Failed(format!("Failed to read file: {e}")),
+                    format!("Failed to read certificate file: {e}"),
+                    "Check file path and permissions",
+                ))),
             },
             InputSource::String(content) => Ok(content.clone()),
             InputSource::Bytes(bytes) => match String::from_utf8(bytes.clone()) {
@@ -198,7 +225,12 @@ impl CertificateValidatorWithInput {
     }
 
     /// Parse certificate content into `ParsedCertificate`
-    fn parse_certificate_content(cert_content: &str, validation_breakdown: &mut HashMap<String, std::time::Duration>, start_time: Instant) -> Result<ParsedCertificate, super::super::responses::BoxedCertificateValidationResponse> {
+    fn parse_certificate_content(
+        cert_content: &str,
+        validation_breakdown: &mut HashMap<String, std::time::Duration>,
+        start_time: Instant,
+    ) -> Result<ParsedCertificate, super::super::responses::BoxedCertificateValidationResponse>
+    {
         let parse_start = Instant::now();
         match parse_certificate_from_pem(cert_content) {
             Ok(cert) => {
@@ -219,7 +251,11 @@ impl CertificateValidatorWithInput {
     }
 
     /// Validate certificate time validity
-    fn validate_certificate_time(parsed_cert: &ParsedCertificate, issues: &mut Vec<ValidationIssue>, validation_breakdown: &mut HashMap<String, std::time::Duration>) -> CheckResult {
+    fn validate_certificate_time(
+        parsed_cert: &ParsedCertificate,
+        issues: &mut Vec<ValidationIssue>,
+        validation_breakdown: &mut HashMap<String, std::time::Duration>,
+    ) -> CheckResult {
         let time_start = Instant::now();
         let time_result = validate_certificate_time(parsed_cert);
         validation_breakdown.insert("time_validity".to_string(), time_start.elapsed());
@@ -239,7 +275,11 @@ impl CertificateValidatorWithInput {
     }
 
     /// Validate basic constraints
-    fn validate_basic_constraints(parsed_cert: &ParsedCertificate, issues: &mut Vec<ValidationIssue>, validation_breakdown: &mut HashMap<String, std::time::Duration>) {
+    fn validate_basic_constraints(
+        parsed_cert: &ParsedCertificate,
+        issues: &mut Vec<ValidationIssue>,
+        validation_breakdown: &mut HashMap<String, std::time::Duration>,
+    ) {
         let constraints_start = Instant::now();
         let constraints_result = validate_basic_constraints(parsed_cert, false);
         validation_breakdown.insert("basic_constraints".to_string(), constraints_start.elapsed());
@@ -255,7 +295,11 @@ impl CertificateValidatorWithInput {
     }
 
     /// Validate key usage
-    fn validate_key_usage(parsed_cert: &ParsedCertificate, issues: &mut Vec<ValidationIssue>, validation_breakdown: &mut HashMap<String, std::time::Duration>) {
+    fn validate_key_usage(
+        parsed_cert: &ParsedCertificate,
+        issues: &mut Vec<ValidationIssue>,
+        validation_breakdown: &mut HashMap<String, std::time::Duration>,
+    ) {
         let key_usage_start = Instant::now();
         let key_usage_result = validate_key_usage(parsed_cert, CertificateUsage::ServerAuth);
         validation_breakdown.insert("key_usage".to_string(), key_usage_start.elapsed());
@@ -271,7 +315,10 @@ impl CertificateValidatorWithInput {
     }
 
     /// Create TLS manager for advanced validation
-    async fn create_tls_manager(&self, issues: &mut Vec<ValidationIssue>) -> Option<crate::tls::tls_manager::TlsManager> {
+    async fn create_tls_manager(
+        &self,
+        issues: &mut Vec<ValidationIssue>,
+    ) -> Option<crate::tls::tls_manager::TlsManager> {
         let temp_dir = std::env::temp_dir().join("tls_validation");
         match crate::tls::tls_manager::TlsManager::with_cert_dir(temp_dir).await {
             Ok(manager) => Some(manager),
@@ -288,7 +335,13 @@ impl CertificateValidatorWithInput {
     }
 
     /// Perform OCSP and CRL revocation checks
-    async fn perform_revocation_checks(&self, cert_content: &str, tls_manager: &crate::tls::tls_manager::TlsManager, issues: &mut Vec<ValidationIssue>, validation_breakdown: &mut HashMap<String, std::time::Duration>) -> (CheckResult, CheckResult) {
+    async fn perform_revocation_checks(
+        &self,
+        cert_content: &str,
+        tls_manager: &crate::tls::tls_manager::TlsManager,
+        issues: &mut Vec<ValidationIssue>,
+        validation_breakdown: &mut HashMap<String, std::time::Duration>,
+    ) -> (CheckResult, CheckResult) {
         // OCSP validation
         let ocsp_start = Instant::now();
         let ocsp_result = tls_manager.validate_certificate_ocsp(cert_content, None);
@@ -301,7 +354,9 @@ impl CertificateValidatorWithInput {
                     severity: IssueSeverity::Error,
                     category: IssueCategory::Revocation,
                     message: format!("OCSP validation failed: {e}"),
-                    suggestion: Some("Certificate may be revoked or OCSP responder unavailable".to_string()),
+                    suggestion: Some(
+                        "Certificate may be revoked or OCSP responder unavailable".to_string(),
+                    ),
                 });
                 CheckResult::Failed(format!("OCSP: {e}"))
             }
@@ -329,10 +384,19 @@ impl CertificateValidatorWithInput {
     }
 
     /// Create basic validation response (when TLS manager unavailable)
-    fn create_basic_validation_response(&self, parsed_cert: &ParsedCertificate, time_check: CheckResult, mut issues: Vec<ValidationIssue>, validation_breakdown: HashMap<String, std::time::Duration>, start_time: Instant) -> CertificateValidationResponse {
+    fn create_basic_validation_response(
+        &self,
+        parsed_cert: &ParsedCertificate,
+        time_check: CheckResult,
+        mut issues: Vec<ValidationIssue>,
+        validation_breakdown: HashMap<String, std::time::Duration>,
+        start_time: Instant,
+    ) -> CertificateValidationResponse {
         let domain_check = self.validate_domain_match(parsed_cert, &mut issues);
         let is_valid = matches!(time_check, CheckResult::Passed)
-            && domain_check.as_ref().is_none_or(|c| matches!(c, CheckResult::Passed));
+            && domain_check
+                .as_ref()
+                .is_none_or(|c| matches!(c, CheckResult::Passed));
 
         CertificateValidationResponse {
             is_valid,
@@ -369,8 +433,14 @@ impl CertificateValidatorWithInput {
         let is_valid = matches!(checks.time, CheckResult::Passed)
             && matches!(checks.ocsp, CheckResult::Passed)
             && matches!(checks.crl, CheckResult::Passed)
-            && checks.domain.as_ref().is_none_or(|c| matches!(c, CheckResult::Passed))
-            && checks.ca.as_ref().is_none_or(|c| matches!(c, CheckResult::Passed));
+            && checks
+                .domain
+                .as_ref()
+                .is_none_or(|c| matches!(c, CheckResult::Passed))
+            && checks
+                .ca
+                .as_ref()
+                .is_none_or(|c| matches!(c, CheckResult::Passed));
 
         CertificateValidationResponse {
             is_valid,
@@ -417,7 +487,13 @@ impl CertificateValidatorWithInput {
     }
 
     /// Create error response for validation failures
-    fn create_error_response(start_time: Instant, validation_breakdown: HashMap<String, std::time::Duration>, parsing_result: CheckResult, error_message: String, suggestion: &str) -> CertificateValidationResponse {
+    fn create_error_response(
+        start_time: Instant,
+        validation_breakdown: HashMap<String, std::time::Duration>,
+        parsing_result: CheckResult,
+        error_message: String,
+        suggestion: &str,
+    ) -> CertificateValidationResponse {
         CertificateValidationResponse {
             is_valid: false,
             certificate_info: CertificateInfo {
@@ -457,7 +533,11 @@ impl CertificateValidatorWithInput {
     }
 
     /// Validate domain matching
-    fn validate_domain_match(&self, parsed_cert: &ParsedCertificate, issues: &mut Vec<ValidationIssue>) -> Option<CheckResult> {
+    fn validate_domain_match(
+        &self,
+        parsed_cert: &ParsedCertificate,
+        issues: &mut Vec<ValidationIssue>,
+    ) -> Option<CheckResult> {
         if let Some(domain) = &self.domain {
             if parsed_cert.san_dns_names.contains(domain)
                 || (parsed_cert.subject.get("CN") == Some(domain))
@@ -478,7 +558,12 @@ impl CertificateValidatorWithInput {
     }
 
     /// Validate certificate chain if authority provided
-    async fn validate_certificate_chain(&self, cert_content: &str, issues: &mut Vec<ValidationIssue>, validation_breakdown: &mut HashMap<String, std::time::Duration>) -> Option<CheckResult> {
+    async fn validate_certificate_chain(
+        &self,
+        cert_content: &str,
+        issues: &mut Vec<ValidationIssue>,
+        validation_breakdown: &mut HashMap<String, std::time::Duration>,
+    ) -> Option<CheckResult> {
         if let Some(authority) = &self.authority {
             let chain_start = Instant::now();
             let chain_result = crate::tls::certificate::validate_certificate_chain(

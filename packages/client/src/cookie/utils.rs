@@ -16,7 +16,7 @@ pub(crate) fn add_cookie_header(
 }
 
 /// Format cookie key-value pairs into a cookie header string
-#[must_use] 
+#[must_use]
 pub fn format_cookie<S: ::std::hash::BuildHasher>(cookies: &HashMap<String, String, S>) -> String {
     cookies
         .iter()
@@ -26,7 +26,7 @@ pub fn format_cookie<S: ::std::hash::BuildHasher>(cookies: &HashMap<String, Stri
 }
 
 /// Parse cookie header string into key-value pairs
-#[must_use] 
+#[must_use]
 pub fn parse_cookie(cookie_header: &str) -> HashMap<String, String> {
     let mut cookies = HashMap::new();
 
@@ -43,9 +43,9 @@ pub fn parse_cookie(cookie_header: &str) -> HashMap<String, String> {
 }
 
 /// Validate cookie name and value according to RFC 6265
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns an error message as a `String` if validation fails:
 /// - If the cookie name is empty
 /// - If the cookie name contains control characters or RFC 6265 separator characters: `(),/<>@[\\]{}`

@@ -19,15 +19,15 @@ mod tests {
             adaptive_window: true,
             max_send_buffer_size: 1024 * 1024,
         };
-        
+
         // Create H2Strategy
         let strategy = H2Strategy::new(config);
-        
+
         // Test basic properties
         assert_eq!(strategy.protocol_name(), "HTTP/2");
         assert!(!strategy.supports_push());
         assert_eq!(strategy.max_concurrent_streams(), 100);
-        
+
         println!("✅ H2Strategy creation test passed!");
     }
 }

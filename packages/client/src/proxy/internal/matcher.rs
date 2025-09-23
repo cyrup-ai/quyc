@@ -3,13 +3,13 @@
 //! This module contains the matcher types used by the HTTP client
 //! for proxy matching and connection interception.
 
-use std::fmt;
-use http::Uri;
+use super::super::builder::ProxyIntercept;
 use super::super::core::types::Extra;
 use super::super::url_handling::Custom;
-use super::super::builder::ProxyIntercept;
 use super::intercepted::Intercepted;
 use super::proxy_scheme::ProxyScheme;
+use http::Uri;
+use std::fmt;
 
 /// Internal matcher used by the HTTP client
 pub(crate) struct Matcher {
@@ -28,7 +28,7 @@ impl Matcher {
     pub fn new(inner: MatcherInner, extra: Extra) -> Self {
         let maybe_has_http_auth = extra.auth().is_some();
         let maybe_has_http_custom_headers = extra.headers().is_some();
-        
+
         Self {
             inner,
             extra,
@@ -45,9 +45,7 @@ impl Matcher {
                 connector.enforce_http(false);
                 MatcherInner::Util(connector)
             }
-            ProxyIntercept::Custom(custom) => {
-                MatcherInner::Custom(custom.clone())
-            }
+            ProxyIntercept::Custom(custom) => MatcherInner::Custom(custom.clone()),
         };
 
         Self::new(inner, extra)
@@ -76,12 +74,18 @@ impl Matcher {
                                 let scheme = match proxy_url.scheme() {
                                     "https" => ProxyScheme::Https {
                                         auth: self.extra.auth().cloned(),
-                                        host: proxy_url.host_str().unwrap_or("localhost").to_string(),
+                                        host: proxy_url
+                                            .host_str()
+                                            .unwrap_or("localhost")
+                                            .to_string(),
                                         port: proxy_url.port().unwrap_or(443),
                                     },
                                     _ => ProxyScheme::Http {
                                         auth: self.extra.auth().cloned(),
-                                        host: proxy_url.host_str().unwrap_or("localhost").to_string(),
+                                        host: proxy_url
+                                            .host_str()
+                                            .unwrap_or("localhost")
+                                            .to_string(),
                                         port: proxy_url.port().unwrap_or(80),
                                     },
                                 };

@@ -4,4 +4,4 @@
 
 pub mod trait_impl;
 
-pub use trait_impl::{JsonByteProcessor, SharedByteProcessor, JsonProcessResult};
+pub use trait_impl::{JsonByteProcessor, JsonProcessResult, SharedByteProcessor};

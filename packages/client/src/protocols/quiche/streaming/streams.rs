@@ -3,15 +3,14 @@
 //! This module provides stream operations including reading readable streams,
 //! opening bidirectional and unidirectional streams with proper QUIC sequencing.
 
-
-use ystream::prelude::*;
 use quiche::Connection;
+use ystream::prelude::*;
 
-use crate::protocols::quiche::chunks::QuicheStreamChunk;
 use super::chunks::QuicheConnectionChunk;
+use crate::protocols::quiche::chunks::QuicheStreamChunk;
 
 /// Stream readable streams from Quiche connection  
-#[must_use] 
+#[must_use]
 pub fn read_readable_streams(connection: Connection) -> AsyncStream<QuicheConnectionChunk, 1024> {
     AsyncStream::with_channel(move |sender| {
         let mut readable_streams = Vec::new();
@@ -35,7 +34,8 @@ pub fn read_readable_streams(connection: Connection) -> AsyncStream<QuicheConnec
         } else if connection.is_closed() {
             // Use default socket addresses since they're not available in this context
             // SECURITY: Handle hardcoded address parsing gracefully to prevent panics
-            let default_addr = "0.0.0.0:0".parse()
+            let default_addr = "0.0.0.0:0"
+                .parse()
                 .unwrap_or_else(|_| std::net::SocketAddr::from(([0, 0, 0, 0], 0)));
             emit!(
                 sender,
@@ -46,7 +46,7 @@ pub fn read_readable_streams(connection: Connection) -> AsyncStream<QuicheConnec
 }
 
 /// Open bidirectional stream with proper sequence tracking
-#[must_use] 
+#[must_use]
 pub fn open_bidirectional_stream(
     mut connection: Connection,
     is_server: bool,
@@ -108,7 +108,7 @@ pub fn open_bidirectional_stream(
 }
 
 /// Open unidirectional stream with proper sequence tracking
-#[must_use] 
+#[must_use]
 pub fn open_unidirectional_stream(
     mut connection: Connection,
     is_server: bool,

@@ -43,17 +43,17 @@ where
 
         // Get buffer content as bytes
         let buffer_bytes = self.buffer.as_bytes().to_vec();
-        
+
         // Process through state machine to find object boundaries (like process_response)
         let boundaries = self.process_bytes(&buffer_bytes, 0);
-        
+
         let mut results = Vec::new();
-        
+
         // Process all boundaries found (same logic as process_chunk_boundaries)
         for boundary in &boundaries {
             // Extract object bytes from buffer
             let object_bytes = &buffer_bytes[boundary.start..boundary.end];
-            
+
             // Try to parse as complete JSON value
             if let Ok(json_value) = serde_json::from_slice::<serde_json::Value>(object_bytes) {
                 // Use CoreJsonPathEvaluator to get matches (same as process_response)
@@ -68,15 +68,17 @@ where
         }
 
         // For simple cases where we have complete JSON in the buffer
-        if boundaries.is_empty() && !buffer_bytes.is_empty()
+        if boundaries.is_empty()
+            && !buffer_bytes.is_empty()
             && let Ok(json_value) = serde_json::from_slice::<serde_json::Value>(&buffer_bytes)
-            && let Ok(matches) = evaluator.evaluate(&json_value) {
-                for matched_value in matches {
-                    if let Ok(typed_obj) = serde_json::from_value::<T>(matched_value) {
-                        results.push(typed_obj);
-                    }
+            && let Ok(matches) = evaluator.evaluate(&json_value)
+        {
+            for matched_value in matches {
+                if let Ok(typed_obj) = serde_json::from_value::<T>(matched_value) {
+                    results.push(typed_obj);
                 }
             }
+        }
         results
     }
 }

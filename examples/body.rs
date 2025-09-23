@@ -5,15 +5,16 @@
 //! - Binary data (Bytes, Vec<u8>, &[u8]) → application/octet-stream  
 //! - Serde structs (JSON fallback) → application/json
 
-use std::collections::HashMap;
-use quyc::Quyc;
-use requestbin::{RequestbinServer, JsonResponse};
-use serde::Serialize;
 use bytes::Bytes;
+use quyc::Quyc;
+use requestbin::{JsonResponse, RequestbinServer};
+use serde::Serialize;
+use std::collections::HashMap;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -30,25 +31,29 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // TYPE 1: Plain text string (&str) → Content-Type: text/plain
     println!("1️⃣ Type: &str (plain text)");
-    let text_content = "This is plain text content for the request body. It can contain any text data.";
+    let text_content =
+        "This is plain text content for the request body. It can contain any text data.";
     let text_response: JsonResponse = Quyc::body(text_content)
         .debug() // Show Content-Type detection
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: Plain text string ({} chars)", text_content.len());
     println!("   Content-Type: text/plain (automatic)");
     println!("   Response: {:?}\n", text_response);
 
     // TYPE 2: Owned String → Content-Type: text/plain
     println!("2️⃣ Type: String (owned plain text)");
-    let owned_text = format!("Owned string content with dynamic data: timestamp={}, user_id={}", 
-                           chrono::Utc::now().timestamp(), 12345);
+    let owned_text = format!(
+        "Owned string content with dynamic data: timestamp={}, user_id={}",
+        chrono::Utc::now().timestamp(),
+        12345
+    );
     let owned_response: JsonResponse = Quyc::body(owned_text.clone())
         .debug() // Show Content-Type detection
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: {}", owned_text);
     println!("   Content-Type: text/plain (automatic)");
     println!("   Response: {:?}\n", owned_response);
@@ -60,19 +65,24 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show binary data handling
         .put(&body_url)
         .collect_one();
-    
-    println!("   Input: Bytes with {} bytes (includes binary data)", binary_data.len());
+
+    println!(
+        "   Input: Bytes with {} bytes (includes binary data)",
+        binary_data.len()
+    );
     println!("   Content-Type: application/octet-stream (automatic)");
     println!("   Response: {:?}\n", bytes_response);
 
     // TYPE 4: Vec<u8> → Content-Type: application/octet-stream
     println!("4️⃣ Type: Vec<u8> (byte vector)");
-    let byte_vector = vec![0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x57, 0x6F, 0x72, 0x6C, 0x64, 0x21]; // "Hello World!"
+    let byte_vector = vec![
+        0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x57, 0x6F, 0x72, 0x6C, 0x64, 0x21,
+    ]; // "Hello World!"
     let vector_response: JsonResponse = Quyc::body(byte_vector.clone())
         .debug() // Show Vec<u8> handling
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: Vec<u8> with {} bytes", byte_vector.len());
     println!("   Content-Type: application/octet-stream (automatic)");
     println!("   Response: {:?}\n", vector_response);
@@ -84,7 +94,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show byte slice handling
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: &[u8] with {} bytes", byte_slice.len());
     println!("   Content-Type: application/octet-stream (automatic)");
     println!("   Response: {:?}\n", slice_response);
@@ -109,7 +119,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show JSON fallback for serde types
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: ApiRequest struct");
     println!("   Content-Type: application/json (JSON fallback for serde types)");
     println!("   Response: {:?}\n", api_response);
@@ -145,9 +155,21 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             encoding: "utf-8".to_string(),
         },
         content: vec![
-            ContentItem { id: 1, name: "Item 1".to_string(), active: true },
-            ContentItem { id: 2, name: "Item 2".to_string(), active: false },
-            ContentItem { id: 3, name: "Item 3".to_string(), active: true },
+            ContentItem {
+                id: 1,
+                name: "Item 1".to_string(),
+                active: true,
+            },
+            ContentItem {
+                id: 2,
+                name: "Item 2".to_string(),
+                active: false,
+            },
+            ContentItem {
+                id: 3,
+                name: "Item 3".to_string(),
+                active: true,
+            },
         ],
         settings: {
             let mut map = HashMap::new();
@@ -162,7 +184,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show complex JSON serialization
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: ComplexPayload with nested structs, Vec, HashMap");
     println!("   Content-Type: application/json (automatic JSON serialization)");
     println!("   Response: {:?}\n", complex_response);
@@ -176,8 +198,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show file upload headers
         .put(&body_url)
         .collect_one();
-    
-    println!("   Input: Cargo.toml file content ({} bytes)", file_content.len());
+
+    println!(
+        "   Input: Cargo.toml file content ({} bytes)",
+        file_content.len()
+    );
     println!("   Content-Type: application/octet-stream (file data)");
     println!("   Custom Headers: x-file-name, x-file-type");
     println!("   Response: {:?}\n", file_response);
@@ -196,7 +221,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show log upload
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: Application logs ({} chars)", log_data.len());
     println!("   Content-Type: text/plain (automatic for string data)");
     println!("   Custom Headers: x-log-source, x-log-level");
@@ -209,7 +234,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show large data handling
         .put(&body_url)
         .collect_one();
-    
+
     println!("   Input: Large Vec<u8> with {} bytes", large_data.len());
     println!("   Content-Type: application/octet-stream (automatic)");
     println!("   Response: {:?}\n", large_response);

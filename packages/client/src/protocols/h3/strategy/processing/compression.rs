@@ -8,7 +8,9 @@ pub(super) struct CompressionUtils;
 
 impl CompressionUtils {
     /// Select compression algorithm based on configuration
-    pub(super) fn select_compression_algorithm(config: &crate::config::HttpConfig) -> crate::http::headers::CompressionAlgorithm {
+    pub(super) fn select_compression_algorithm(
+        config: &crate::config::HttpConfig,
+    ) -> crate::http::headers::CompressionAlgorithm {
         if config.compression.brotli.enabled {
             crate::http::headers::CompressionAlgorithm::Brotli
         } else if config.compression.gzip.enabled {
@@ -21,7 +23,10 @@ impl CompressionUtils {
     }
 
     /// Get compression level for the given algorithm
-    pub(super) fn get_compression_level(algorithm: crate::http::headers::CompressionAlgorithm, config: &crate::config::HttpConfig) -> Option<u32> {
+    pub(super) fn get_compression_level(
+        algorithm: crate::http::headers::CompressionAlgorithm,
+        config: &crate::config::HttpConfig,
+    ) -> Option<u32> {
         match algorithm {
             crate::http::headers::CompressionAlgorithm::Brotli => config.compression.brotli.level,
             crate::http::headers::CompressionAlgorithm::Gzip => config.compression.gzip.level,

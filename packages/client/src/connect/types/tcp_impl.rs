@@ -37,7 +37,7 @@ impl Default for TcpStreamWrapper {
 }
 
 impl BrokenStream {
-    #[must_use] 
+    #[must_use]
     pub fn new(error: String) -> Self {
         Self { error }
     }
@@ -69,7 +69,7 @@ impl Write for BrokenStream {
 }
 
 impl TcpStreamWrapper {
-    #[must_use] 
+    #[must_use]
     pub fn new(stream: TcpStream) -> Self {
         Self::Connected(stream)
     }
@@ -190,12 +190,10 @@ impl ConnectionTrait for TcpConnection {
 
 impl TryFrom<TcpStream> for TcpConnection {
     type Error = std::io::Error;
-    
+
     fn try_from(stream: TcpStream) -> Result<Self, Self::Error> {
         // Convert std::net::TcpStream to tokio::net::TcpStream
         let tokio_stream = tokio::net::TcpStream::from_std(stream)?;
         Ok(Self::new(tokio_stream))
     }
 }
-
-

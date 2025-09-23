@@ -7,9 +7,9 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
+use tracing::{debug, error};
 use ystream::prelude::*;
 use ystream::thread_pool::global_executor;
-use tracing::{debug, error};
 
 use super::{
     cache::{DnsCache, DnsCacheEntry},
@@ -30,7 +30,7 @@ pub struct ResolvedAddress {
 }
 
 impl ResolvedAddress {
-    #[must_use] 
+    #[must_use]
     pub fn new(address: SocketAddr, hostname: Arc<str>) -> Self {
         Self { address, hostname }
     }
@@ -81,7 +81,7 @@ pub struct Resolver {
 
     // Resolution engine
     engine: Arc<ResolutionEngine>,
-    
+
     // Rate limiter for DNS queries
     rate_limiter: Arc<RateLimiter>,
 
@@ -97,7 +97,7 @@ pub struct Resolver {
 
 impl Resolver {
     /// Create new resolver with default timeout
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             timeout: Duration::from_secs(5),
@@ -113,7 +113,7 @@ impl Resolver {
     }
 
     /// Create resolver with custom timeout
-    #[must_use] 
+    #[must_use]
     pub fn with_timeout(timeout: Duration) -> Self {
         Self {
             timeout,
@@ -122,21 +122,21 @@ impl Resolver {
     }
 
     /// Configure IPv6 preference
-    #[must_use] 
+    #[must_use]
     pub fn with_ipv6_preference(mut self, prefer_ipv6: bool) -> Self {
         self.ipv6_preference = prefer_ipv6;
         self
     }
 
     /// Configure DNS retry behavior
-    #[must_use] 
+    #[must_use]
     pub fn with_retry_config(mut self, retry_config: RetryConfig) -> Self {
         self.engine = Arc::new(ResolutionEngine::new(retry_config));
         self
     }
 
     /// Configure DNS response caching
-    #[must_use] 
+    #[must_use]
     pub fn with_cache_config(mut self, cache_config: CacheConfig) -> Self {
         self.dns_cache = Arc::new(DnsCache::new(cache_config));
         self
@@ -251,7 +251,7 @@ impl Resolver {
     }
 
     /// Get resolver statistics
-    #[must_use] 
+    #[must_use]
     pub fn stats(&self) -> ResolverStats {
         ResolverStats::new(
             self.request_count.load(Ordering::Acquire),

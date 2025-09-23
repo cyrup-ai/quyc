@@ -1,19 +1,20 @@
 //! Tests for evaluation engine implementation
-//! 
+//!
 //! Extracted from src/jsonpath/core_evaluator/evaluator/evaluation_engine.rs
 //! Tests core evaluation logic including recursive descent processing
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::evaluator::core_types::CoreJsonPathEvaluator;
 use quyc_client::jsonpath::core_evaluator::evaluator::evaluation_engine::EvaluationEngine;
 use quyc_client::jsonpath::parser::JsonSelector;
+use serde_json::json;
 
 #[test]
 fn test_simple_evaluation() {
     let evaluator = CoreJsonPathEvaluator::new("$.test").expect("Failed to create evaluator");
     let json = json!({"test": "value"});
 
-    let results = EvaluationEngine::evaluate_expression(&evaluator, &json).expect("Failed to evaluate expression");
+    let results = EvaluationEngine::evaluate_expression(&evaluator, &json)
+        .expect("Failed to evaluate expression");
     assert_eq!(results.len(), 1);
     assert_eq!(results[0], json!("value"));
 }
@@ -30,7 +31,8 @@ fn test_nested_evaluation() {
         }
     });
 
-    let results = EvaluationEngine::evaluate_expression(&evaluator, &json).expect("Failed to evaluate expression");
+    let results = EvaluationEngine::evaluate_expression(&evaluator, &json)
+        .expect("Failed to evaluate expression");
     assert_eq!(results.len(), 1);
     assert!(results[0].is_array());
 }
@@ -45,7 +47,8 @@ fn test_wildcard_evaluation() {
         }
     });
 
-    let results = EvaluationEngine::evaluate_expression(&evaluator, &json).expect("Failed to evaluate expression");
+    let results = EvaluationEngine::evaluate_expression(&evaluator, &json)
+        .expect("Failed to evaluate expression");
     assert_eq!(results.len(), 2);
 }
 
@@ -61,7 +64,8 @@ fn test_recursive_descent() {
         }
     });
 
-    let results = EvaluationEngine::evaluate_expression(&evaluator, &json).expect("Failed to evaluate expression");
+    let results = EvaluationEngine::evaluate_expression(&evaluator, &json)
+        .expect("Failed to evaluate expression");
     assert_eq!(results.len(), 2);
     assert_eq!(results[0], json!("Book 1"));
     assert_eq!(results[1], json!("Book 2"));
@@ -69,10 +73,12 @@ fn test_recursive_descent() {
 
 #[test]
 fn test_empty_results() {
-    let evaluator = CoreJsonPathEvaluator::new("$.nonexistent").expect("Failed to create evaluator");
+    let evaluator =
+        CoreJsonPathEvaluator::new("$.nonexistent").expect("Failed to create evaluator");
     let json = json!({"test": "value"});
 
-    let results = EvaluationEngine::evaluate_expression(&evaluator, &json).expect("Failed to evaluate expression");
+    let results = EvaluationEngine::evaluate_expression(&evaluator, &json)
+        .expect("Failed to evaluate expression");
     assert!(results.is_empty());
 }
 
@@ -81,7 +87,8 @@ fn test_evaluate_multiple() {
     let expressions = vec!["$.a", "$.b", "$.c"];
     let json = json!({"a": 1, "b": 2, "c": 3});
 
-    let results = EvaluationEngine::evaluate_multiple(&expressions, &json).expect("Failed to evaluate multiple expressions");
+    let results = EvaluationEngine::evaluate_multiple(&expressions, &json)
+        .expect("Failed to evaluate multiple expressions");
     assert_eq!(results.len(), 3);
     assert_eq!(results[0], vec![json!(1)]);
     assert_eq!(results[1], vec![json!(2)]);
@@ -91,10 +98,14 @@ fn test_evaluate_multiple() {
 #[test]
 fn test_is_expensive_evaluation() {
     let simple_selectors = vec![JsonSelector::Root];
-    assert!(!EvaluationEngine::is_expensive_evaluation(&simple_selectors));
+    assert!(!EvaluationEngine::is_expensive_evaluation(
+        &simple_selectors
+    ));
 
     let expensive_selectors = vec![JsonSelector::RecursiveDescent];
-    assert!(EvaluationEngine::is_expensive_evaluation(&expensive_selectors));
+    assert!(EvaluationEngine::is_expensive_evaluation(
+        &expensive_selectors
+    ));
 }
 
 #[test]
@@ -116,7 +127,8 @@ fn test_invalid_expression() {
 
 #[test]
 fn test_complex_path() {
-    let evaluator = CoreJsonPathEvaluator::new("$.store.book[0].title").expect("Failed to create evaluator");
+    let evaluator =
+        CoreJsonPathEvaluator::new("$.store.book[0].title").expect("Failed to create evaluator");
     let json = json!({
         "store": {
             "book": [
@@ -126,7 +138,8 @@ fn test_complex_path() {
         }
     });
 
-    let results = EvaluationEngine::evaluate_expression(&evaluator, &json).expect("Failed to evaluate expression");
+    let results = EvaluationEngine::evaluate_expression(&evaluator, &json)
+        .expect("Failed to evaluate expression");
     assert_eq!(results.len(), 1);
     assert_eq!(results[0], json!("First Book"));
 }

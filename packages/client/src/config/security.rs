@@ -2,8 +2,6 @@
 //!
 //! Security settings and validation for HTTP/2 and HTTP/3 connections.
 
-
-
 /// Security configuration provider trait
 pub trait SecurityConfigProvider {
     fn tls_verification_enabled(&self) -> bool;
@@ -67,22 +65,22 @@ impl SecurityConfig {
             ..Self::default()
         }
     }
-    
+
     /// Create development configuration with relaxed security
     #[must_use]
     pub fn development() -> Self {
         Self {
-            tls_verification_enabled: false,  // For self-signed certs
+            tls_verification_enabled: false, // For self-signed certs
             certificate_pinning_enabled: false,
             enable_ocsp: false,
             ..Self::default()
         }
     }
-    
+
     /// Validate security configuration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if:
     /// - `cipher_suites` is empty
     /// - Security configuration parameters are invalid
@@ -91,7 +89,7 @@ impl SecurityConfig {
         if self.cipher_suites.is_empty() {
             return Err("At least one cipher suite must be specified".to_string());
         }
-        
+
         Ok(())
     }
 }
@@ -101,32 +99,32 @@ impl SecurityConfigProvider for SecurityConfig {
     fn tls_verification_enabled(&self) -> bool {
         self.tls_verification_enabled
     }
-    
+
     #[inline]
     fn certificate_pinning_enabled(&self) -> bool {
         self.certificate_pinning_enabled
     }
-    
+
     #[inline]
     fn min_tls_version(&self) -> TlsVersion {
         self.min_tls_version
     }
-    
+
     #[inline]
     fn cipher_suites(&self) -> &[&'static str] {
         &self.cipher_suites
     }
-    
+
     #[inline]
     fn enable_sni(&self) -> bool {
         self.enable_sni
     }
-    
+
     #[inline]
     fn enable_ocsp(&self) -> bool {
         self.enable_ocsp
     }
-    
+
     #[inline]
     fn certificate_transparency_enabled(&self) -> bool {
         self.certificate_transparency_enabled
@@ -141,17 +139,17 @@ impl SecurityConfigProvider for StaticSecurityConfig {
     fn tls_verification_enabled(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn certificate_pinning_enabled(&self) -> bool {
         false
     }
-    
+
     #[inline]
     fn min_tls_version(&self) -> TlsVersion {
         TlsVersion::Tls13
     }
-    
+
     #[inline]
     fn cipher_suites(&self) -> &[&'static str] {
         &[
@@ -160,17 +158,17 @@ impl SecurityConfigProvider for StaticSecurityConfig {
             "TLS_CHACHA20_POLY1305_SHA256",
         ]
     }
-    
+
     #[inline]
     fn enable_sni(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn enable_ocsp(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn certificate_transparency_enabled(&self) -> bool {
         false

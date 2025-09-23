@@ -27,9 +27,10 @@ impl CoreJsonPathEvaluator {
             let mut next = Vec::new();
             for value in current {
                 if let Value::Object(obj) = value
-                    && let Some(prop_value) = obj.get(property) {
-                        next.push(prop_value.clone());
-                    }
+                    && let Some(prop_value) = obj.get(property)
+                {
+                    next.push(prop_value.clone());
+                }
             }
             current = next;
         }
@@ -38,7 +39,7 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Find property recursively in JSON structure
-    #[must_use] 
+    #[must_use]
     pub fn find_property_recursive(&self, json: &Value, property: &str) -> Vec<Value> {
         let mut results = Vec::new();
         self.find_property_recursive_impl(json, property, &mut results);

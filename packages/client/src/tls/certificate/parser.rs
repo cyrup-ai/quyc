@@ -4,17 +4,16 @@ use std::collections::HashMap;
 use std::convert::TryInto;
 use std::net::IpAddr;
 
-use der::{asn1::BitStringRef, Decode, Encode};
+use der::{Decode, Encode, asn1::BitStringRef};
 use x509_cert::Certificate as X509CertCert;
 use x509_cert::ext::Extension;
 use x509_cert::ext::pkix::{
-    SubjectAltName, BasicConstraints, KeyUsage, AuthorityInfoAccessSyntax,
-    name::GeneralName,
+    AuthorityInfoAccessSyntax, BasicConstraints, KeyUsage, SubjectAltName, name::GeneralName,
 };
 
 // Using available const_oid constants
 use const_oid::db::rfc5912::ID_EC_PUBLIC_KEY;
-use const_oid::db::rfc8410::{ID_X_25519, ID_X_448, ID_ED_25519, ID_ED_448};
+use const_oid::db::rfc8410::{ID_ED_448, ID_ED_25519, ID_X_448, ID_X_25519};
 
 use super::super::errors::TlsError;
 use super::super::types::ParsedCertificate;
@@ -25,7 +24,7 @@ const OID_BASIC_CONSTRAINTS: &str = "2.5.29.19";
 const OID_KEY_USAGE: &str = "2.5.29.15";
 const OID_AUTHORITY_INFO_ACCESS: &str = "1.3.6.1.5.5.7.1.1";
 
-// Authority Information Access method OID strings  
+// Authority Information Access method OID strings
 const OID_OCSP: &str = "1.3.6.1.5.5.7.48.1";
 const OID_CA_ISSUERS: &str = "1.3.6.1.5.5.7.48.2";
 
@@ -126,8 +125,10 @@ fn parse_subject_alt_name(extension: &Extension) -> Result<(Vec<String>, Vec<IpA
 
 /// Parse Basic Constraints extension for CA flag
 fn parse_basic_constraints(extension: &Extension) -> Result<bool, TlsError> {
-    let basic_constraints = BasicConstraints::from_der(extension.extn_value.as_bytes())
-        .map_err(|e| TlsError::CertificateParsing(format!("Failed to parse BasicConstraints: {e}")))?;
+    let basic_constraints =
+        BasicConstraints::from_der(extension.extn_value.as_bytes()).map_err(|e| {
+            TlsError::CertificateParsing(format!("Failed to parse BasicConstraints: {e}"))
+        })?;
 
     Ok(basic_constraints.ca)
 }
@@ -171,7 +172,9 @@ fn parse_key_usage(extension: &Extension) -> Result<Vec<String>, TlsError> {
 }
 
 /// Parse Authority Information Access extension for OCSP and CRL URLs
-fn parse_authority_info_access(extension: &Extension) -> Result<(Vec<String>, Vec<String>), TlsError> {
+fn parse_authority_info_access(
+    extension: &Extension,
+) -> Result<(Vec<String>, Vec<String>), TlsError> {
     let aia = AuthorityInfoAccessSyntax::from_der(extension.extn_value.as_bytes())
         .map_err(|e| TlsError::CertificateParsing(format!("Failed to parse AIA extension: {e}")))?;
 
@@ -182,7 +185,7 @@ fn parse_authority_info_access(extension: &Extension) -> Result<(Vec<String>, Ve
         if let GeneralName::UniformResourceIdentifier(uri) = &access_desc.access_location {
             let url = uri.to_string();
             let method_str = access_desc.access_method.to_string();
-            
+
             if method_str == OID_OCSP {
                 ocsp_urls.push(url);
             } else if method_str == OID_CA_ISSUERS {
@@ -222,20 +225,28 @@ fn extract_key_size(cert: &X509CertCert) -> Option<u32> {
             let key_bits = BitStringRef::from(&public_key_info.subject_public_key);
             let key_bytes = key_bits.raw_bytes().len();
             match key_bytes {
-                97 | 49 => Some(384), // P-384 (uncompressed | compressed)
+                97 | 49 => Some(384),  // P-384 (uncompressed | compressed)
                 133 | 67 => Some(521), // P-521 (uncompressed | compressed)
                 // P-256 (uncompressed | compressed) or any unknown key size defaults to P-256
                 _ => Some(256),
             }
         }
-        _ if algorithm_oid == ID_ED_25519.to_string() || algorithm_oid == ID_X_25519.to_string() => Some(255), // Ed25519 or X25519
-        _ if algorithm_oid == ID_ED_448.to_string() || algorithm_oid == ID_X_448.to_string() => Some(448),   // Ed448 or X448
+        _ if algorithm_oid == ID_ED_25519.to_string()
+            || algorithm_oid == ID_X_25519.to_string() =>
+        {
+            Some(255)
+        } // Ed25519 or X25519
+        _ if algorithm_oid == ID_ED_448.to_string() || algorithm_oid == ID_X_448.to_string() => {
+            Some(448)
+        } // Ed448 or X448
         _ => None,
     }
 }
 
 /// Parse certificate from `X509Certificate` struct to extract actual certificate information
-pub fn parse_x509_certificate_from_der_internal(cert: &X509CertCert) -> Result<ParsedCertificate, TlsError> {
+pub fn parse_x509_certificate_from_der_internal(
+    cert: &X509CertCert,
+) -> Result<ParsedCertificate, TlsError> {
     // Extract subject DN using x509-cert API
     let mut subject = HashMap::new();
     extract_name_attributes(&cert.tbs_certificate.subject, &mut subject);
@@ -250,21 +261,27 @@ pub fn parse_x509_certificate_from_der_internal(cert: &X509CertCert) -> Result<P
     let not_after = validity.not_after.to_system_time();
 
     // Get raw DER bytes for OCSP validation
-    let subject_der = cert.tbs_certificate.subject.to_der()
+    let subject_der = cert
+        .tbs_certificate
+        .subject
+        .to_der()
         .map_err(|e| TlsError::CertificateParsing(format!("Failed to encode subject: {e}")))?;
-    
-    let public_key_der = cert.tbs_certificate.subject_public_key_info.to_der()
+
+    let public_key_der = cert
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
         .map_err(|e| TlsError::CertificateParsing(format!("Failed to encode public key: {e}")))?;
 
     // Extract serial number
     let serial_number = cert.tbs_certificate.serial_number.as_bytes().to_vec();
 
-    // Extract key algorithm information 
+    // Extract key algorithm information
     let algorithm = &cert.tbs_certificate.subject_public_key_info.algorithm;
     let algorithm_oid_str = algorithm.oid.to_string();
     let key_algorithm = match algorithm_oid_str.as_str() {
         "1.2.840.113549.1.1.1" => "RSA".to_string(),
-        "1.2.840.10040.4.1" => "DSA".to_string(), 
+        "1.2.840.10040.4.1" => "DSA".to_string(),
         "1.2.840.10046.2.1" => "DH".to_string(),
         _ if algorithm_oid_str == ID_EC_PUBLIC_KEY.to_string() => "ECDSA".to_string(),
         _ if algorithm_oid_str == ID_X_25519.to_string() => "X25519".to_string(),
@@ -289,7 +306,7 @@ pub fn parse_x509_certificate_from_der_internal(cert: &X509CertCert) -> Result<P
     if let Some(extensions) = &cert.tbs_certificate.extensions {
         for extension in extensions {
             let oid_str = extension.extn_id.to_string();
-            
+
             match oid_str.as_str() {
                 OID_SUBJECT_ALT_NAME => {
                     if let Ok((dns, ips)) = parse_subject_alt_name(extension) {

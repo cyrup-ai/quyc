@@ -71,7 +71,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_store_book_author() {
         // Table 21: XPath `/store/book/author` → JSONPath `$.store.book[*].author`
         // Result: the authors of all books in the store
-        let mut stream = JsonArrayStream::<String>::new("$.store.book[*].author").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$.store.book[*].author")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -98,7 +99,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_descendant_author() {
         // Table 21: XPath `//author` → JSONPath `$..author`
         // Result: all authors
-        let mut stream = JsonArrayStream::<String>::new("$..author").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$..author")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -129,7 +131,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_store_wildcard() {
         // Table 21: XPath `/store/*` → JSONPath `$.store.*`
         // Result: all things in store, which are some books and a red bicycle
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store.*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.store.*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -163,7 +166,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_store_descendant_price() {
         // Table 21: XPath `/store//price` → JSONPath `$.store..price`
         // Result: the prices of everything in the store
-        let mut stream = JsonArrayStream::<f64>::new("$.store..price").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<f64>::new("$.store..price")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -189,7 +193,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_third_book() {
         // Table 21: XPath `//book[3]` → JSONPath `$..book[2]`
         // Result: the third book (note: XPath uses 1-based indexing, JSONPath uses 0-based)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[2]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[2]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -209,7 +214,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_last_book() {
         // Table 21: XPath `//book[last()]` → JSONPath `$..book[-1]`
         // Result: the last book in order
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[-1]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[-1]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -229,7 +235,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_first_two_books_union() {
         // Table 21: XPath `//book[position()<3]` → JSONPath `$..book[0,1]`
         // Result: the first two books (union selector)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[0,1]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[0,1]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -251,7 +258,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_first_two_books_slice() {
         // Table 21: XPath `//book[position()<3]` → JSONPath `$..book[:2]` (alternative)
         // Result: the first two books (slice selector)
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[:2]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[:2]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -277,7 +285,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_books_with_isbn() {
         // Table 21: XPath `//book[isbn]` → JSONPath `$..book[?@.isbn]`
         // Result: filter all books with an ISBN number
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.isbn]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.isbn]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -308,7 +317,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_books_cheaper_than_10() {
         // Table 21: XPath `//book[price<10]` → JSONPath `$..book[?@.price<10]`
         // Result: filter all books cheaper than 10
-        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.price<10]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<BookModel>::new("$..book[?@.price<10]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -343,7 +353,8 @@ mod xpath_equivalence_tests {
     fn test_xpath_universal_descendant() {
         // Table 21: XPath `//*` → JSONPath `$..*`
         // Result: all elements in an XML document; all member values and array elements contained in input value
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..*").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$..*")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(BOOKSTORE_JSON);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -411,7 +422,8 @@ mod xpath_indexing_difference_tests {
         ];
 
         for (jsonpath_expr, expected_value) in test_cases {
-            let mut stream = JsonArrayStream::<String>::new(jsonpath_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<String>::new(jsonpath_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_array);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -443,8 +455,10 @@ mod xpath_indexing_difference_tests {
         // XPath position()<3 means positions 1 and 2 (first two)
         // JSONPath equivalent: [0,1] or [:2] (indices 0 and 1)
 
-        let mut union_stream = JsonArrayStream::<serde_json::Value>::new("$.books[0,1]").expect("Valid JSONPath expression should compile successfully");
-        let mut slice_stream = JsonArrayStream::<serde_json::Value>::new("$.books[:2]").expect("Valid JSONPath expression should compile successfully");
+        let mut union_stream = JsonArrayStream::<serde_json::Value>::new("$.books[0,1]")
+            .expect("Valid JSONPath expression should compile successfully");
+        let mut slice_stream = JsonArrayStream::<serde_json::Value>::new("$.books[:2]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
 
@@ -491,7 +505,8 @@ mod xpath_indexing_difference_tests {
         let json_data = r#"{"sequence": [10, 20, 30, 40, 50]}"#;
 
         // XPath sequence[last()] → JSONPath sequence[-1]
-        let mut stream = JsonArrayStream::<i32>::new("$.sequence[-1]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<i32>::new("$.sequence[-1]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -514,7 +529,8 @@ mod xpath_indexing_difference_tests {
         ];
 
         for (expr, expected) in test_cases {
-            let mut stream = JsonArrayStream::<i32>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<i32>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -553,7 +569,8 @@ mod xpath_nodeset_vs_jsonpath_nodelist_tests {
 
         // JSONPath: groups[*].items[0] - gets first item from each group's items array
         // This demonstrates how JSONPath brackets operate on each node individually
-        let mut stream = JsonArrayStream::<i32>::new("$.groups[*].items[0]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<i32>::new("$.groups[*].items[0]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(nested_data);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -570,7 +587,8 @@ mod xpath_nodeset_vs_jsonpath_nodelist_tests {
         );
 
         // Compare with getting all items then selecting
-        let mut all_items_stream = JsonArrayStream::<i32>::new("$.groups[*].items[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut all_items_stream = JsonArrayStream::<i32>::new("$.groups[*].items[*]")
+            .expect("Valid JSONPath expression should compile successfully");
         let chunk = Bytes::from(nested_data);
         let allresults: Vec<_> = all_items_stream.process_chunk_sync(&chunk);
 
@@ -609,7 +627,8 @@ mod xpath_nodeset_vs_jsonpath_nodelist_tests {
         // JSONPath filter operates on current context (@)
         // Get all available books across all sections
         let mut stream =
-            JsonArrayStream::<serde_json::Value>::new("$.library.sections[*].books[?@.available]").expect("Valid JSONPath expression should compile successfully");
+            JsonArrayStream::<serde_json::Value>::new("$.library.sections[*].books[?@.available]")
+                .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(data_with_context);
         let results: Vec<_> = stream.process_chunk_sync(&chunk);

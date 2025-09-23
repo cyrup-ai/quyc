@@ -33,10 +33,11 @@ fn js_fetch(request: web_sys::Request) -> js_sys::Promise {
 fn set_timeout(callback: &js_sys::Function, delay: i32) -> i32 {
     match web_sys::window() {
         Some(window) => {
-            window.set_timeout_with_callback_and_timeout_and_arguments_0(callback, delay)
+            window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(callback, delay)
                 .unwrap_or_else(|_| -1) // Return -1 on timeout creation failure
         }
-        None => -1 // Return -1 when no window available
+        None => -1, // Return -1 when no window available
     }
 }
 
@@ -56,9 +57,9 @@ pub use web_sys::{AbortController, AbortSignal};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
@@ -82,25 +83,25 @@ impl AbortController {
     pub fn new() -> Self {
         let aborted = Arc::new(AtomicBool::new(false));
         let callbacks = Arc::new(Mutex::new(Vec::new()));
-        
+
         let signal = AbortSignal {
             aborted: aborted.clone(),
             callbacks: callbacks.clone(),
         };
-        
+
         let inner = Arc::new(AbortControllerInner {
             aborted: AtomicBool::new(false),
             signal: signal.clone(),
             callbacks: Mutex::new(Vec::new()),
         });
-        
+
         Self { inner }
     }
-    
+
     pub fn abort(&self) {
         self.inner.aborted.store(true, Ordering::SeqCst);
         self.inner.signal.trigger_abort();
-        
+
         // Call all registered callbacks
         if let Ok(callbacks) = self.inner.callbacks.lock() {
             for callback in callbacks.iter() {
@@ -108,11 +109,11 @@ impl AbortController {
             }
         }
     }
-    
+
     pub fn signal(&self) -> AbortSignal {
         self.inner.signal.clone()
     }
-    
+
     pub fn is_aborted(&self) -> bool {
         self.inner.aborted.load(Ordering::Acquire)
     }
@@ -131,7 +132,7 @@ impl AbortSignal {
     pub fn aborted(&self) -> bool {
         self.aborted.load(Ordering::Acquire)
     }
-    
+
     pub fn on_abort<F>(&self, callback: F)
     where
         F: Fn() + Send + Sync + 'static,
@@ -139,23 +140,23 @@ impl AbortSignal {
         if let Ok(mut callbacks) = self.callbacks.lock() {
             callbacks.push(Box::new(callback));
         }
-        
+
         // If already aborted, call immediately
         if self.aborted() {
             callback();
         }
     }
-    
+
     fn trigger_abort(&self) {
         self.aborted.store(true, Ordering::SeqCst);
-        
+
         if let Ok(callbacks) = self.callbacks.lock() {
             for callback in callbacks.iter() {
                 callback();
             }
         }
     }
-    
+
     pub async fn wait_for_abort(&self) {
         while !self.aborted() {
             std::thread::sleep(Duration::from_millis(10));
@@ -186,11 +187,11 @@ use ystream::prelude::MessageChunk;
 
 // WASM-specific imports only when building for WASM
 #[cfg(target_arch = "wasm32")]
-use wasm_bindgen::prelude::*;
+use js_sys::Promise;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 #[cfg(target_arch = "wasm32")]
-use js_sys::Promise;
+use wasm_bindgen::prelude::*;
 
 use crate::error::Error;
 
@@ -295,10 +296,7 @@ use js_sys::{Array, Object, Promise, Uint8Array};
 #[cfg(target_arch = "wasm32")]
 pub fn handle_error(error: JsValue) -> Error {
     if let Some(error_str) = error.as_string() {
-        Error::from(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            error_str,
-        ))
+        Error::from(std::io::Error::new(std::io::ErrorKind::Other, error_str))
     } else {
         Error::from(std::io::Error::new(
             std::io::ErrorKind::Other,
@@ -318,19 +316,22 @@ pub fn handle_error(_error: String) -> Error {
 /// Convert JavaScript Promise to AsyncStream using callback pattern
 #[cfg(target_arch = "wasm32")]
 pub fn promise_to_stream(promise: Promise) -> ystream::AsyncStream<JsValue, 1024> {
-    use ystream::{AsyncStream, emit};
     use wasm_bindgen::prelude::*;
-    
+    use ystream::{AsyncStream, emit};
+
     AsyncStream::with_channel(move |sender| {
         // Use JavaScript Promise.then() instead of Future-based approach
         let success_callback = Closure::once_into_js(move |js_val: JsValue| {
             emit!(sender, js_val);
         });
-        
+
         let error_callback = Closure::once_into_js(move |error: JsValue| {
-            emit!(sender, JsValue::bad_chunk(format!("Promise error: {:?}", error)));
+            emit!(
+                sender,
+                JsValue::bad_chunk(format!("Promise error: {:?}", error))
+            );
         });
-        
+
         // Use native JavaScript Promise.then() method
         let _ = promise.then2(&success_callback, &error_callback);
     })
@@ -339,11 +340,12 @@ pub fn promise_to_stream(promise: Promise) -> ystream::AsyncStream<JsValue, 1024
 #[cfg(not(target_arch = "wasm32"))]
 pub fn promise_to_stream(_promise: ()) -> ystream::AsyncStream<JsValue, 1024> {
     use ystream::{AsyncStream, emit};
-    
+
     AsyncStream::with_channel(move |sender| {
-        emit!(sender, JsValue::bad_chunk(
-            "WASM functionality not available on this platform".to_string()
-        ));
+        emit!(
+            sender,
+            JsValue::bad_chunk("WASM functionality not available on this platform".to_string())
+        );
     })
 }
 
@@ -357,9 +359,7 @@ unsafe extern "C" {
     fn clear_timeout(handle: JsValue) -> JsValue;
 }
 
-fn promise<T>(
-    promise: js_sys::Promise,
-) -> ystream::AsyncStream<T, 1024>
+fn promise<T>(promise: js_sys::Promise) -> ystream::AsyncStream<T, 1024>
 where
     T: JsCast + MessageChunk,
 {
@@ -369,27 +369,34 @@ where
         #[cfg(target_arch = "wasm32")]
         {
             use wasm_bindgen::prelude::*;
-            
+
             // Use JavaScript Promise.then() instead of Future-based approach
-            let success_callback = Closure::once_into_js(move |js_val: JsValue| {
-                match wasm_bindgen::JsCast::dyn_into::<T>(js_val) {
-                    Ok(result) => emit!(sender, result),
-                    Err(_js_val) => {
-                        emit!(sender, T::bad_chunk("promise resolved to unexpected type".to_string()))
-                    }
-                }
-            });
-            
+            let success_callback =
+                Closure::once_into_js(
+                    move |js_val: JsValue| match wasm_bindgen::JsCast::dyn_into::<T>(js_val) {
+                        Ok(result) => emit!(sender, result),
+                        Err(_js_val) => {
+                            emit!(
+                                sender,
+                                T::bad_chunk("promise resolved to unexpected type".to_string())
+                            )
+                        }
+                    },
+                );
+
             let error_callback = Closure::once_into_js(move |error: JsValue| {
                 emit!(sender, T::bad_chunk(format!("WASM error: {:?}", error)))
             });
-            
+
             // Use native JavaScript Promise.then() method
             let _ = promise.then2(&success_callback, &error_callback);
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            emit!(sender, T::bad_chunk("WASM functionality not available on this platform".to_string()));
+            emit!(
+                sender,
+                T::bad_chunk("WASM functionality not available on this platform".to_string())
+            );
         }
     })
 }
@@ -408,7 +415,12 @@ impl AbortGuard {
     fn new() -> std::result::Result<Self, crate::HttpError> {
         Ok(AbortGuard {
             ctrl: AbortController::new()
-                .map_err(|e| crate::Error::from(std::io::Error::new(std::io::ErrorKind::Other, format!("WASM error: {:?}", e))))
+                .map_err(|e| {
+                    crate::Error::from(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        format!("WASM error: {:?}", e),
+                    ))
+                })
                 .map_err(crate::client::core::ClientBuilder)?,
             timeout: None,
         })
@@ -421,8 +433,9 @@ impl AbortGuard {
     #[cfg(target_arch = "wasm32")]
     fn timeout(&mut self, timeout: Duration) {
         let ctrl = self.ctrl.clone();
-        let abort =
-            Closure::once(move || ctrl.abort_with_reason(&"crate::client::HttpClient::errors::TimedOut".into()));
+        let abort = Closure::once(move || {
+            ctrl.abort_with_reason(&"crate::client::HttpClient::errors::TimedOut".into())
+        });
         let timeout = set_timeout(
             abort.as_ref().unchecked_ref::<js_sys::Function>(),
             match timeout.as_millis().try_into() {

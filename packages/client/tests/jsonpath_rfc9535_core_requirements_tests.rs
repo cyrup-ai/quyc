@@ -188,7 +188,8 @@ mod well_formedness_validity_tests {
                 );
 
                 // Test execution - should not crash but may return empty results
-                let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(CORE_TEST_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -355,7 +356,8 @@ mod null_vs_missing_semantics_tests {
         ];
 
         for (expr, expected_count, _description) in null_vs_missing_tests {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(CORE_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -424,7 +426,8 @@ mod null_vs_missing_semantics_tests {
         ];
 
         for (expr, expected_count, _description) in null_filter_tests {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(CORE_TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -485,7 +488,8 @@ mod null_vs_missing_semantics_tests {
         ];
 
         for (expr, expected_count, _description) in edge_case_tests {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(edge_case_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -546,8 +550,10 @@ mod normalized_paths_tests {
         ];
 
         for (expr1, expr2, _description) in equivalence_tests {
-            let mut stream1 = JsonArrayStream::<TestJsonValue>::new(expr1).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<TestJsonValue>::new(expr2).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<TestJsonValue>::new(expr1)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<TestJsonValue>::new(expr2)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(CORE_TEST_JSON);
             let results1: Vec<_> = stream1.process_chunk_sync(&chunk);
@@ -700,8 +706,10 @@ mod normalized_paths_tests {
             );
 
             // Both should produce same results when executed
-            let mut stream1 = JsonArrayStream::<TestJsonValue>::new(expr1).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<TestJsonValue>::new(expr2).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<TestJsonValue>::new(expr1)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<TestJsonValue>::new(expr2)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(CORE_TEST_JSON);
             let results1: Vec<_> = stream1.process_chunk_sync(&chunk);
@@ -762,7 +770,8 @@ mod nodelist_ordering_tests {
 
         // Test index selector ordering
         for (expr, expected_pattern, _description) in index_selector_tests {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -786,7 +795,8 @@ mod nodelist_ordering_tests {
 
         // Test property selector ordering
         for (expr, expected_fields, _description) in property_selector_tests {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -845,7 +855,8 @@ mod nodelist_ordering_tests {
         ];
 
         for (expr, expected_values, _description) in test_cases {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -887,7 +898,8 @@ mod nodelist_ordering_tests {
         ];
 
         for expr in empty_producing_expressions {
-            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestJsonValue>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

@@ -3,17 +3,17 @@
 //! This module provides getter methods for accessing HTTP request properties
 //! including methods, URLs, headers, body, and configuration options.
 
-use std::time::Duration;
 use http::{HeaderMap, Method, Version};
+use std::time::Duration;
 use url::Url;
 
-use super::types::{HttpRequest, RequestBody};
 use super::builder::HttpRequestBuilder;
+use super::types::{HttpRequest, RequestBody};
 
 impl HttpRequest {
     /// Create a new request builder
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn builder() -> HttpRequestBuilder {
         HttpRequestBuilder::default()
     }
@@ -91,9 +91,9 @@ mod tests {
 
     #[test]
     fn test_getters() {
-        let url = Url::parse("https://example.com").unwrap();
+        let url = Url::parse("https://example.com").expect("Failed to parse test URL");
         let request = HttpRequest::get(url.clone());
-        
+
         assert_eq!(request.method(), &Method::GET);
         assert_eq!(request.url(), &url);
         assert_eq!(request.uri(), "https://example.com/");
@@ -113,13 +113,16 @@ mod tests {
 
     #[test]
     fn test_headers_access() {
-        let mut request = HttpRequest::get(Url::parse("https://example.com").unwrap());
-        
+        let mut request =
+            HttpRequest::get(Url::parse("https://example.com").expect("Failed to parse test URL"));
+
         // Test immutable access
         assert!(request.headers().is_empty());
-        
+
         // Test mutable access
-        request.headers_mut().insert("x-test", "value".parse().unwrap());
+        request
+            .headers_mut()
+            .insert("x-test", "value".parse().unwrap());
         assert_eq!(request.headers().get("x-test").unwrap(), "value");
     }
 
@@ -127,7 +130,7 @@ mod tests {
     fn test_body_getter() {
         let request = HttpRequest::get(Url::parse("https://example.com").unwrap());
         assert!(request.body().is_none());
-        
+
         let request_with_body = request.body_text("test content");
         assert!(request_with_body.body().is_some());
     }

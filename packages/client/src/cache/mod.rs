@@ -12,31 +12,31 @@ pub mod cache_config;
 pub mod cache_entry;
 pub mod cache_key;
 pub mod cache_stats;
-pub mod http_date;
 pub mod chunk_cache;
+pub mod http_date;
 
 // Re-export all public types and functions
 pub use cache_config::CacheConfig;
 pub use cache_entry::CacheEntry;
 pub use cache_key::CacheKey;
-pub use http_date::{HttpDateParseError, httpdate};
 pub use chunk_cache::HttpChunkCache;
 pub use chunk_cache::core::GLOBAL_CACHE;
+pub use http_date::{HttpDateParseError, httpdate};
 
 /// Cache-specific errors following existing TLS error patterns
-/// 
+///
 /// **Citation**: Based on `TlsError` patterns from `tls/` module
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {
     #[error("Body extraction failed: {0}")]
     BodyExtractionFailed(String),
-    
+
     #[error("Response too large for caching: {size} bytes, limit: {limit}")]
     ResponseTooLarge { size: usize, limit: usize },
-    
+
     #[error("Cache storage failed: {0}")]
     StorageFailed(String),
-    
+
     #[error("Stream processing timeout after {timeout_ms}ms")]
     StreamTimeout { timeout_ms: u64 },
 }

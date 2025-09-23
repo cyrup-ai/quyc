@@ -9,8 +9,6 @@ mod headers;
 mod policy;
 mod tower;
 
-
-
 // Re-export main types for backward compatibility
 // Re-export internal types for module coordination
 #[allow(unused_imports)]

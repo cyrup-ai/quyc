@@ -1,6 +1,6 @@
 use once_cell::sync::OnceCell;
 use std::sync::Arc;
-use tokio::runtime::{Runtime, Handle};
+use tokio::runtime::{Handle, Runtime};
 
 static GLOBAL_RUNTIME: OnceCell<Arc<Runtime>> = OnceCell::new();
 
@@ -14,11 +14,12 @@ impl GlobalRuntime {
     /// Returns an error if the runtime cannot be created or if the global runtime is already initialized.
     pub fn init() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let runtime = Runtime::new()?;
-        GLOBAL_RUNTIME.set(Arc::new(runtime))
+        GLOBAL_RUNTIME
+            .set(Arc::new(runtime))
             .map_err(|_| "Global runtime already initialized")?;
         Ok(())
     }
-    
+
     /// Get runtime handle for async operations
     ///
     /// # Errors
@@ -30,7 +31,7 @@ impl GlobalRuntime {
             None => Err("Global runtime not initialized"),
         }
     }
-    
+
     /// Execute async code from sync context
     ///
     /// # Errors
@@ -42,7 +43,7 @@ impl GlobalRuntime {
             None => Err("Global runtime not initialized"),
         }
     }
-    
+
     /// Spawn task on global runtime
     ///
     /// # Errors

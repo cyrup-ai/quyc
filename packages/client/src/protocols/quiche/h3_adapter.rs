@@ -1,14 +1,13 @@
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
 use std::net::UdpSocket;
+use std::sync::{Arc, Mutex};
 
-use ystream::prelude::*;
 use http::{HeaderMap, HeaderValue, Method, StatusCode};
 use quiche;
+use ystream::prelude::*;
 
 /// HTTP/3 chunk for streaming responses
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Http3Chunk {
     pub stream_id: u64,
     pub data: Vec<u8>,
@@ -39,9 +38,8 @@ impl MessageChunk for Http3Chunk {
     }
 }
 
-
 impl Http3Chunk {
-    #[must_use] 
+    #[must_use]
     pub fn data(stream_id: u64, data: Vec<u8>) -> Self {
         Self {
             stream_id,
@@ -53,7 +51,7 @@ impl Http3Chunk {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn headers(stream_id: u64, headers: HeaderMap, status: StatusCode) -> Self {
         Self {
             stream_id,
@@ -65,7 +63,7 @@ impl Http3Chunk {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn finished(stream_id: u64) -> Self {
         Self {
             stream_id,
@@ -86,7 +84,7 @@ pub struct Http3Connection {
 }
 
 impl Http3Connection {
-    #[must_use] 
+    #[must_use]
     pub fn new(
         conn: quiche::Connection,
         socket: std::net::UdpSocket,
@@ -106,7 +104,7 @@ impl Http3Connection {
     }
 
     /// Send HTTP/3 request and return streaming response
-    #[must_use] 
+    #[must_use]
     pub fn send_request(
         &self,
         method: &Method,
@@ -133,7 +131,9 @@ impl Http3Connection {
             };
 
             // Send HTTP/3 request (headers + body)
-            if let Err(e) = Self::send_http3_request(&conn, stream_id, &method, &path, &headers, body.as_ref()) {
+            if let Err(e) =
+                Self::send_http3_request(&conn, stream_id, &method, &path, &headers, body.as_ref())
+            {
                 emit!(sender, Http3Chunk::bad_chunk(e));
                 return;
             }
@@ -145,8 +145,10 @@ impl Http3Connection {
 
     /// Get stream ID for the request
     fn get_stream_id(conn: &Arc<Mutex<quiche::Connection>>) -> Result<u64, String> {
-        let _conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
-        
+        let _conn_guard = conn
+            .lock()
+            .map_err(|_| "Failed to lock connection".to_string())?;
+
         // Use stream ID 0 for client-initiated bidirectional stream
         Ok(0u64)
     }
@@ -197,9 +199,12 @@ impl Http3Connection {
         let encoded_headers = encode_headers(&http3_headers);
 
         // Send headers frame
-        let mut conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
+        let mut conn_guard = conn
+            .lock()
+            .map_err(|_| "Failed to lock connection".to_string())?;
 
-        conn_guard.stream_send(stream_id, &encoded_headers, is_headers_only)
+        conn_guard
+            .stream_send(stream_id, &encoded_headers, is_headers_only)
             .map_err(|e| format!("Failed to send headers: {e}"))?;
 
         Ok(())
@@ -211,9 +216,12 @@ impl Http3Connection {
         stream_id: u64,
         body_data: &[u8],
     ) -> Result<(), String> {
-        let mut conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
+        let mut conn_guard = conn
+            .lock()
+            .map_err(|_| "Failed to lock connection".to_string())?;
 
-        conn_guard.stream_send(stream_id, body_data, true)
+        conn_guard
+            .stream_send(stream_id, body_data, true)
             .map_err(|e| format!("Failed to send body: {e}"))?;
 
         Ok(())
@@ -233,13 +241,13 @@ impl Http3Connection {
             // Send pending QUIC packets
             Self::send_pending_packets(conn, socket, sender, &mut buf);
 
-            // Receive QUIC packets  
+            // Receive QUIC packets
             match Self::receive_packets(conn, socket, peer_addr, &mut buf) {
                 Ok(should_continue) => {
                     if !should_continue {
                         continue;
                     }
-                },
+                }
                 Err(e) => {
                     emit!(sender, Http3Chunk::bad_chunk(e));
                     return;
@@ -254,13 +262,13 @@ impl Http3Connection {
                         emit!(sender, chunk);
                     }
                     return; // Response complete
-                },
+                }
                 Ok((false, chunks)) => {
                     // Emit chunks and continue processing
                     for chunk in chunks {
                         emit!(sender, chunk);
                     }
-                },
+                }
                 Err(e) => {
                     emit!(sender, Http3Chunk::bad_chunk(e));
                     return;
@@ -270,7 +278,7 @@ impl Http3Connection {
             // Check if connection is closed
             match Self::is_connection_closed(conn) {
                 Ok(true) => return,
-                Ok(false) => {}, // Continue processing
+                Ok(false) => {} // Continue processing
                 Err(e) => {
                     emit!(sender, Http3Chunk::bad_chunk(e));
                     return;
@@ -335,7 +343,9 @@ impl Http3Connection {
                     from,
                 };
 
-                let mut conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
+                let mut conn_guard = conn
+                    .lock()
+                    .map_err(|_| "Failed to lock connection".to_string())?;
 
                 if let Err(e) = conn_guard.recv(&mut buf[..read], recv_info)
                     && e != quiche::Error::Done
@@ -349,9 +359,7 @@ impl Http3Connection {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 Ok(false)
             }
-            Err(e) => {
-                Err(format!("Socket recv error: {e}"))
-            }
+            Err(e) => Err(format!("Socket recv error: {e}")),
         }
     }
 
@@ -362,7 +370,9 @@ impl Http3Connection {
     ) -> Result<(bool, Vec<Http3Chunk>), String> {
         // Get readable streams
         let readable_streams = {
-            let conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
+            let conn_guard = conn
+                .lock()
+                .map_err(|_| "Failed to lock connection".to_string())?;
             conn_guard.readable().collect::<Vec<_>>()
         };
 
@@ -372,7 +382,9 @@ impl Http3Connection {
         for stream_id in readable_streams {
             loop {
                 let (len, fin) = {
-                    let mut conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
+                    let mut conn_guard = conn
+                        .lock()
+                        .map_err(|_| "Failed to lock connection".to_string())?;
 
                     match conn_guard.stream_recv(stream_id, response_buf) {
                         Ok((len, fin)) => (len, fin),
@@ -397,15 +409,15 @@ impl Http3Connection {
                 }
             }
         }
-        
+
         Ok((response_complete, chunks))
     }
 
     /// Check if connection is closed
-    fn is_connection_closed(
-        conn: &Arc<Mutex<quiche::Connection>>,
-    ) -> Result<bool, String> {
-        let conn_guard = conn.lock().map_err(|_| "Failed to lock connection".to_string())?;
+    fn is_connection_closed(conn: &Arc<Mutex<quiche::Connection>>) -> Result<bool, String> {
+        let conn_guard = conn
+            .lock()
+            .map_err(|_| "Failed to lock connection".to_string())?;
         Ok(conn_guard.is_closed())
     }
 }

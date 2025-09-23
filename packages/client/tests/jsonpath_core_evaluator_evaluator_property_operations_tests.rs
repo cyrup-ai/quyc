@@ -2,9 +2,9 @@
 //!
 //! Comprehensive test coverage for all property operation functionality.
 
-use serde_json::json;
-use quyc_client::jsonpath::core_evaluator::evaluator::core_types::CoreJsonPathEvaluator;
 use quyc_client::jsonpath::core_evaluator::evaluator::PropertyOperations;
+use quyc_client::jsonpath::core_evaluator::evaluator::core_types::CoreJsonPathEvaluator;
+use serde_json::json;
 
 #[test]
 fn test_evaluate_property_path_simple() {
@@ -153,12 +153,10 @@ fn test_count_property_occurrences() {
 fn test_get_property_or_default() {
     let json = json!({"existing": "value"});
 
-    let existing =
-        PropertyOperations::get_property_or_default(&json, "existing", json!("default"));
+    let existing = PropertyOperations::get_property_or_default(&json, "existing", json!("default"));
     assert_eq!(existing, json!("value"));
 
-    let missing =
-        PropertyOperations::get_property_or_default(&json, "missing", json!("default"));
+    let missing = PropertyOperations::get_property_or_default(&json, "missing", json!("default"));
     assert_eq!(missing, json!("default"));
 }
 

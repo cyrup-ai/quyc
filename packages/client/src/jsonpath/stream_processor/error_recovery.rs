@@ -28,7 +28,7 @@ pub struct RecoveryContext {
 }
 
 /// Determine recovery strategy based on error type and context
-#[must_use] 
+#[must_use]
 pub fn determine_recovery_strategy(
     error: &JsonPathError,
     context: &RecoveryContext,
@@ -41,18 +41,28 @@ pub fn determine_recovery_strategy(
                 RecoveryStrategy::Abort
             }
         }
-        JsonPathError::InvalidExpression { .. } | JsonPathError::UnsupportedFeature { .. } => RecoveryStrategy::ContinuePartial,
-        JsonPathError::ProcessingError { .. } | JsonPathError::BufferError { .. } => RecoveryStrategy::ResetArray,
-        JsonPathError::StreamError { recoverable: true, .. } | JsonPathError::DeserializationError { .. } | JsonPathError::CycleDetected { .. } => RecoveryStrategy::SkipObject,
-        JsonPathError::StreamError { recoverable: false, .. } | JsonPathError::RecursionLimitExceeded { .. } | JsonPathError::RecursiveDescentError { .. } => RecoveryStrategy::Abort,
+        JsonPathError::InvalidExpression { .. } | JsonPathError::UnsupportedFeature { .. } => {
+            RecoveryStrategy::ContinuePartial
+        }
+        JsonPathError::ProcessingError { .. } | JsonPathError::BufferError { .. } => {
+            RecoveryStrategy::ResetArray
+        }
+        JsonPathError::StreamError {
+            recoverable: true, ..
+        }
+        | JsonPathError::DeserializationError { .. }
+        | JsonPathError::CycleDetected { .. } => RecoveryStrategy::SkipObject,
+        JsonPathError::StreamError {
+            recoverable: false, ..
+        }
+        | JsonPathError::RecursionLimitExceeded { .. }
+        | JsonPathError::OperationLimitExceeded { .. }
+        | JsonPathError::RecursiveDescentError { .. } => RecoveryStrategy::Abort,
     }
 }
 
 /// Attempt to recover from error and continue processing
-pub fn attempt_recovery(
-    strategy: RecoveryStrategy,
-    context: &mut RecoveryContext,
-) -> bool {
+pub fn attempt_recovery(strategy: RecoveryStrategy, context: &mut RecoveryContext) -> bool {
     match strategy {
         RecoveryStrategy::SkipObject | RecoveryStrategy::ContinuePartial => {
             // Skip to next object boundary or continue with what we have

@@ -14,7 +14,7 @@ pub struct HeaderManager {
 
 impl HeaderManager {
     /// Creates a new, empty `HeaderManager`.
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         HeaderManager {
             headers: HeaderMap::new(),
@@ -74,19 +74,19 @@ impl HeaderManager {
     }
 
     /// Returns the underlying `HeaderMap`.
-    #[must_use] 
+    #[must_use]
     pub fn build(self) -> HeaderMap {
         self.headers
     }
 
     /// Check if there were any header validation errors
-    #[must_use] 
+    #[must_use]
     pub fn has_error(&self) -> bool {
         self.error.is_some()
     }
 
     /// Get the error message if any
-    #[must_use] 
+    #[must_use]
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }
@@ -116,7 +116,7 @@ impl From<http::header::InvalidHeaderValue> for HeaderError {
 /// Parse headers from string format
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - Header line format is invalid (missing colon separator)
 /// - Header name contains invalid characters or is empty
@@ -148,7 +148,7 @@ pub fn parse_headers(header_str: &str) -> Result<HeaderMap, crate::error::HttpEr
 
 /// Format headers as string representation
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn format_headers(headers: &HeaderMap) -> String {
     let mut result = String::new();
 
@@ -167,7 +167,7 @@ pub fn format_headers(headers: &HeaderMap) -> String {
 /// Validate header name and value combination
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - Header name is empty, contains invalid characters, or violates HTTP standards
 /// - Header value contains invalid characters (non-ASCII or control characters)
@@ -182,7 +182,7 @@ pub fn validate_header(name: &str, value: &str) -> Result<(), crate::error::Http
 /// Create header value from string
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - Value contains invalid characters (non-ASCII visible or control characters)
 /// - Value contains null bytes or other forbidden HTTP header characters
@@ -196,7 +196,7 @@ pub fn create_header_value(value: &str) -> Result<HeaderValue, crate::error::Htt
 /// Create header name from string
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - Header name is empty or contains only whitespace
 /// - Header name contains invalid characters (non-ASCII, spaces, or special chars)
@@ -219,14 +219,14 @@ pub fn merge_headers(base: &mut HeaderMap, additional: HeaderMap) {
 
 /// Extract content type from headers
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn extract_content_type(headers: &HeaderMap) -> Option<&str> {
     headers.get("content-type").and_then(|v| v.to_str().ok())
 }
 
 /// Check if headers indicate compressed content
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn is_compressed(headers: &HeaderMap) -> bool {
     headers
         .get("content-encoding")
@@ -246,19 +246,19 @@ pub enum CompressionAlgorithm {
 impl CompressionAlgorithm {
     /// Get the HTTP encoding name for this algorithm
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn encoding_name(&self) -> &'static str {
         match self {
             CompressionAlgorithm::Gzip => "gzip",
             CompressionAlgorithm::Brotli => "br",
-            CompressionAlgorithm::Deflate => "deflate", 
+            CompressionAlgorithm::Deflate => "deflate",
             CompressionAlgorithm::Identity => "identity",
         }
     }
 
     /// Parse compression algorithm from encoding string
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn from_encoding(encoding: &str) -> Option<Self> {
         match encoding.to_lowercase().as_str() {
             "gzip" | "x-gzip" => Some(CompressionAlgorithm::Gzip),
@@ -271,7 +271,7 @@ impl CompressionAlgorithm {
 
     /// Check if client supports decompression for this algorithm
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_supported(&self, config: &crate::config::HttpConfig) -> bool {
         match self {
             CompressionAlgorithm::Gzip => config.compression.gzip.enabled,
@@ -293,14 +293,17 @@ pub fn detect_compression_algorithm(headers: &HeaderMap) -> Option<CompressionAl
 
 /// Check if response needs decompression based on headers and config
 #[inline]
-#[must_use] 
-pub fn needs_decompression(headers: &HeaderMap, config: &crate::config::HttpConfig) -> Option<CompressionAlgorithm> {
+#[must_use]
+pub fn needs_decompression(
+    headers: &HeaderMap,
+    config: &crate::config::HttpConfig,
+) -> Option<CompressionAlgorithm> {
     if !config.compression.response_compression {
         return None;
     }
 
     let algorithm = detect_compression_algorithm(headers)?;
-    
+
     // Only decompress if we support it and it's not identity
     if algorithm != CompressionAlgorithm::Identity && algorithm.is_supported(config) {
         Some(algorithm)
@@ -311,7 +314,7 @@ pub fn needs_decompression(headers: &HeaderMap, config: &crate::config::HttpConf
 
 /// Get content length from headers
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn get_content_length(headers: &HeaderMap) -> Option<u64> {
     headers
         .get("content-length")
@@ -327,26 +330,26 @@ pub fn replace_headers(headers: &mut HeaderMap, new_headers: HeaderMap) {
 }
 
 /// Build Accept-Encoding header value based on compression configuration
-#[inline] 
-#[must_use] 
+#[inline]
+#[must_use]
 pub fn build_accept_encoding_header(config: &crate::config::HttpConfig) -> Option<HeaderValue> {
     let mut encodings = Vec::new();
-    
+
     if config.compression.gzip.enabled {
         encodings.push("gzip");
     }
-    
+
     if config.compression.brotli.enabled {
         encodings.push("br");
     }
-    
+
     if config.compression.deflate.enabled {
         encodings.push("deflate");
     }
-    
+
     // Always include identity as fallback
     encodings.push("identity");
-    
+
     if encodings.is_empty() {
         None
     } else {
@@ -360,7 +363,8 @@ pub fn build_accept_encoding_header(config: &crate::config::HttpConfig) -> Optio
 pub fn add_compression_headers(headers: &mut HeaderMap, config: &crate::config::HttpConfig) {
     // Only add Accept-Encoding if response compression is enabled
     if config.compression.response_compression
-        && let Some(accept_encoding) = build_accept_encoding_header(config) {
-            headers.insert(http::header::ACCEPT_ENCODING, accept_encoding);
-        }
+        && let Some(accept_encoding) = build_accept_encoding_header(config)
+    {
+        headers.insert(http::header::ACCEPT_ENCODING, accept_encoding);
+    }
 }

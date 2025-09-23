@@ -89,11 +89,14 @@ pub fn can_transition_to(current: &JsonStreamState, target_state: StateType) -> 
     match (current, target_state) {
         // Valid transitions: all return true
         (JsonStreamState::Initial, StateType::Navigating)
-        | (JsonStreamState::Navigating { .. }, StateType::Streaming | StateType::ProcessingObject)
+        | (
+            JsonStreamState::Navigating { .. },
+            StateType::Streaming | StateType::ProcessingObject,
+        )
         | (JsonStreamState::StreamingArray { .. }, StateType::ProcessingObject)
         | (JsonStreamState::ProcessingObject { .. }, StateType::Streaming)
         | (_, StateType::Finishing | StateType::Complete | StateType::Error) => true,
-        
+
         // All other transitions are invalid
         _ => false,
     }
@@ -112,7 +115,7 @@ pub enum StateType {
 }
 
 /// Get current state type
-#[must_use] 
+#[must_use]
 pub fn get_state_type(state: &JsonStreamState) -> StateType {
     match state {
         JsonStreamState::Initial => StateType::Initial,
@@ -136,9 +139,7 @@ pub fn validate_transition(
         Ok(())
     } else {
         Err(crate::jsonpath::error::stream_error(
-            format!(
-                "invalid state transition from {current_type:?} to {target_state:?}"
-            ),
+            format!("invalid state transition from {current_type:?} to {target_state:?}"),
             "state_validation",
             false,
         ))
@@ -160,7 +161,7 @@ pub fn reset_to_initial(machine: &mut StreamStateMachine) {
 }
 
 /// Check if state machine is in a terminal state
-#[must_use] 
+#[must_use]
 pub fn is_terminal_state(state: &JsonStreamState) -> bool {
     matches!(
         state,
@@ -173,7 +174,7 @@ pub fn is_terminal_state(state: &JsonStreamState) -> bool {
 }
 
 /// Get state machine readiness for processing
-#[must_use] 
+#[must_use]
 pub fn is_ready_for_processing(machine: &StreamStateMachine) -> bool {
     match &machine.state {
         JsonStreamState::Initial => machine.path_expression.is_some(),

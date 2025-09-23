@@ -5,10 +5,10 @@
 
 use std::{fmt, sync::Arc};
 
-use ystream::AsyncStream;
 use http::{HeaderMap, Method, Uri, header::Entry};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::UnwrapThrowExt as _;
+use ystream::AsyncStream;
 
 use super::config::Config;
 use crate::client::core::HttpClient;
@@ -17,7 +17,7 @@ use crate::wasm::response::WasmResponse;
 use crate::{HttpConfig, HttpRequest};
 
 /// Canonical WASM HTTP client extending HttpClient with browser capabilities
-/// 
+///
 /// Wraps the canonical HttpClient to provide WASM-specific features like
 /// browser fetch API integration, CORS handling, and credential management.
 #[derive(Clone)]
@@ -38,7 +38,7 @@ impl WasmClient {
     pub(super) fn new_with_config(config: Config) -> Self {
         let http_config = HttpConfig::default();
         let http_client = HttpClient::with_config(http_config);
-        
+
         Self {
             http_client,
             wasm_config: Arc::new(config),
@@ -110,7 +110,7 @@ impl WasmClient {
     }
 
     /// Build a WASM request with method and URI
-    /// 
+    ///
     /// Returns a WasmRequest builder with WASM-specific browser capabilities
     pub fn request(&self, method: Method, uri: Uri) -> WasmRequest {
         WasmRequest::builder()
@@ -121,7 +121,7 @@ impl WasmClient {
     }
 
     /// Execute WASM request with browser fetch API integration
-    /// 
+    ///
     /// Converts WasmRequest to HttpRequest, executes via canonical HttpClient,
     /// then wraps response with WASM-specific browser capabilities.
     pub fn execute(&self, wasm_request: WasmRequest) -> AsyncStream<WasmResponse, 1024> {
@@ -129,10 +129,10 @@ impl WasmClient {
 
         // Convert WasmRequest to HttpRequest for canonical client
         let http_request = wasm_request.into_http_request();
-        
+
         // Execute via canonical HttpClient
         let response_stream = self.http_client.execute(http_request);
-        
+
         AsyncStream::with_channel(move |sender| {
             for streaming_response in response_stream {
                 // Wrap HttpResponse with WASM capabilities

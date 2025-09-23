@@ -75,7 +75,7 @@ pub fn evaluate_path_step(
 }
 
 /// Check if current location matches the target pattern
-#[must_use] 
+#[must_use]
 pub fn is_target_location(expression: &JsonPathExpression, current_path: &[String]) -> bool {
     current_path.len() == expression.selectors().len().saturating_sub(1)
 }

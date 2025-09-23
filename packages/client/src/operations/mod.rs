@@ -7,8 +7,8 @@ use http::Method;
 
 // Public exports for new download functionality
 pub use download_config::DownloadConfig;
-pub use partition_types::{PartitionChunk, PartitionState, ByteRange, PartitionStatus};
 pub use into_download::IntoDownload;
+pub use partition_types::{ByteRange, PartitionChunk, PartitionState, PartitionStatus};
 
 // Re-exports for operation modules
 pub mod delete;
@@ -33,7 +33,6 @@ pub mod put;
 pub mod range_detector;
 pub mod resume_detector;
 pub mod resume_validator;
-
 
 /// Base trait for all HTTP operations providing common functionality.
 pub trait HttpOperation {

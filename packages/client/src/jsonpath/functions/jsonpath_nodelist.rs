@@ -37,9 +37,10 @@ impl JsonPathNodelistEvaluator {
                     }
                     JsonSelector::Child { name, .. } => {
                         if let Some(obj) = node.as_object()
-                            && let Some(value) = obj.get(name) {
-                                next_nodes.push(value.clone());
-                            }
+                            && let Some(value) = obj.get(name)
+                        {
+                            next_nodes.push(value.clone());
+                        }
                     }
                     JsonSelector::Index { index, from_end } => {
                         if let Some(arr) = node.as_array() {
@@ -80,15 +81,14 @@ impl JsonPathNodelistEvaluator {
                             }
 
                             let start_idx = usize::try_from(
-                                start
-                                    .map_or(0, |s| if s < 0 { len + s } else { s })
-                                    .max(0)
-                            ).unwrap_or(0);
+                                start.map_or(0, |s| if s < 0 { len + s } else { s }).max(0),
+                            )
+                            .unwrap_or(0);
                             let end_idx = usize::try_from(
-                                end
-                                    .map_or(len, |e| if e < 0 { len + e } else { e })
-                                    .min(len)
-                            ).unwrap_or(arr.len());
+                                end.map_or(len, |e| if e < 0 { len + e } else { e })
+                                    .min(len),
+                            )
+                            .unwrap_or(arr.len());
 
                             if step_val > 0 {
                                 let mut i = start_idx;
@@ -104,8 +104,10 @@ impl JsonPathNodelistEvaluator {
                         selectors: union_selectors,
                     } => {
                         for union_selector in union_selectors {
-                            let union_nodes =
-                                Self::evaluate_jsonpath_nodelist(node, std::slice::from_ref(union_selector))?;
+                            let union_nodes = Self::evaluate_jsonpath_nodelist(
+                                node,
+                                std::slice::from_ref(union_selector),
+                            )?;
                             next_nodes.extend(union_nodes);
                         }
                     }

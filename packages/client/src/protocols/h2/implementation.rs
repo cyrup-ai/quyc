@@ -3,14 +3,14 @@
 //! NO middleware, NO Futures - pure streaming from H2 to `AsyncStream`
 
 use std::collections::HashMap;
-use std::task::{Poll, Context};
-use std::pin::Pin;
 use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
-use ystream::prelude::MessageChunk;
-use ystream::{AsyncStream, emit, spawn_task};
 use crossbeam_utils::Backoff;
 use http::{HeaderMap, Method, Uri};
+use ystream::prelude::MessageChunk;
+use ystream::{AsyncStream, emit, spawn_task};
 
 /// H2 response chunk for streaming
 #[derive(Debug, Clone, Default)]
@@ -67,18 +67,33 @@ pub fn execute_h2_request(
                     // Convert to tokio::net::TcpStream for H2 compatibility
                     match tokio::net::TcpStream::from_std(tcp_stream) {
                         Ok(tokio_tcp) => {
-                            let request_params = H2RequestParams { method, uri, headers, body };
+                            let request_params = H2RequestParams {
+                                method,
+                                uri,
+                                headers,
+                                body,
+                            };
                             H2Chunk::process_h2_connection_cooperative(
-                                &sender, tokio_tcp, request_params, &mut cx, &backoff
+                                &sender,
+                                tokio_tcp,
+                                request_params,
+                                &mut cx,
+                                &backoff,
                             );
                         }
                         Err(e) => {
-                            emit!(sender, H2Chunk::bad_chunk(format!("TcpStream conversion failed: {e}")));
+                            emit!(
+                                sender,
+                                H2Chunk::bad_chunk(format!("TcpStream conversion failed: {e}"))
+                            );
                         }
                     }
                 }
                 Err(e) => {
-                    emit!(sender, H2Chunk::bad_chunk(format!("TCP connection failed: {e}")));
+                    emit!(
+                        sender,
+                        H2Chunk::bad_chunk(format!("TCP connection failed: {e}"))
+                    );
                 }
             }
         });
@@ -104,12 +119,15 @@ impl H2Chunk {
     ) {
         // Perform H2 handshake with elite polling
         let mut handshake_future = Box::pin(h2::client::handshake(tcp_stream));
-        
+
         let (h2_client, connection) = loop {
             match handshake_future.as_mut().poll(cx) {
                 Poll::Ready(Ok((client, conn))) => break (client, conn),
                 Poll::Ready(Err(e)) => {
-                    emit!(sender, H2Chunk::bad_chunk(format!("H2 handshake failed: {e}")));
+                    emit!(
+                        sender,
+                        H2Chunk::bad_chunk(format!("H2 handshake failed: {e}"))
+                    );
                     return;
                 }
                 Poll::Pending => {
@@ -149,24 +167,34 @@ impl H2Chunk {
                 req
             }
             Err(e) => {
-                emit!(sender, H2Chunk::bad_chunk(format!("Failed to build HTTP request: {e}")));
+                emit!(
+                    sender,
+                    H2Chunk::bad_chunk(format!("Failed to build HTTP request: {e}"))
+                );
                 return;
             }
         };
 
         // Send request
-        let (response_future, mut request_stream) = match ready_client.send_request(http_request, request_params.body.is_empty()) {
-            Ok((resp_future, stream)) => (resp_future, stream),
-            Err(e) => {
-                emit!(sender, H2Chunk::bad_chunk(format!("H2 send request error: {e}")));
-                return;
-            }
-        };
+        let (response_future, mut request_stream) =
+            match ready_client.send_request(http_request, request_params.body.is_empty()) {
+                Ok((resp_future, stream)) => (resp_future, stream),
+                Err(e) => {
+                    emit!(
+                        sender,
+                        H2Chunk::bad_chunk(format!("H2 send request error: {e}"))
+                    );
+                    return;
+                }
+            };
 
         // Send request body if present
         if request_params.body.is_empty() {
             if let Err(e) = request_stream.send_data(bytes::Bytes::new(), true) {
-                emit!(sender, H2Chunk::bad_chunk(format!("Send empty body error: {e}")));
+                emit!(
+                    sender,
+                    H2Chunk::bad_chunk(format!("Send empty body error: {e}"))
+                );
                 return;
             }
         } else if let Err(e) = request_stream.send_data(request_params.body.into(), true) {
@@ -179,9 +207,7 @@ impl H2Chunk {
     }
 
     /// Monitor H2 connection cooperatively
-    fn monitor_h2_connection(
-        mut connection: h2::client::Connection<tokio::net::TcpStream>,
-    ) {
+    fn monitor_h2_connection(mut connection: h2::client::Connection<tokio::net::TcpStream>) {
         let waker = futures::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
         let backoff = Backoff::new();
@@ -209,7 +235,10 @@ impl H2Chunk {
             match Pin::new(&mut response_future).poll(cx) {
                 Poll::Ready(Ok(resp)) => break resp,
                 Poll::Ready(Err(e)) => {
-                    emit!(sender, H2Chunk::bad_chunk(format!("H2 response error: {e}")));
+                    emit!(
+                        sender,
+                        H2Chunk::bad_chunk(format!("H2 response error: {e}"))
+                    );
                     return;
                 }
                 Poll::Pending => {
@@ -221,7 +250,7 @@ impl H2Chunk {
         // Extract response data
         let status = response.status().as_u16();
         let headers = Self::convert_headers_to_map(response.headers());
-        
+
         // Process response body stream
         let mut body_stream = response.into_body();
         let mut body_data = Vec::new();
@@ -234,7 +263,10 @@ impl H2Chunk {
                     let _ = body_stream.flow_control().release_capacity(chunk.len());
                 }
                 Poll::Ready(Some(Err(e))) => {
-                    emit!(sender, H2Chunk::bad_chunk(format!("Body stream error: {e}")));
+                    emit!(
+                        sender,
+                        H2Chunk::bad_chunk(format!("Body stream error: {e}"))
+                    );
                     return;
                 }
                 Poll::Ready(None) => {

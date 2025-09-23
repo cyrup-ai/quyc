@@ -30,7 +30,7 @@ impl RequestBuilder {
     ///
     /// # Pure Streaming
     ///
-    /// Returns unwrapped Response stream. Errors become Response::bad_chunk() 
+    /// Returns unwrapped Response stream. Errors become Response::bad_chunk()
     /// items in the stream, not Result::Err values.
     ///
     /// # Example
@@ -42,7 +42,7 @@ impl RequestBuilder {
     /// let client = crate::wasm::client::Client::new();
     /// let request = crate::http::HttpRequest::get("https://example.com");
     /// let response_stream = client.execute(request);
-    /// 
+    ///
     /// for response in response_stream {
     ///     if response.is_error() {
     ///         if let Some(error_msg) = response.error() {
@@ -59,7 +59,7 @@ impl RequestBuilder {
     pub fn send(self) -> AsyncStream<Response, 1024> {
         use ystream::emit;
         use ystream::prelude::MessageChunk;
-        
+
         AsyncStream::with_channel(move |sender| {
             let req = match self.request {
                 Ok(req) => req,

@@ -3,18 +3,18 @@
 //! Handles recursive descent (..) operations in `JSONPath` expressions
 //! with proper depth tracking and cycle detection.
 
+use serde_json::Value;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
-use serde_json::Value;
 
 use crate::jsonpath::error::{JsonPathError, JsonPathResult};
 
 /// Value type tags for cycle detection hashing
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub(super) enum ValueTypeTag {
-    Object(usize),  // size of object
-    Array(usize),   // length of array
-    String(usize),  // length of string
+    Object(usize), // size of object
+    Array(usize),  // length of array
+    String(usize), // length of string
     Number,
     Bool(bool),
     Null,
@@ -71,13 +71,13 @@ impl RecursiveDescentProcessor {
     /// Calculate hash for a JSON value for cycle detection
     pub(super) fn calculate_value_hash(&self, value: &Value) -> ValueHash {
         use std::collections::hash_map::DefaultHasher;
-        
+
         let mut hasher = DefaultHasher::new();
-        
+
         // Hash the value structure
         RecursiveDescentProcessor::hash_value(value, &mut hasher);
         let content_hash = hasher.finish();
-        
+
         // Generate type tag
         let type_tag = match value {
             Value::Object(obj) => ValueTypeTag::Object(obj.len()),

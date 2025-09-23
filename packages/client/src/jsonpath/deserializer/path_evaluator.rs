@@ -15,8 +15,13 @@ where
     #[inline]
     pub(super) fn matches_root_object_path(&self) -> bool {
         // Check if the root selector matches object access
-        matches!(self.deserializer.path_expression.root_selector(), Some(crate::jsonpath::parser::JsonSelector::Child { .. } |
-            crate::jsonpath::parser::JsonSelector::Filter { .. }))
+        matches!(
+            self.deserializer.path_expression.root_selector(),
+            Some(
+                crate::jsonpath::parser::JsonSelector::Child { .. }
+                    | crate::jsonpath::parser::JsonSelector::Filter { .. }
+            )
+        )
     }
 
     /// Check if current position matches `JSONPath` root array selector
@@ -26,8 +31,8 @@ where
             self.deserializer.path_expression.root_selector(),
             Some(
                 crate::jsonpath::parser::JsonSelector::Wildcard
-                | crate::jsonpath::parser::JsonSelector::Index { .. }
-                | crate::jsonpath::parser::JsonSelector::Slice { .. }
+                    | crate::jsonpath::parser::JsonSelector::Index { .. }
+                    | crate::jsonpath::parser::JsonSelector::Slice { .. }
             )
         )
     }
@@ -63,7 +68,8 @@ where
         let selectors = self.deserializer.path_expression.selectors();
         let selector_index = self
             .deserializer
-            .streaming_state.current_selector_index
+            .streaming_state
+            .current_selector_index
             .min(selectors.len().saturating_sub(1));
 
         if selector_index >= selectors.len() {
@@ -84,7 +90,9 @@ where
 
         match selector {
             JsonSelector::Root => self.deserializer.current_depth == 0,
-            JsonSelector::Child { .. } | JsonSelector::Wildcard => self.deserializer.current_depth > 0,
+            JsonSelector::Child { .. } | JsonSelector::Wildcard => {
+                self.deserializer.current_depth > 0
+            }
             JsonSelector::RecursiveDescent => true, // Always matches
             JsonSelector::Index { index, from_end } => {
                 self.evaluate_index_selector(*index, *from_end)
@@ -96,12 +104,13 @@ where
                 // Evaluate the filter expression against the current JSON context
                 if !self.deserializer.object_buffer.is_empty()
                     && let Ok(json_str) = std::str::from_utf8(&self.deserializer.object_buffer)
-                        && let Ok(context) = serde_json::from_str::<serde_json::Value>(json_str) {
-                            // JsonPathResultExt removed - not available
-                            use crate::jsonpath::filter::FilterEvaluator;
-                            return FilterEvaluator::evaluate_predicate(&context, expression)
-                                .unwrap_or(false);
-                        }
+                    && let Ok(context) = serde_json::from_str::<serde_json::Value>(json_str)
+                {
+                    // JsonPathResultExt removed - not available
+                    use crate::jsonpath::filter::FilterEvaluator;
+                    return FilterEvaluator::evaluate_predicate(&context, expression)
+                        .unwrap_or(false);
+                }
                 false
             }
             JsonSelector::Union { selectors } => {

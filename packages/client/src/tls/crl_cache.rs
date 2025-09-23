@@ -1,8 +1,8 @@
 //! CRL cache implementation and validation logic
 
 use std::collections::HashSet;
-use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime};
 
 use base64::engine::Engine;
@@ -42,8 +42,14 @@ impl std::fmt::Debug for CrlCache {
         };
         f.debug_struct("CrlCache")
             .field("cache_size", &cache_size)
-            .field("cache_hits", &self.cache_hits.load(std::sync::atomic::Ordering::Relaxed))
-            .field("cache_misses", &self.cache_misses.load(std::sync::atomic::Ordering::Relaxed))
+            .field(
+                "cache_hits",
+                &self.cache_hits.load(std::sync::atomic::Ordering::Relaxed),
+            )
+            .field(
+                "cache_misses",
+                &self.cache_misses.load(std::sync::atomic::Ordering::Relaxed),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -82,11 +88,7 @@ impl CrlCache {
     // Streaming wrapper removed - using direct async methods per cryypt pattern
 
     /// Check certificate status against specific CRL URL - used by TLS verifier
-    pub fn check_certificate_status(
-        &self,
-        serial_number: &[u8],
-        crl_url: &str,
-    ) -> CrlStatus {
+    pub fn check_certificate_status(&self, serial_number: &[u8], crl_url: &str) -> CrlStatus {
         let is_revoked = self.check_against_crl(serial_number, crl_url);
         if is_revoked {
             CrlStatus::Revoked
@@ -96,10 +98,7 @@ impl CrlCache {
     }
 
     /// Check if certificate serial number is revoked using CRL
-    pub fn check_certificate_revocation(
-        &self,
-        cert: &ParsedCertificate,
-    ) -> bool {
+    pub fn check_certificate_revocation(&self, cert: &ParsedCertificate) -> bool {
         if cert.crl_urls.is_empty() {
             tracing::warn!("No CRL URLs found in certificate, skipping CRL validation");
             return false; // Not revoked (no CRL available)
@@ -127,23 +126,23 @@ impl CrlCache {
         false
     }
 
-    fn check_against_crl(
-        &self,
-        serial_number: &[u8],
-        crl_url: &str,
-    ) -> bool {
+    fn check_against_crl(&self, serial_number: &[u8], crl_url: &str) -> bool {
         let cache_key = crl_url.to_string();
 
         // Check cache first
         if let Some(cached_crl) = self.get_cached_crl(&cache_key)
-            && !Self::is_crl_cache_expired(&cached_crl) {
-                self.cache_hits.fetch_add(1, Ordering::Relaxed);
-                tracing::debug!("CRL cache hit for URL: {}", crl_url);
-                return cached_crl.revoked_serials.contains(serial_number);
-            }
+            && !Self::is_crl_cache_expired(&cached_crl)
+        {
+            self.cache_hits.fetch_add(1, Ordering::Relaxed);
+            tracing::debug!("CRL cache hit for URL: {}", crl_url);
+            return cached_crl.revoked_serials.contains(serial_number);
+        }
 
         // No cache hit and no download to prevent circular dependency
-        tracing::debug!("CRL validation skipped for URL: {} (no cached data, download disabled)", crl_url);
+        tracing::debug!(
+            "CRL validation skipped for URL: {} (no cached data, download disabled)",
+            crl_url
+        );
         false // Assume not revoked if we can't check
     }
 
@@ -189,8 +188,12 @@ impl CrlCache {
     fn download_and_parse_crl(_crl_url: &str) -> Result<CrlCacheEntry, TlsError> {
         // CRL download disabled to prevent circular dependency during TLS handshake
         // TLS connections use CRL checking automatically via rustls WebPkiServerVerifier when enabled
-        tracing::debug!("CRL download skipped to prevent circular dependency (using pre-loaded CRLs instead)");
-        Err(TlsError::CrlValidation("CRL download disabled to prevent circular dependency".to_string()))
+        tracing::debug!(
+            "CRL download skipped to prevent circular dependency (using pre-loaded CRLs instead)"
+        );
+        Err(TlsError::CrlValidation(
+            "CRL download disabled to prevent circular dependency".to_string(),
+        ))
     }
 
     #[allow(clippy::cast_sign_loss)]
@@ -212,9 +215,10 @@ impl CrlCache {
                     break;
                 }
                 if in_crl
-                    && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(line) {
-                        der_data.extend(decoded);
-                    }
+                    && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(line)
+                {
+                    der_data.extend(decoded);
+                }
             }
 
             if der_data.is_empty() {
@@ -288,30 +292,37 @@ impl CrlCache {
         let cache = match self.cache.read() {
             Ok(cache) => cache,
             Err(poisoned) => {
-                tracing::warn!("CRL cache read lock poisoned during rustls CRL retrieval, recovering");
+                tracing::warn!(
+                    "CRL cache read lock poisoned during rustls CRL retrieval, recovering"
+                );
                 poisoned.into_inner()
             }
         };
 
         let mut rustls_crls = Vec::new();
         let now = std::time::SystemTime::now();
-        
+
         for (url, entry) in cache.iter() {
             // Check if CRL is still valid
-            let is_expired = entry.next_update
+            let is_expired = entry
+                .next_update
                 .is_some_and(|next_update| now > next_update);
-                
+
             if is_expired {
                 tracing::debug!("Skipping expired CRL from {}", url);
             } else {
                 // Convert DER bytes to rustls CRL format
-                let crl_der = rustls::pki_types::CertificateRevocationListDer::from(entry.crl_der.clone());
+                let crl_der =
+                    rustls::pki_types::CertificateRevocationListDer::from(entry.crl_der.clone());
                 rustls_crls.push(crl_der);
                 tracing::debug!("Added CRL from {} to rustls verifier", url);
             }
         }
 
-        tracing::info!("Loaded {} CRLs for rustls certificate verification", rustls_crls.len());
+        tracing::info!(
+            "Loaded {} CRLs for rustls certificate verification",
+            rustls_crls.len()
+        );
         rustls_crls
     }
 }

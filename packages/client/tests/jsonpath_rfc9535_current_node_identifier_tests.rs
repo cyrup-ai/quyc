@@ -236,7 +236,8 @@ mod current_node_context_tests {
         ];
 
         for (expr, expected_count, _description) in property_access_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -288,7 +289,8 @@ mod current_node_context_tests {
         ];
 
         for (expr, expected_count, _description) in logical_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -414,7 +416,8 @@ mod current_node_context_tests {
         ];
 
         for (expr, expected_count, _description) in type_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -467,7 +470,8 @@ mod current_node_scope_tests {
         for (expr, expected_count, _description) in scope_tests {
             let expected_count = expected_count as usize;
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -517,7 +521,8 @@ mod current_node_scope_tests {
         ];
 
         for (expr, expected_count, _description) in inheritance_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -568,7 +573,8 @@ mod current_node_scope_tests {
         ];
 
         for (expr, _expected_count, _description) in comparison_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(TEST_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -715,7 +721,8 @@ mod deep_nesting_current_node_tests {
         ];
 
         for (expr, expected_count, _description) in complex_nested_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(deep_nested_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -764,7 +771,8 @@ mod deep_nesting_current_node_tests {
         ];
 
         for (expr, expected_count, _description) in performance_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(DEEP_NESTING_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -825,7 +833,8 @@ mod deep_nesting_current_node_tests {
         ];
 
         for (expr, expected_count, _description) in scope_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(scope_test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -876,7 +885,8 @@ mod deep_nesting_current_node_tests {
         ];
 
         for (expr, expected_count, _description) in logical_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(logical_test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -926,7 +936,8 @@ mod deep_nesting_current_node_tests {
         ];
 
         for (expr, expected_count, _description) in function_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(function_test_json);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

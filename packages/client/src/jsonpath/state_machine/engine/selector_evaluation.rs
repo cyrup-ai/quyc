@@ -15,27 +15,26 @@ impl SelectorEvaluator {
         if jsonpath_state.selectors.is_empty() {
             return false;
         }
-        
+
         // Check if we're at the end of the expression
         if jsonpath_state.current_selector_index >= jsonpath_state.max_selector_count {
             return true;
         }
-        
+
         // Get current selector for evaluation
         if jsonpath_state.current_selector_index >= jsonpath_state.selectors.len() {
             return false;
         }
-        
+
         let current_selector = &jsonpath_state.selectors[jsonpath_state.current_selector_index];
-        
+
         // Evaluate current selector based on streaming state
         match current_selector {
-            crate::jsonpath::ast::JsonSelector::Root => {
-                jsonpath_state.current_depth == 0
-            }
+            crate::jsonpath::ast::JsonSelector::Root => jsonpath_state.current_depth == 0,
             crate::jsonpath::ast::JsonSelector::RecursiveDescent => {
                 // Recursive descent matches at any depth when active
-                jsonpath_state.in_recursive_descent || Self::should_activate_recursive_descent(jsonpath_state)
+                jsonpath_state.in_recursive_descent
+                    || Self::should_activate_recursive_descent(jsonpath_state)
             }
             crate::jsonpath::ast::JsonSelector::Wildcard => {
                 // Wildcard matches if we have navigation frames indicating structure
@@ -56,7 +55,9 @@ impl SelectorEvaluator {
             crate::jsonpath::ast::JsonSelector::Slice { start, end, step } => {
                 // Check if we're in an array context and index falls within slice
                 jsonpath_state.path_breadcrumbs.iter().any(|frame| {
-                    if let crate::jsonpath::deserializer::core::types::PathSegment::ArrayIndex(i) = frame.segment {
+                    if let crate::jsonpath::deserializer::core::types::PathSegment::ArrayIndex(i) =
+                        frame.segment
+                    {
                         Self::index_matches_slice(i, *start, *end, *step)
                     } else {
                         false
@@ -76,34 +77,41 @@ impl SelectorEvaluator {
             }
         }
     }
-    
+
     /// Check if recursive descent should be activated at current position
     pub fn should_activate_recursive_descent(jsonpath_state: &StreamingJsonPathState) -> bool {
         // Recursive descent activates when we encounter the recursive descent operator
         // and we're navigating through nested structures
-        jsonpath_state.current_depth > 0 && 
-        jsonpath_state.selectors.iter().any(|sel| {
-            matches!(sel, crate::jsonpath::ast::JsonSelector::RecursiveDescent)
-        })
+        jsonpath_state.current_depth > 0
+            && jsonpath_state
+                .selectors
+                .iter()
+                .any(|sel| matches!(sel, crate::jsonpath::ast::JsonSelector::RecursiveDescent))
     }
-    
+
     /// Check if array index matches slice criteria
-    pub fn index_matches_slice(index: usize, start: Option<i64>, end: Option<i64>, step: Option<i64>) -> bool {
+    pub fn index_matches_slice(
+        index: usize,
+        start: Option<i64>,
+        end: Option<i64>,
+        step: Option<i64>,
+    ) -> bool {
         let step = usize::try_from(step.unwrap_or(1).max(1)).unwrap_or(1); // Ensure positive step
         let index = i64::try_from(index).unwrap_or(i64::MAX);
-        
+
         // Handle start boundary
         let start_bound = start.unwrap_or(0);
         if index < start_bound {
             return false;
         }
-        
+
         // Handle end boundary
         if let Some(end_bound) = end
-            && index >= end_bound {
-                return false;
-            }
-        
+            && index >= end_bound
+        {
+            return false;
+        }
+
         // Check step alignment
         if step > 1 {
             // Use safe conversion to avoid truncation
@@ -114,9 +122,12 @@ impl SelectorEvaluator {
             true
         }
     }
-    
+
     /// Evaluate a single selector against current streaming state
-    pub fn evaluate_single_selector(selector: &crate::jsonpath::ast::JsonSelector, jsonpath_state: &StreamingJsonPathState) -> bool {
+    pub fn evaluate_single_selector(
+        selector: &crate::jsonpath::ast::JsonSelector,
+        jsonpath_state: &StreamingJsonPathState,
+    ) -> bool {
         match selector {
             crate::jsonpath::ast::JsonSelector::Child { name, .. } => {
                 jsonpath_state.path_breadcrumbs.iter().any(|frame| {

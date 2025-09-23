@@ -1,20 +1,14 @@
 // Core types and state management
-pub mod state;
 pub mod evaluation;
-pub mod processing;
 pub mod iterator;
 pub mod parser;
+pub mod processing;
+pub mod state;
 
 // Re-export core types
 pub use state::{
-    DeserializerState,
-    StreamingJsonPathState,
-    RecursiveDescentFrame,
-    PathNavigationFrame,
-    PathSegment,
-    StreamingStats,
-    ProcessingStats,
-    SelectorAdvanceResult,
+    DeserializerState, PathNavigationFrame, PathSegment, ProcessingStats, RecursiveDescentFrame,
+    SelectorAdvanceResult, StreamingJsonPathState, StreamingStats,
 };
 
 // Re-export processing types

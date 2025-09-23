@@ -16,19 +16,19 @@ pub struct Matcher {
 
 impl Matcher {
     /// Create new matcher with patterns
-    #[must_use] 
+    #[must_use]
     pub fn new(patterns: Vec<String>) -> Self {
         Self { patterns }
     }
 
     /// Create builder for matcher configuration
-    #[must_use] 
+    #[must_use]
     pub fn builder() -> super::builder::MatcherBuilder {
         super::builder::MatcherBuilder::new()
     }
 
     /// Create matcher from system environment variables
-    #[must_use] 
+    #[must_use]
     pub fn from_system() -> Self {
         // Read system proxy settings from environment variables
         let no_proxy = std::env::var("NO_PROXY")

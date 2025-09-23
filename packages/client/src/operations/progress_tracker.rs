@@ -1,8 +1,8 @@
 //! Progress tracking for partitioned downloads with speed calculations
 
+use dashmap::DashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use dashmap::DashMap;
 
 /// Track and report download progress across partitions
 pub struct ProgressTracker {
@@ -20,7 +20,7 @@ pub struct ProgressTracker {
 
 impl ProgressTracker {
     /// Create a new progress tracker
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         let now = Instant::now();
         Self {
@@ -35,14 +35,18 @@ impl ProgressTracker {
     /// Update progress for a specific partition
     pub fn update_partition_progress(&self, partition_id: u8, bytes_downloaded: u64) {
         // Update partition-specific progress
-        let old_value = self.partition_progress
+        let old_value = self
+            .partition_progress
             .entry(partition_id)
             .or_insert_with(|| AtomicU64::new(0))
             .swap(bytes_downloaded, Ordering::Relaxed);
 
         // Update total progress (add difference)
         let difference = bytes_downloaded.saturating_sub(old_value);
-        let new_total = self.total_downloaded.fetch_add(difference, Ordering::Relaxed) + difference;
+        let new_total = self
+            .total_downloaded
+            .fetch_add(difference, Ordering::Relaxed)
+            + difference;
 
         // Update download speed
         self.update_speed(new_total);
@@ -99,7 +103,7 @@ impl ProgressTracker {
         if let Some(total) = total_size {
             let downloaded = self.total_downloaded.load(Ordering::Relaxed);
             let speed = self.current_speed.load(Ordering::Relaxed);
-            
+
             if speed > 0 && downloaded < total {
                 let remaining_bytes = total - downloaded;
                 let remaining_seconds = remaining_bytes / speed;
@@ -117,7 +121,7 @@ impl ProgressTracker {
         let now = Instant::now();
         if let Ok(mut last_update) = self.last_update.lock() {
             let time_diff = now.duration_since(*last_update);
-            
+
             // Only update speed if enough time has passed (avoid division by zero)
             if time_diff.as_millis() > 100 {
                 let elapsed = self.start_time.elapsed();
@@ -135,7 +139,7 @@ impl ProgressTracker {
         let downloaded = self.total_downloaded.load(Ordering::Relaxed);
         let speed = self.current_speed.load(Ordering::Relaxed);
         let elapsed = self.elapsed_time();
-        
+
         if let Some(total) = total_size {
             // Precision loss is acceptable for percentage calculations
             #[allow(clippy::cast_precision_loss)]
@@ -162,10 +166,11 @@ impl ProgressTracker {
     pub fn is_complete(&self, expected_partitions: &[u8], partition_sizes: &[(u8, u64)]) -> bool {
         for &partition_id in expected_partitions {
             let downloaded = self.partition_progress(partition_id);
-            let expected = partition_sizes.iter()
+            let expected = partition_sizes
+                .iter()
                 .find(|(id, _)| *id == partition_id)
                 .map_or(0, |(_, size)| *size);
-            
+
             if downloaded < expected {
                 return false;
             }
@@ -187,12 +192,12 @@ fn format_bytes(bytes: u64) -> String {
     #[allow(clippy::cast_precision_loss)]
     let mut size = bytes as f64;
     let mut unit_index = 0;
-    
+
     while size >= 1024.0 && unit_index < UNITS.len() - 1 {
         size /= 1024.0;
         unit_index += 1;
     }
-    
+
     if unit_index == 0 {
         format!("{} {}", bytes, UNITS[unit_index])
     } else {
@@ -226,7 +231,7 @@ impl ProgressEvent {
     pub fn from_tracker(tracker: &ProgressTracker, total_size: Option<u64>) -> Self {
         let total_downloaded = tracker.total_downloaded();
         let percentage = tracker.progress_percentage(total_size);
-        
+
         Self {
             total_downloaded,
             total_size,

@@ -6,15 +6,11 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use ystream::{AsyncStream, emit};
-use hickory_resolver::{
-    ResolveError,
-    lookup_ip::LookupIpIntoIter,
-    TokioResolver,
-};
+use hickory_resolver::{ResolveError, TokioResolver, lookup_ip::LookupIpIntoIter};
 use once_cell::sync::OnceCell;
+use ystream::{AsyncStream, emit};
 
-use super::{Name, Resolve, DnsResult};
+use super::{DnsResult, Name, Resolve};
 
 /// Iterator wrapper for hickory DNS results
 pub struct SocketAddrs {
@@ -35,8 +31,6 @@ pub(crate) struct HickoryDnsResolver {
     /// Since we use async resolver, we delay the actual construction.
     state: Arc<OnceCell<TokioResolver>>,
 }
-
-
 
 #[derive(Debug)]
 struct HickoryDnsSystemConfError(ResolveError);
@@ -63,7 +57,8 @@ impl Resolve for HickoryDnsResolver {
                 // Perform async DNS lookup
                 match resolver_instance.lookup_ip(hostname.as_str()).await {
                     Ok(lookup) => {
-                        let socket_addrs: Vec<SocketAddr> = lookup.into_iter()
+                        let socket_addrs: Vec<SocketAddr> = lookup
+                            .into_iter()
                             .map(|ip_addr| SocketAddr::new(ip_addr, 0))
                             .collect();
                         let dns_result = DnsResult::from_vec(socket_addrs);
@@ -87,15 +82,12 @@ impl Resolve for HickoryDnsResolver {
     }
 }
 
-
-
 /// Create a new async resolver with the default configuration,
 /// which reads from `/etc/resolve.conf`. The options are
 /// overridden to look up for both IPv4 and IPv6 addresses
 /// to work with "happy eyeballs" algorithm.
 fn new_resolver() -> Result<TokioResolver, HickoryDnsSystemConfError> {
-    let builder = TokioResolver::builder_tokio()
-        .map_err(HickoryDnsSystemConfError)?;
+    let builder = TokioResolver::builder_tokio().map_err(HickoryDnsSystemConfError)?;
     Ok(builder.build())
 }
 

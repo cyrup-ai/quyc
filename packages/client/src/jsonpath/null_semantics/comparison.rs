@@ -14,10 +14,7 @@ pub struct Comparison;
 impl Comparison {
     /// Evaluate existence filter with null vs missing distinction
     #[inline]
-    pub fn evaluate_existence_filter(
-        context: &JsonValue,
-        property_path: &[String],
-    ) -> bool {
+    pub fn evaluate_existence_filter(context: &JsonValue, property_path: &[String]) -> bool {
         evaluate_existence_filter_impl(context, property_path)
     }
 
@@ -39,7 +36,7 @@ impl Comparison {
 pub fn is_present(result: &PropertyAccessResult) -> bool {
     match result {
         PropertyAccessResult::NullValue | PropertyAccessResult::Value(_) => true, // null and non-null values are present
-        PropertyAccessResult::Missing => false,  // missing is not present
+        PropertyAccessResult::Missing => false, // missing is not present
     }
 }
 
@@ -64,15 +61,16 @@ pub fn compare_with_null_semantics(
 ) -> bool {
     match (left, right) {
         // Both null values, both missing, or null values equal to JsonValue::Null - considered equal
-        (PropertyAccessResult::NullValue |
-        PropertyAccessResult::Value(JsonValue::Null), PropertyAccessResult::NullValue)
-        | (PropertyAccessResult::Missing, PropertyAccessResult::Missing) |
-        (PropertyAccessResult::NullValue,
-        PropertyAccessResult::Value(JsonValue::Null)) => true,
+        (
+            PropertyAccessResult::NullValue | PropertyAccessResult::Value(JsonValue::Null),
+            PropertyAccessResult::NullValue,
+        )
+        | (PropertyAccessResult::Missing, PropertyAccessResult::Missing)
+        | (PropertyAccessResult::NullValue, PropertyAccessResult::Value(JsonValue::Null)) => true,
 
         // Value comparisons
         (PropertyAccessResult::Value(a), PropertyAccessResult::Value(b)) => a == b,
-        
+
         // All other combinations are different (including null vs missing)
         _ => false,
     }
@@ -126,9 +124,7 @@ pub fn validate_implementation() -> JsonPathResult<()> {
         if result != expected {
             return Err(invalid_expression_error(
                 "",
-                format!(
-                    "null semantics validation failed: expected {expected:?}, got {result:?}"
-                ),
+                format!("null semantics validation failed: expected {expected:?}, got {result:?}"),
                 None,
             ));
         }

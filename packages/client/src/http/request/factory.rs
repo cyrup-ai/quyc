@@ -4,8 +4,8 @@
 //! with common methods (GET, POST, PUT, DELETE, etc.). Each method handles URL
 //! validation gracefully with error state tracking.
 
-use std::time::Duration;
 use http::{HeaderMap, Method, Version};
+use std::time::Duration;
 use url::Url;
 
 use super::types::{HttpRequest, RequestBody};
@@ -14,7 +14,7 @@ use super::url_utils::create_safe_url;
 impl HttpRequest {
     /// Creates a new `HttpRequest`
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(
         method: Method,
         url: Url,
@@ -52,8 +52,8 @@ impl HttpRequest {
     /// Create GET request
     #[inline]
     pub fn get<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::GET, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::GET, parsed_url, None, None, None)
         } else {
             // Create a request with error state - use safe dummy URL
             let dummy_url = create_safe_url("http://invalid.localhost/");
@@ -66,8 +66,8 @@ impl HttpRequest {
     /// Create POST request
     #[inline]
     pub fn post<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::POST, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::POST, parsed_url, None, None, None)
         } else {
             let dummy_url = create_safe_url("http://invalid.localhost/");
             let mut request = Self::new(Method::POST, dummy_url, None, None, None);
@@ -79,8 +79,8 @@ impl HttpRequest {
     /// Create PUT request
     #[inline]
     pub fn put<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::PUT, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::PUT, parsed_url, None, None, None)
         } else {
             let dummy_url = create_safe_url("http://invalid.localhost/");
             let mut request = Self::new(Method::PUT, dummy_url, None, None, None);
@@ -92,8 +92,8 @@ impl HttpRequest {
     /// Create DELETE request
     #[inline]
     pub fn delete<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::DELETE, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::DELETE, parsed_url, None, None, None)
         } else {
             let dummy_url = create_safe_url("http://invalid.localhost/");
             let mut request = Self::new(Method::DELETE, dummy_url, None, None, None);
@@ -105,8 +105,8 @@ impl HttpRequest {
     /// Create PATCH request
     #[inline]
     pub fn patch<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::PATCH, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::PATCH, parsed_url, None, None, None)
         } else {
             let dummy_url = create_safe_url("http://invalid.localhost/");
             let mut request = Self::new(Method::PATCH, dummy_url, None, None, None);
@@ -118,8 +118,8 @@ impl HttpRequest {
     /// Create HEAD request
     #[inline]
     pub fn head<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::HEAD, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::HEAD, parsed_url, None, None, None)
         } else {
             let dummy_url = create_safe_url("http://invalid.localhost/");
             let mut request = Self::new(Method::HEAD, dummy_url, None, None, None);
@@ -131,8 +131,8 @@ impl HttpRequest {
     /// Create OPTIONS request
     #[inline]
     pub fn options<U: TryInto<Url>>(url: U) -> Self {
-        if let Ok(parsed_url) = url.try_into() { 
-            Self::new(Method::OPTIONS, parsed_url, None, None, None) 
+        if let Ok(parsed_url) = url.try_into() {
+            Self::new(Method::OPTIONS, parsed_url, None, None, None)
         } else {
             let dummy_url = create_safe_url("http://invalid.localhost/");
             let mut request = Self::new(Method::OPTIONS, dummy_url, None, None, None);
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn test_all_methods() {
         let url = Url::parse("https://example.com").unwrap();
-        
+
         assert_eq!(HttpRequest::get(url.clone()).method(), &Method::GET);
         assert_eq!(HttpRequest::post(url.clone()).method(), &Method::POST);
         assert_eq!(HttpRequest::put(url.clone()).method(), &Method::PUT);

@@ -392,7 +392,8 @@ mod boundary_condition_tests {
 
             // Test execution with boundary conditions
             let test_data = create_complex_nested_data(5, 3);
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(test_data);
 
             let start_time = Instant::now();
@@ -486,7 +487,8 @@ mod boundary_condition_tests {
                 );
 
                 // Test execution
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(ADVANCED_FEATURES_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -537,7 +539,8 @@ mod performance_regression_tests {
         ];
 
         for (expr, _description) in performance_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(ADVANCED_FEATURES_JSON);
 
             let start_time = Instant::now();
@@ -592,7 +595,8 @@ mod performance_regression_tests {
             let json_data = format!(r#"{{"test_array": {}}}"#, large_array);
 
             let expr = "$.test_array[?@.value > 100]";
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
 
             let start_time = Instant::now();
@@ -636,7 +640,8 @@ mod performance_regression_tests {
             // Use moderately complex data
             let complex_data = create_complex_nested_data(4, 4);
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(complex_data);
 
             let start_time = Instant::now();
@@ -734,7 +739,8 @@ mod edge_case_validation_tests {
                 expr
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(ADVANCED_FEATURES_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -759,7 +765,8 @@ mod edge_case_validation_tests {
         for i in 1..=5 {
             let _test_data = format!(r#"{{"test": "run{}", "value": {}}}"#, i, i);
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(reuse_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(reuse_expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(ADVANCED_FEATURES_JSON); // Use consistent data
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -781,7 +788,8 @@ mod edge_case_validation_tests {
         let expr = "$..*";
 
         for (malformed_json, _description) in malformed_inputs {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(malformed_json);
 
             let start_time = Instant::now();

@@ -126,7 +126,8 @@ mod large_dataset_tests {
         for (expr, _description) in test_cases {
             let start_time = Instant::now();
 
-            let mut stream = JsonArrayStream::<String>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<String>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -193,7 +194,8 @@ mod large_dataset_tests {
         for (expr, _description) in filter_cases {
             let start_time = Instant::now();
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -272,7 +274,8 @@ mod large_dataset_tests {
         for (expr, _description) in descendant_cases {
             let start_time = Instant::now();
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -311,7 +314,8 @@ mod large_dataset_tests {
             let start_time = Instant::now();
 
             // Test streaming behavior - should not load entire result set into memory
-            let mut stream = JsonArrayStream::<serde_json::Value>::new("$.catalog.items[*]").expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new("$.catalog.items[*]")
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let mut count = 0;
@@ -422,7 +426,8 @@ mod complex_query_tests {
             for (expr, query_desc) in complex_queries {
                 let start_time = Instant::now();
 
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data.clone());
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -478,7 +483,8 @@ mod complex_query_tests {
         for (expr, _description) in complexity_levels {
             let start_time = Instant::now();
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -569,7 +575,8 @@ mod streaming_tests {
 
         let start_time = Instant::now();
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.catalog.items[?@.active]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.catalog.items[?@.active]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let mut totalresults = 0;
 
@@ -619,7 +626,8 @@ mod streaming_tests {
         let dataset = generate_large_dataset(1_000);
         let json_data = serde_json::to_string(&dataset).expect("Valid JSON serialization");
 
-        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.catalog.items[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<serde_json::Value>::new("$.catalog.items[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
         let start_time = Instant::now();
@@ -688,7 +696,8 @@ mod streaming_tests {
 
         let start_time = Instant::now();
 
-        let mut stream = JsonArrayStream::<String>::new("$.data.strings[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<String>::new("$.data.strings[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let chunk = Bytes::from(json_data);
 
@@ -751,7 +760,8 @@ mod resource_limit_tests {
                 });
 
                 let json_data = serde_json::to_string(&nested_data).expect("Valid JSON");
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(&deep_query).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(&deep_query)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let chunk = Bytes::from(json_data);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -783,7 +793,8 @@ mod resource_limit_tests {
                     let data = serde_json::json!({"items": [1, 2, 3]});
                     let json_data = serde_json::to_string(&data).expect("Valid JSON");
 
-                    let mut stream = JsonArrayStream::<i32>::new(&query).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<i32>::new(&query)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data);
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -839,7 +850,8 @@ mod resource_limit_tests {
                 });
 
                 let json_data = serde_json::to_string(&data).expect("Valid JSON");
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(&complex_filter).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(&complex_filter)
+                    .expect("Valid JSONPath expression should compile successfully");
 
                 let execution_start = Instant::now();
                 let chunk = Bytes::from(json_data);
@@ -894,7 +906,8 @@ mod resource_limit_tests {
                 thread::spawn(move || {
                     let thread_start = Instant::now();
 
-                    let mut stream = JsonArrayStream::<serde_json::Value>::new(&query).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<serde_json::Value>::new(&query)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from((*json_data).clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);

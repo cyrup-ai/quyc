@@ -15,8 +15,10 @@ impl AtomicProtocolSupport {
         self.is_supported.store(true, Ordering::Relaxed);
         self.is_known.store(true, Ordering::Relaxed);
         self.success_count.fetch_add(1, Ordering::Relaxed);
-        self.last_success.store(current_timestamp_nanos(), Ordering::Relaxed);
-        self.last_attempt.store(current_timestamp_nanos(), Ordering::Relaxed);
+        self.last_success
+            .store(current_timestamp_nanos(), Ordering::Relaxed);
+        self.last_attempt
+            .store(current_timestamp_nanos(), Ordering::Relaxed);
     }
 
     /// Mark protocol as not supported
@@ -24,7 +26,8 @@ impl AtomicProtocolSupport {
         self.is_supported.store(false, Ordering::Relaxed);
         self.is_known.store(true, Ordering::Relaxed);
         self.failure_count.fetch_add(1, Ordering::Relaxed);
-        self.last_attempt.store(current_timestamp_nanos(), Ordering::Relaxed);
+        self.last_attempt
+            .store(current_timestamp_nanos(), Ordering::Relaxed);
     }
 
     /// Check if protocol is known to be supported
@@ -48,11 +51,11 @@ impl AtomicProtocolSupport {
         } else {
             // Use safe precision-aware success rate calculation
             let precision_threshold = if usize::BITS >= 64 {
-                1usize << 53  // For 64-bit platforms
+                1usize << 53 // For 64-bit platforms
             } else {
-                usize::MAX / 2  // For 32-bit platforms, use safe threshold
+                usize::MAX / 2 // For 32-bit platforms, use safe threshold
             };
-            
+
             if successes > precision_threshold || total > precision_threshold {
                 // For very large success counts, use high-precision integer calculation
                 let success_rate_scaled = (successes as u128 * 1_000_000_000) / (total as u128);

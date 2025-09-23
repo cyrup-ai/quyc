@@ -38,7 +38,8 @@ fn test_index_path() {
         .expect("Failed to create child index path for index 0");
     assert_eq!(index_path.as_str(), "$['items'][0]");
     assert_eq!(index_path.depth(), 2);
-}#[test]
+}
+#[test]
 fn test_complex_path() {
     let root = NormalizedPath::root();
     let complex = root
@@ -57,9 +58,8 @@ fn test_complex_path() {
 
 #[test]
 fn test_parse_normalized_path() {
-    let parsed =
-        NormalizedPathProcessor::parse_normalized_path("$['store']['book'][0]['title']")
-            .expect("Failed to parse normalized path expression");
+    let parsed = NormalizedPathProcessor::parse_normalized_path("$['store']['book'][0]['title']")
+        .expect("Failed to parse normalized path expression");
     assert_eq!(parsed.as_str(), "$['store']['book'][0]['title']");
     assert_eq!(parsed.depth(), 4);
 }

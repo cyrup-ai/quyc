@@ -45,11 +45,11 @@ impl TimeoutConfig {
             keepalive_timeout: Some(Duration::from_secs(15)),
         }
     }
-    
+
     /// Validate timeout configuration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if:
     /// - `request_timeout` is zero
     /// - `connect_timeout` is zero
@@ -58,11 +58,11 @@ impl TimeoutConfig {
         if self.request_timeout.is_zero() {
             return Err("request_timeout cannot be zero".to_string());
         }
-        
+
         if self.connect_timeout.is_zero() {
             return Err("connect_timeout cannot be zero".to_string());
         }
-        
+
         Ok(())
     }
 }
@@ -72,22 +72,22 @@ impl TimeoutConfigProvider for TimeoutConfig {
     fn request_timeout(&self) -> Duration {
         self.request_timeout
     }
-    
+
     #[inline]
     fn connect_timeout(&self) -> Duration {
         self.connect_timeout
     }
-    
+
     #[inline]
     fn dns_timeout(&self) -> Duration {
         self.dns_timeout
     }
-    
+
     #[inline]
     fn idle_timeout(&self) -> Duration {
         self.idle_timeout
     }
-    
+
     #[inline]
     fn keepalive_timeout(&self) -> Option<Duration> {
         self.keepalive_timeout
@@ -100,30 +100,29 @@ pub struct StaticTimeoutConfig<
     const CONNECT_TIMEOUT_MS: u64 = 10000,
 >;
 
-impl<
-    const REQUEST_TIMEOUT_MS: u64,
-    const CONNECT_TIMEOUT_MS: u64,
-> TimeoutConfigProvider for StaticTimeoutConfig<REQUEST_TIMEOUT_MS, CONNECT_TIMEOUT_MS> {
+impl<const REQUEST_TIMEOUT_MS: u64, const CONNECT_TIMEOUT_MS: u64> TimeoutConfigProvider
+    for StaticTimeoutConfig<REQUEST_TIMEOUT_MS, CONNECT_TIMEOUT_MS>
+{
     #[inline]
     fn request_timeout(&self) -> Duration {
         Duration::from_millis(REQUEST_TIMEOUT_MS)
     }
-    
+
     #[inline]
     fn connect_timeout(&self) -> Duration {
         Duration::from_millis(CONNECT_TIMEOUT_MS)
     }
-    
+
     #[inline]
     fn dns_timeout(&self) -> Duration {
         Duration::from_millis(5000)
     }
-    
+
     #[inline]
     fn idle_timeout(&self) -> Duration {
         Duration::from_millis(300_000)
     }
-    
+
     #[inline]
     fn keepalive_timeout(&self) -> Option<Duration> {
         Some(Duration::from_millis(60000))

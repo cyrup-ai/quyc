@@ -1,5 +1,5 @@
-use quyc_client::jsonpath::expression::JsonPathExpression;
 use quyc_client::jsonpath::ast::JsonSelector;
+use quyc_client::jsonpath::expression::JsonPathExpression;
 
 #[test]
 fn test_module_integration() {

@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use tokio::net::TcpStream;
 
 use super::connection::ConnectionTrait;
-use crate::tls::{TlsManager, TlsError};
+use crate::tls::{TlsError, TlsManager};
 
 /// Enterprise TLS connection implementation using `TlsManager`
 ///
@@ -28,7 +28,7 @@ impl TlsConnection {
     pub fn new(stream: tokio_rustls::client::TlsStream<TcpStream>) -> Self {
         Self { stream }
     }
-    
+
     /// Create TLS connection using enterprise `TlsManager`
     ///
     /// This is the proper way to establish TLS connections, using the full
@@ -103,7 +103,7 @@ impl ConnectionTrait for TlsConnection {
     }
 
     fn local_addr(&self) -> std::io::Result<SocketAddr> {
-        // Get the underlying TCP stream from the TLS stream  
+        // Get the underlying TCP stream from the TLS stream
         self.stream.get_ref().0.local_addr()
     }
 

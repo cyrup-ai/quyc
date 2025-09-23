@@ -37,7 +37,7 @@ pub struct NormalizedPathProcessor;
 impl NormalizedPath {
     /// Create a root normalized path ($)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn root() -> Self {
         Self {
             segments: vec![PathSegment::Root],
@@ -47,28 +47,28 @@ impl NormalizedPath {
 
     /// Get the canonical string representation
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.normalized_string
     }
 
     /// Get the path segments
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn segments(&self) -> &[PathSegment] {
         &self.segments
     }
 
     /// Check if this is the root path ($)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_root(&self) -> bool {
         self.segments.len() == 1 && matches!(self.segments[0], PathSegment::Root)
     }
 
     /// Get the depth of this path (number of non-root segments)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn depth(&self) -> usize {
         self.segments.len().saturating_sub(1)
     }

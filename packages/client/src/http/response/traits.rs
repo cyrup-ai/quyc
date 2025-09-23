@@ -3,15 +3,15 @@
 //! This module contains all trait implementations for `HttpResponse` and related types,
 //! including `MessageChunk` implementations and Default traits.
 
-use std::sync::atomic::AtomicU16;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicU16;
 use std::time::Instant;
 
 use bytes::Bytes;
-use ystream::AsyncStream;
 use http::{HeaderName, HeaderValue, StatusCode, Version};
+use ystream::AsyncStream;
 
-use super::types::{HttpResponse, HttpStatus, HttpHeader, HttpBodyChunk, HttpChunk};
+use super::types::{HttpBodyChunk, HttpChunk, HttpHeader, HttpResponse, HttpStatus};
 
 impl ystream::prelude::MessageChunk for HttpResponse {
     fn bad_chunk(_error: String) -> Self {
@@ -34,13 +34,15 @@ impl ystream::prelude::MessageChunk for HttpResponse {
     }
 
     fn is_error(&self) -> bool {
-        self.status_code().is_some_and(|s| s.is_client_error() || s.is_server_error())
+        self.status_code()
+            .is_some_and(|s| s.is_client_error() || s.is_server_error())
     }
 
     fn error(&self) -> Option<&str> {
         if self.is_error() {
-            let status_code = StatusCode::from_u16(self.status.load(std::sync::atomic::Ordering::Relaxed))
-                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            let status_code =
+                StatusCode::from_u16(self.status.load(std::sync::atomic::Ordering::Relaxed))
+                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
             Some(status_code.canonical_reason().unwrap_or("Unknown Error"))
         } else {
             None

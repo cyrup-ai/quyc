@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 
-use ystream::prelude::*;
 use quiche::Config;
+use ystream::prelude::*;
 
 use super::connection::{Connection, ConnectionManager};
 use crate::protocols::frames::FrameChunk;
@@ -79,7 +79,7 @@ impl Clone for TransportConfig {
 impl TransportManager {
     /// Create new transport manager
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn new(default_transport: TransportType) -> Self {
         Self {
             connection_manager: ConnectionManager::new(),
@@ -120,17 +120,37 @@ impl TransportManager {
     ) -> AsyncStream<Connection, 1024> {
         AsyncStream::with_channel(move |sender| {
             // Determine appropriate local address for binding
-            let local_addr = if remote_addr.is_ipv4() { "0.0.0.0:0".parse().map_err(|e| {
-                log::error!("Failed to parse IPv4 local address: {e}");
-                e
-            }).unwrap_or_else(|_| std::net::SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0)) } else { "[::]:0".parse().map_err(|e| {
-                log::error!("Failed to parse IPv6 local address: {e}");
-                e
-            }).unwrap_or_else(|_| std::net::SocketAddr::new(std::net::IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED), 0)) };
-            
+            let local_addr = if remote_addr.is_ipv4() {
+                "0.0.0.0:0"
+                    .parse()
+                    .map_err(|e| {
+                        log::error!("Failed to parse IPv4 local address: {e}");
+                        e
+                    })
+                    .unwrap_or_else(|_| {
+                        std::net::SocketAddr::new(
+                            std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+                            0,
+                        )
+                    })
+            } else {
+                "[::]:0"
+                    .parse()
+                    .map_err(|e| {
+                        log::error!("Failed to parse IPv6 local address: {e}");
+                        e
+                    })
+                    .unwrap_or_else(|_| {
+                        std::net::SocketAddr::new(
+                            std::net::IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED),
+                            0,
+                        )
+                    })
+            };
+
             // Step 1: Attempt QUIC/H3 connection using existing working method
             let h3_result = Ok(Connection::new_h3_with_addr(local_addr, remote_addr));
-            
+
             let h3_error = match h3_result {
                 Ok(h3_conn) => {
                     emit!(sender, h3_conn);
@@ -145,18 +165,22 @@ impl TransportManager {
                     h3_error
                 }
             };
-            
+
             // Step 2: Fallback to H2 using existing working method
-            let h2_result: Result<Connection, String> = Ok(Connection::new_h2_with_addr(local_addr, remote_addr));
-            
+            let h2_result: Result<Connection, String> =
+                Ok(Connection::new_h2_with_addr(local_addr, remote_addr));
+
             match h2_result {
                 Ok(h2_conn) => {
                     emit!(sender, h2_conn);
                 }
                 Err(h2_error) => {
-                    emit!(sender, Connection::bad_chunk(
-                        format!("All protocols failed. H3: {h3_error}, H2: {h2_error}")
-                    ));
+                    emit!(
+                        sender,
+                        Connection::bad_chunk(format!(
+                            "All protocols failed. H3: {h3_error}, H2: {h2_error}"
+                        ))
+                    );
                 }
             }
         })
@@ -164,7 +188,7 @@ impl TransportManager {
 
     /// Get connection by ID (delegates to canonical `ConnectionManager`)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn get_connection(&self, id: &str) -> Option<&Connection> {
         self.connection_manager.get_connection(id)
     }
@@ -183,7 +207,7 @@ impl TransportManager {
     }
 
     /// Get transport statistics
-    #[must_use] 
+    #[must_use]
     pub fn transport_stats(&self) -> TransportStats {
         let conn_stats = self.connection_manager.stats();
         TransportStats {
@@ -226,7 +250,8 @@ impl Default for TransportConnection {
             transport_type: TransportType::Auto,
             connection: Connection::default(),
             // SECURITY: Handle hardcoded address parsing gracefully to prevent panics
-            remote_addr: "0.0.0.0:0".parse()
+            remote_addr: "0.0.0.0:0"
+                .parse()
                 .unwrap_or_else(|_| std::net::SocketAddr::from(([0, 0, 0, 0], 0))),
             config: TransportConfig::default(),
         }
@@ -240,7 +265,8 @@ impl MessageChunk for TransportConnection {
             transport_type: TransportType::Auto,
             connection: Connection::bad_chunk(error),
             // SECURITY: Handle hardcoded address parsing gracefully to prevent panics
-            remote_addr: "0.0.0.0:0".parse()
+            remote_addr: "0.0.0.0:0"
+                .parse()
                 .unwrap_or_else(|_| std::net::SocketAddr::from(([0, 0, 0, 0], 0))),
             config: TransportConfig::default(),
         }
@@ -319,10 +345,10 @@ impl TransportConnection {
 
 /// Transport layer utilities
 pub mod utils {
-    use super::{TransportType, Config};
+    use super::{Config, TransportType};
 
     /// Detect optimal transport type based on server capabilities
-    #[must_use] 
+    #[must_use]
     pub fn detect_transport_type(server_capabilities: &[&str]) -> TransportType {
         if server_capabilities.contains(&"h3") {
             TransportType::H3
@@ -354,7 +380,7 @@ pub mod utils {
                 return Err("QUICHE initialization failed - HTTP/3 unavailable".to_string());
             }
         };
-        
+
         if let Err(e) = config.set_application_protos(&[b"h3"]) {
             tracing::error!(
                 target: "quyc::protocols::transport",
@@ -381,7 +407,7 @@ pub struct TransportFactory;
 
 impl TransportFactory {
     /// Create transport connection with automatic type detection
-    #[must_use] 
+    #[must_use]
     pub fn create_auto_connection(
         connection_id: String,
         remote_addr: SocketAddr,
@@ -396,13 +422,19 @@ impl TransportFactory {
         AsyncStream::with_channel(move |sender| {
             let connection = match transport_type {
                 TransportType::H2 => match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-                    (Ok(local_addr), Ok(remote_addr)) => Connection::new_h2_with_addr(local_addr, remote_addr),
+                    (Ok(local_addr), Ok(remote_addr)) => {
+                        Connection::new_h2_with_addr(local_addr, remote_addr)
+                    }
                     _ => Connection::Error("Failed to parse localhost address".to_string()),
                 },
-                TransportType::H3 | TransportType::Auto => match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-                    (Ok(local_addr), Ok(remote_addr)) => Connection::new_h3_with_addr(local_addr, remote_addr),
-                    _ => Connection::Error("Failed to parse localhost address".to_string()),
-                }, // H3 or default to H3
+                TransportType::H3 | TransportType::Auto => {
+                    match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
+                        (Ok(local_addr), Ok(remote_addr)) => {
+                            Connection::new_h3_with_addr(local_addr, remote_addr)
+                        }
+                        _ => Connection::Error("Failed to parse localhost address".to_string()),
+                    }
+                } // H3 or default to H3
             };
 
             let transport_conn = TransportConnection::new(
@@ -418,14 +450,16 @@ impl TransportFactory {
     }
 
     /// Create H2-specific transport connection
-    #[must_use] 
+    #[must_use]
     pub fn create_h2_connection(
         connection_id: String,
         remote_addr: SocketAddr,
     ) -> AsyncStream<TransportConnection, 1024> {
         AsyncStream::with_channel(move |sender| {
             let connection = match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-                (Ok(local_addr), Ok(remote_addr)) => Connection::new_h2_with_addr(local_addr, remote_addr),
+                (Ok(local_addr), Ok(remote_addr)) => {
+                    Connection::new_h2_with_addr(local_addr, remote_addr)
+                }
                 _ => Connection::Error("Failed to parse localhost address".to_string()),
             };
             let config = TransportConfig {
@@ -446,14 +480,16 @@ impl TransportFactory {
     }
 
     /// Create H3-specific transport connection
-    #[must_use] 
+    #[must_use]
     pub fn create_h3_connection(
         connection_id: String,
         remote_addr: SocketAddr,
     ) -> AsyncStream<TransportConnection, 1024> {
         AsyncStream::with_channel(move |sender| {
             let connection = match ("127.0.0.1:0".parse(), "127.0.0.1:0".parse()) {
-                (Ok(local_addr), Ok(remote_addr)) => Connection::new_h3_with_addr(local_addr, remote_addr),
+                (Ok(local_addr), Ok(remote_addr)) => {
+                    Connection::new_h3_with_addr(local_addr, remote_addr)
+                }
                 _ => Connection::Error("Failed to parse localhost address".to_string()),
             };
             let mut config = TransportConfig {
@@ -469,9 +505,12 @@ impl TransportFactory {
                         "Failed to create default QUICHE config"
                     );
                     // Emit error TransportConnection and return
-                    ystream::emit!(sender, TransportConnection::bad_chunk(
-                        format!("Failed to create QUICHE config: {e}")
-                    ));
+                    ystream::emit!(
+                        sender,
+                        TransportConnection::bad_chunk(format!(
+                            "Failed to create QUICHE config: {e}"
+                        ))
+                    );
                     return;
                 }
             });
@@ -488,5 +527,3 @@ impl TransportFactory {
         })
     }
 }
-
-

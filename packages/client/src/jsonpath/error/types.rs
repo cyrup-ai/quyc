@@ -43,10 +43,7 @@ pub enum JsonPathError {
         recoverable: bool,
     },
     /// Buffer operation error
-    BufferError {
-        message: String,
-        operation: String,
-    },
+    BufferError { message: String, operation: String },
     /// Deserialization error
     DeserializationError {
         message: String,
@@ -68,11 +65,13 @@ pub enum JsonPathError {
         current_depth: usize,
         max_depth: usize,
     },
-    /// Cycle detected in recursive structure  
-    CycleDetected {
-        context: String,
-        depth: usize,
+    /// Operation count limit exceeded during evaluation
+    OperationLimitExceeded {
+        current_operations: usize,
+        max_operations: usize,
     },
+    /// Cycle detected in recursive structure  
+    CycleDetected { context: String, depth: usize },
     /// Recursive descent processing error
     RecursiveDescentError {
         depth: usize,
@@ -84,9 +83,16 @@ pub enum JsonPathError {
 impl fmt::Display for JsonPathError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            JsonPathError::InvalidExpression { expression, message, position } => {
+            JsonPathError::InvalidExpression {
+                expression,
+                message,
+                position,
+            } => {
                 if let Some(pos) = position {
-                    write!(f, "Invalid JSONPath expression '{expression}' at position {pos}: {message}")
+                    write!(
+                        f,
+                        "Invalid JSONPath expression '{expression}' at position {pos}: {message}"
+                    )
                 } else {
                     write!(f, "Invalid JSONPath expression '{expression}': {message}")
                 }
@@ -98,9 +104,16 @@ impl fmt::Display for JsonPathError {
                     write!(f, "JSON parse error: {message}")
                 }
             }
-            JsonPathError::StreamError { message, state, recoverable } => {
+            JsonPathError::StreamError {
+                message,
+                state,
+                recoverable,
+            } => {
                 if *recoverable {
-                    write!(f, "Stream error in state '{state}' (recoverable): {message}")
+                    write!(
+                        f,
+                        "Stream error in state '{state}' (recoverable): {message}"
+                    )
                 } else {
                     write!(f, "Stream error in state '{state}': {message}")
                 }
@@ -108,8 +121,15 @@ impl fmt::Display for JsonPathError {
             JsonPathError::BufferError { message, operation } => {
                 write!(f, "Buffer error during '{operation}': {message}")
             }
-            JsonPathError::DeserializationError { message, target_type, json_fragment } => {
-                write!(f, "Deserialization error for type '{target_type}' from '{json_fragment}': {message}")
+            JsonPathError::DeserializationError {
+                message,
+                target_type,
+                json_fragment,
+            } => {
+                write!(
+                    f,
+                    "Deserialization error for type '{target_type}' from '{json_fragment}': {message}"
+                )
             }
             JsonPathError::ProcessingError { message, context } => {
                 if let Some(ctx) = context {
@@ -120,19 +140,47 @@ impl fmt::Display for JsonPathError {
             }
             JsonPathError::UnsupportedFeature { feature, context } => {
                 if let Some(ctx) = context {
-                    write!(f, "Unsupported feature '{feature}' in context '{ctx}': feature not implemented")
+                    write!(
+                        f,
+                        "Unsupported feature '{feature}' in context '{ctx}': feature not implemented"
+                    )
                 } else {
-                    write!(f, "Unsupported feature '{feature}': feature not implemented")
+                    write!(
+                        f,
+                        "Unsupported feature '{feature}': feature not implemented"
+                    )
                 }
             }
-            JsonPathError::RecursionLimitExceeded { current_depth, max_depth } => {
-                write!(f, "Recursion limit exceeded: depth {current_depth} exceeds maximum {max_depth}")
+            JsonPathError::RecursionLimitExceeded {
+                current_depth,
+                max_depth,
+            } => {
+                write!(
+                    f,
+                    "Recursion limit exceeded: depth {current_depth} exceeds maximum {max_depth}"
+                )
+            }
+            JsonPathError::OperationLimitExceeded {
+                current_operations,
+                max_operations,
+            } => {
+                write!(
+                    f,
+                    "Operation limit exceeded: {current_operations} operations exceeds maximum {max_operations}"
+                )
             }
             JsonPathError::CycleDetected { context, depth } => {
                 write!(f, "Cycle detected in '{context}' at depth {depth}")
             }
-            JsonPathError::RecursiveDescentError { depth, path, source } => {
-                write!(f, "Recursive descent error at depth {depth} in path '{path}': {source}")
+            JsonPathError::RecursiveDescentError {
+                depth,
+                path,
+                source,
+            } => {
+                write!(
+                    f,
+                    "Recursive descent error at depth {depth} in path '{path}': {source}"
+                )
             }
         }
     }
@@ -148,24 +196,27 @@ impl JsonPathError {
     #[must_use]
     pub fn new(kind: &ErrorKind, message: String) -> Self {
         match *kind {
-            ErrorKind::InvalidJson => Self::JsonParseError { message, position: None },
-            ErrorKind::InvalidPath => Self::InvalidExpression { 
-                expression: String::new(), 
-                message, 
-                position: None 
+            ErrorKind::InvalidJson => Self::JsonParseError {
+                message,
+                position: None,
             },
-            ErrorKind::IoError => Self::ProcessingError { 
-                message, 
-                context: Some("IO operation".to_string()) 
+            ErrorKind::InvalidPath => Self::InvalidExpression {
+                expression: String::new(),
+                message,
+                position: None,
             },
-            ErrorKind::SerdeError | ErrorKind::Deserialization => Self::DeserializationError { 
-                message, 
+            ErrorKind::IoError => Self::ProcessingError {
+                message,
+                context: Some("IO operation".to_string()),
+            },
+            ErrorKind::SerdeError | ErrorKind::Deserialization => Self::DeserializationError {
+                message,
                 target_type: "unknown".to_string(),
                 json_fragment: String::new(),
             },
-            ErrorKind::ProcessingError => Self::ProcessingError { 
-                message, 
-                context: None 
+            ErrorKind::ProcessingError => Self::ProcessingError {
+                message,
+                context: None,
             },
         }
     }
@@ -215,7 +266,7 @@ impl JsonPathError {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn invalid_expression_simple(kind: &str, msg: &str, position: Option<usize>) -> Self {
         Self::InvalidExpression {
             expression: kind.to_string(),
@@ -224,7 +275,7 @@ impl JsonPathError {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn buffer_underflow() -> Self {
         Self::BufferError {
             message: "Buffer underflow during JSON parsing".to_string(),
@@ -232,7 +283,7 @@ impl JsonPathError {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn unexpected_byte(byte: char) -> Self {
         Self::JsonParseError {
             message: format!("Unexpected byte: '{byte}'"),
@@ -240,7 +291,7 @@ impl JsonPathError {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn invalid_utf8() -> Self {
         Self::JsonParseError {
             message: "Invalid UTF-8 sequence".to_string(),
@@ -248,7 +299,7 @@ impl JsonPathError {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn unexpected_end_of_input() -> Self {
         Self::JsonParseError {
             message: "Unexpected end of input".to_string(),
@@ -256,7 +307,7 @@ impl JsonPathError {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn invalid_number() -> Self {
         Self::JsonParseError {
             message: "Invalid number format".to_string(),
@@ -282,9 +333,9 @@ impl JsonPathError {
 
     #[must_use]
     pub fn recursive_descent_error(
-        depth: usize, 
-        path: impl Into<String>, 
-        source: JsonPathError
+        depth: usize,
+        path: impl Into<String>,
+        source: JsonPathError,
     ) -> Self {
         Self::RecursiveDescentError {
             depth,

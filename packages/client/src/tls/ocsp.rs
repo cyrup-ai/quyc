@@ -3,8 +3,8 @@
 #![allow(dead_code)]
 
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime};
 
 use rand::Rng;
@@ -29,7 +29,7 @@ pub struct OcspCacheEntry {
 }
 
 /// OCSP response cache for performance optimization
-/// 
+///
 /// NOTE: This cache is for standalone OCSP validation only.
 /// TLS connections use OCSP stapling automatically via rustls `WebPkiServerVerifier`.
 #[derive(Clone)]
@@ -51,8 +51,14 @@ impl std::fmt::Debug for OcspCache {
         };
         f.debug_struct("OcspCache")
             .field("cache_size", &cache_size)
-            .field("cache_hits", &self.cache_hits.load(std::sync::atomic::Ordering::Relaxed))
-            .field("cache_misses", &self.cache_misses.load(std::sync::atomic::Ordering::Relaxed))
+            .field(
+                "cache_hits",
+                &self.cache_hits.load(std::sync::atomic::Ordering::Relaxed),
+            )
+            .field(
+                "cache_misses",
+                &self.cache_misses.load(std::sync::atomic::Ordering::Relaxed),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -100,14 +106,15 @@ impl OcspCache {
 
         // Check cache first
         if let Some(cached) = self.get_cached_status(&cache_key)
-            && !Self::is_cache_expired(&cached) {
-                self.cache_hits.fetch_add(1, Ordering::Relaxed);
-                tracing::debug!(
-                    "OCSP cache hit for certificate serial: {:?}",
-                    hex::encode(&cert.serial_number)
-                );
-                return cached.status;
-            }
+            && !Self::is_cache_expired(&cached)
+        {
+            self.cache_hits.fetch_add(1, Ordering::Relaxed);
+            tracing::debug!(
+                "OCSP cache hit for certificate serial: {:?}",
+                hex::encode(&cert.serial_number)
+            );
+            return cached.status;
+        }
 
         // Cache miss - increment counter
         self.cache_misses.fetch_add(1, Ordering::Relaxed);
@@ -118,9 +125,9 @@ impl OcspCache {
             "OCSP validation skipped for certificate serial: {:?} (using OCSP stapling instead)",
             hex::encode(&cert.serial_number)
         );
-        
+
         let status = OcspStatus::Unknown;
-        
+
         // Cache the result
         self.cache_status(cache_key, status, None);
         status

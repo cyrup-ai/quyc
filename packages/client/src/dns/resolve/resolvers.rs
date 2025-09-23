@@ -73,10 +73,7 @@ impl DynResolver {
 
     /// Resolve an HTTP URI to socket addresses for connection establishment.
     /// Performs full DNS resolution including port inference from scheme.
-    pub(crate) fn http_resolve(
-        &self,
-        target: &http::Uri,
-    ) -> AsyncStream<DnsResult, 1024> {
+    pub(crate) fn http_resolve(&self, target: &http::Uri) -> AsyncStream<DnsResult, 1024> {
         let prefer_ipv6 = self.prefer_ipv6;
         let cache = self.cache.clone();
         let target_host = target.host().unwrap_or("").to_string();
@@ -91,7 +88,12 @@ impl DynResolver {
         AsyncStream::with_channel(move |sender| {
             thread::spawn(move || {
                 if target_host.is_empty() {
-                    emit!(sender, DnsResult::bad_chunk("Empty hostname provided for DNS resolution".to_string()));
+                    emit!(
+                        sender,
+                        DnsResult::bad_chunk(
+                            "Empty hostname provided for DNS resolution".to_string()
+                        )
+                    );
                     return;
                 }
 
@@ -99,7 +101,12 @@ impl DynResolver {
                 if let Some(ref cache_map) = cache {
                     let cache_key = format!("{target_host}:{target_port}");
                     if let Some(cached_addrs) = cache_map.get(&cache_key) {
-                        emit!(sender, DnsResult { addrs: cached_addrs.clone() });
+                        emit!(
+                            sender,
+                            DnsResult {
+                                addrs: cached_addrs.clone()
+                            }
+                        );
                         return;
                     }
                 }
@@ -111,10 +118,18 @@ impl DynResolver {
                     prefer_ipv6,
                 ) {
                     Ok(socket_addrs) => {
-                        emit!(sender, DnsResult { addrs: socket_addrs });
+                        emit!(
+                            sender,
+                            DnsResult {
+                                addrs: socket_addrs
+                            }
+                        );
                     }
                     Err(e) => {
-                        emit!(sender, DnsResult::bad_chunk(format!("DNS resolution failed: {e}")));
+                        emit!(
+                            sender,
+                            DnsResult::bad_chunk(format!("DNS resolution failed: {e}"))
+                        );
                     }
                 }
             });
@@ -195,9 +210,9 @@ impl Resolve for GaiResolver {
         AsyncStream::with_channel(move |sender| {
             use std::sync::mpsc;
             use std::time::Duration;
-            
+
             let (result_tx, result_rx) = mpsc::channel();
-            
+
             // Spawn DNS resolution task
             let hostname_clone = hostname.clone();
             thread::spawn(move || {
@@ -231,36 +246,44 @@ impl Resolve for GaiResolver {
 
                 let _ = result_tx.send(socket_addrs);
             });
-            
+
             // Wait for either DNS result or timeout
             match result_rx.recv_timeout(Duration::from_millis(u64::from(timeout_ms))) {
-                Ok(socket_addrs) => {
-                    match socket_addrs {
-                        Ok(addrs) => {
-                            if addrs.is_empty() {
-                                emit!(sender, DnsResult::bad_chunk(format!(
-                                    "No addresses found for {hostname}"
-                                )));
-                            } else {
-                                emit!(sender, DnsResult { addrs });
-                            }
-                        }
-                        Err(e) => {
-                            emit!(sender, DnsResult::bad_chunk(format!(
-                                "DNS resolution failed for {hostname}: {e}"
-                            )));
+                Ok(socket_addrs) => match socket_addrs {
+                    Ok(addrs) => {
+                        if addrs.is_empty() {
+                            emit!(
+                                sender,
+                                DnsResult::bad_chunk(format!("No addresses found for {hostname}"))
+                            );
+                        } else {
+                            emit!(sender, DnsResult { addrs });
                         }
                     }
-                }
+                    Err(e) => {
+                        emit!(
+                            sender,
+                            DnsResult::bad_chunk(format!(
+                                "DNS resolution failed for {hostname}: {e}"
+                            ))
+                        );
+                    }
+                },
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    emit!(sender, DnsResult::bad_chunk(format!(
-                        "DNS resolution timeout after {timeout_ms}ms for {hostname}"
-                    )));
+                    emit!(
+                        sender,
+                        DnsResult::bad_chunk(format!(
+                            "DNS resolution timeout after {timeout_ms}ms for {hostname}"
+                        ))
+                    );
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    emit!(sender, DnsResult::bad_chunk(format!(
-                        "DNS resolution task disconnected for {hostname}"
-                    )));
+                    emit!(
+                        sender,
+                        DnsResult::bad_chunk(format!(
+                            "DNS resolution task disconnected for {hostname}"
+                        ))
+                    );
                 }
             }
         })

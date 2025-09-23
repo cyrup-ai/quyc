@@ -161,12 +161,11 @@ impl TypeSystem {
         match (&actual_type, expected_type) {
             // ValueType can be converted to LogicalType
             // NodesType can be converted to ValueType (runtime check needed)
-            (FunctionType::ValueType, FunctionType::LogicalType) | (FunctionType::NodesType, FunctionType::ValueType) => Ok(()),
+            (FunctionType::ValueType, FunctionType::LogicalType)
+            | (FunctionType::NodesType, FunctionType::ValueType) => Ok(()),
             _ => Err(invalid_expression_error(
                 "",
-                format!(
-                    "type mismatch: expected {expected_type:?}, found {actual_type:?}"
-                ),
+                format!("type mismatch: expected {expected_type:?}, found {actual_type:?}"),
                 None,
             )),
         }
@@ -179,13 +178,17 @@ impl TypeSystem {
     #[inline]
     fn infer_expression_type(expr: &FilterExpression) -> JsonPathResult<FunctionType> {
         match expr {
-            FilterExpression::Current | FilterExpression::Property { .. } => Ok(FunctionType::ValueType),
+            FilterExpression::Current | FilterExpression::Property { .. } => {
+                Ok(FunctionType::ValueType)
+            }
             FilterExpression::JsonPath { .. } => Ok(FunctionType::NodesType),
             FilterExpression::Literal { value } => match value {
                 FilterValue::Boolean(_) => Ok(FunctionType::LogicalType),
                 _ => Ok(FunctionType::ValueType),
             },
-            FilterExpression::Comparison { .. } | FilterExpression::Logical { .. } | FilterExpression::Regex { .. } => Ok(FunctionType::LogicalType),
+            FilterExpression::Comparison { .. }
+            | FilterExpression::Logical { .. }
+            | FilterExpression::Regex { .. } => Ok(FunctionType::LogicalType),
             FilterExpression::Function { name, args } => {
                 // Validate the function expression and get its return type
                 let signature = Self::validate_function_expression(name, args)?;

@@ -76,7 +76,7 @@ pub enum Token {
 impl Token {
     /// Check if token is a comparison operator
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_comparison_operator(&self) -> bool {
         matches!(
             self,
@@ -91,14 +91,14 @@ impl Token {
 
     /// Check if token is a logical operator
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_logical_operator(&self) -> bool {
         matches!(self, Token::LogicalAnd | Token::LogicalOr)
     }
 
     /// Check if token is a literal value
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_literal(&self) -> bool {
         matches!(
             self,
@@ -113,7 +113,7 @@ impl Token {
 
     /// Check if token represents a structural element
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn is_structural(&self) -> bool {
         matches!(
             self,
@@ -133,7 +133,7 @@ impl Token {
     }
 
     /// Get string representation for debugging
-    #[must_use] 
+    #[must_use]
     pub fn as_debug_str(&self) -> &'static str {
         match self {
             Token::Root => "$",
@@ -174,7 +174,7 @@ pub struct TokenMatcher;
 impl TokenMatcher {
     /// Check if two tokens match (handles different variants with same discriminant)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn tokens_match(actual: &Token, expected: &Token) -> bool {
         // Check if tokens have the same discriminant (same variant)
         std::mem::discriminant(actual) == std::mem::discriminant(expected)
@@ -182,7 +182,7 @@ impl TokenMatcher {
 
     /// Get precedence level for operators (higher number = higher precedence)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn operator_precedence(token: &Token) -> u8 {
         match token {
             Token::LogicalOr => 1,
@@ -195,7 +195,7 @@ impl TokenMatcher {
 
     /// Check if token can start a primary expression
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn can_start_primary(token: &Token) -> bool {
         matches!(
             token,

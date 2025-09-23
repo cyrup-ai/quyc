@@ -27,9 +27,7 @@ where
             .extend_from_slice(&bytes::Bytes::copy_from_slice(chunk))
         {
             let jsonpath_error: crate::jsonpath::error::JsonPathError = buffer_err.into();
-            log::error!(
-                "Buffer operation failed in deserializer: {jsonpath_error}"
-            );
+            log::error!("Buffer operation failed in deserializer: {jsonpath_error}");
             // Continue with iterator creation - maintain existing behavior
         }
         JsonPathIterator::new(self)

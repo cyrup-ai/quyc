@@ -2,11 +2,11 @@
 //!
 //! Handles connection success verification and protocol-specific connection decisions.
 
-use std::sync::Arc;
 use http::Version;
+use std::sync::Arc;
 
-use crate::protocols::intelligence::ProtocolIntelligence;
 use crate::http::{HttpRequest, HttpResponse};
+use crate::protocols::intelligence::ProtocolIntelligence;
 
 /// Connection management operations for `AutoStrategy`
 pub struct ConnectionManager {
@@ -20,17 +20,17 @@ impl ConnectionManager {
     pub fn new(intelligence: Arc<ProtocolIntelligence>) -> Self {
         Self { intelligence }
     }
-    
+
     /// Verify if response indicates successful connection
     pub fn verify_connection_success(&self, response: &HttpResponse) -> bool {
         // For streaming responses, we check if the connection was actually established
-        
+
         // If status indicates error, connection failed
         if response.is_error() {
             tracing::debug!("Connection failed: status code indicates error");
             return false;
         }
-        
+
         // For HTTP/3, check for actual response data to determine success
         if response.version() == Version::HTTP_3 {
             // Check if we have headers (indicates successful handshake)
@@ -39,7 +39,7 @@ impl ConnectionManager {
                 tracing::debug!("HTTP/3 connection failed: no headers received");
                 return false;
             }
-            
+
             // Try to get body data to verify data flow using streaming approach
             // Since we have a reference, we can't consume the response, so we'll
             // just check if the response looks valid instead of actually reading body
@@ -49,22 +49,26 @@ impl ConnectionManager {
             }
             tracing::debug!("HTTP/3 connection verified: valid response status received");
         }
-        
+
         true
     }
-    
+
     /// Check if this request should skip HTTP/3 entirely
     pub fn should_skip_http3(&self, request: &HttpRequest) -> bool {
         let url = request.url();
-        
+
         // Skip HTTP/3 for localhost/127.0.0.1 over HTTP (not HTTPS)
         if url.scheme() == "http"
             && let Some(host) = url.host_str()
-                && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
-                    tracing::debug!("Skipping HTTP/3 for {} over HTTP - QUIC requires HTTPS", host);
-                    return true;
-                }
-        
+            && (host == "localhost" || host == "127.0.0.1" || host == "::1")
+        {
+            tracing::debug!(
+                "Skipping HTTP/3 for {} over HTTP - QUIC requires HTTPS",
+                host
+            );
+            return true;
+        }
+
         false
     }
 }

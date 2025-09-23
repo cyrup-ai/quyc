@@ -3,15 +3,15 @@
 //! Simple H2 connection management using direct poll-based primitives only,
 //! following the exact specification requirements.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::task::Poll;
-use std::pin::Pin;
-use std::future::Future;
 
-use ystream::prelude::MessageChunk;
-use ystream::{AsyncStream, emit};
 use futures::task::noop_waker_ref;
 use std::task::Context;
+use ystream::prelude::MessageChunk;
+use ystream::{AsyncStream, emit};
 // h2 client/server imports removed - not used
 
 use super::chunks::{H2ConnectionChunk, H2DataChunk, H2SendResult};
@@ -32,7 +32,7 @@ pub struct H2ConnectionManager {
 impl H2ConnectionManager {
     /// Create a new H2 connection manager
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             is_connected: AtomicBool::new(false),
@@ -47,12 +47,15 @@ impl H2ConnectionManager {
     /// Integrates `h2::client::handshake` with direct polling
     /// within `AsyncStream::with_channel` pattern.
     #[inline]
-    pub fn establish_connection_stream<T>(
-        &self,
-        io: T,
-    ) -> AsyncStream<H2ConnectionChunk, 1024>
+    pub fn establish_connection_stream<T>(&self, io: T) -> AsyncStream<H2ConnectionChunk, 1024>
     where
-        T: std::io::Read + std::io::Write + tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+        T: std::io::Read
+            + std::io::Write
+            + tokio::io::AsyncRead
+            + tokio::io::AsyncWrite
+            + Unpin
+            + Send
+            + 'static,
     {
         let _connection_id = self.connection_id.fetch_add(1, Ordering::SeqCst);
         let _is_connected = self.is_connected.load(Ordering::Relaxed);
@@ -62,13 +65,13 @@ impl H2ConnectionManager {
             use futures::task::noop_waker_ref;
             use std::task::Context;
             use std::time::Duration;
-            
+
             let waker = noop_waker_ref();
             let mut cx = Context::from_waker(waker);
 
             // Create handshake future for manual polling
             let mut handshake = Box::pin(h2::client::Builder::new().handshake(io));
-            
+
             // Manual polling loop with exponential backoff
             let mut backoff_ms = 1;
             loop {
@@ -89,7 +92,9 @@ impl H2ConnectionManager {
                                     // Connection lost
                                     emit!(
                                         sender,
-                                        H2ConnectionChunk::bad_chunk(format!("Connection lost: {e}"))
+                                        H2ConnectionChunk::bad_chunk(format!(
+                                            "Connection lost: {e}"
+                                        ))
                                     );
                                     break;
                                 }
@@ -123,7 +128,7 @@ impl H2ConnectionManager {
     /// Handles multiple H2 receive streams using
     /// direct poll-based primitives within `AsyncStream::with_channel`.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn multiplexed_receive_stream(
         recv_streams: Vec<h2::RecvStream>,
     ) -> AsyncStream<H2DataChunk, 1024> {
@@ -131,7 +136,7 @@ impl H2ConnectionManager {
             // Thread-safe context creation INSIDE closure
             use futures::task::noop_waker_ref;
             use std::task::Context;
-            
+
             let waker = noop_waker_ref();
             let mut context = Context::from_waker(waker);
             let mut streams = recv_streams;
@@ -176,7 +181,7 @@ impl H2ConnectionManager {
     /// Implements flow control using h2's direct `poll_ready` primitive
     /// within `AsyncStream::with_channel` pattern.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn flow_controlled_send_stream(
         send_stream: h2::SendStream<bytes::Bytes>,
         data_chunks: Vec<bytes::Bytes>,
@@ -184,7 +189,7 @@ impl H2ConnectionManager {
         AsyncStream::<H2SendResult, 1024>::with_channel(move |sender| {
             let mut stream = send_stream;
             // Thread-safe context creation INSIDE closure
-            
+
             let waker = noop_waker_ref();
             let _context = Context::from_waker(waker);
             let mut remaining_chunks = data_chunks;
@@ -203,10 +208,7 @@ impl H2ConnectionManager {
                         }
                     }
                     Err(e) => {
-                        emit!(
-                            sender,
-                            H2SendResult::bad_chunk(format!("Send error: {e}"))
-                        );
+                        emit!(sender, H2SendResult::bad_chunk(format!("Send error: {e}")));
                         break;
                     }
                 }
@@ -267,10 +269,18 @@ impl Default for H2ConnectionManager {
 impl Clone for H2ConnectionManager {
     fn clone(&self) -> Self {
         Self {
-            is_connected: AtomicBool::new(self.is_connected.load(std::sync::atomic::Ordering::Relaxed)),
-            connection_id: AtomicU64::new(self.connection_id.load(std::sync::atomic::Ordering::Relaxed)),
+            is_connected: AtomicBool::new(
+                self.is_connected.load(std::sync::atomic::Ordering::Relaxed),
+            ),
+            connection_id: AtomicU64::new(
+                self.connection_id
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
             bytes_sent: AtomicU64::new(self.bytes_sent.load(std::sync::atomic::Ordering::Relaxed)),
-            bytes_received: AtomicU64::new(self.bytes_received.load(std::sync::atomic::Ordering::Relaxed)),
+            bytes_received: AtomicU64::new(
+                self.bytes_received
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
         }
     }
 }

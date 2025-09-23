@@ -20,7 +20,7 @@ impl JsonPathExpression {
     ///
     /// `true` if the current depth matches the expression's navigation pattern.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn matches_at_depth(&self, depth: usize) -> bool {
         self.evaluate_selectors_at_depth(depth, 0).is_some()
     }
@@ -152,34 +152,27 @@ impl JsonPathExpression {
     /// `true` if the selector matches at the given depth.
     #[inline]
     #[must_use]
-    pub fn evaluate_single_selector_at_depth(
-        &self,
-        selector: &JsonSelector,
-        depth: usize,
-    ) -> bool {
+    pub fn evaluate_single_selector_at_depth(&self, selector: &JsonSelector, depth: usize) -> bool {
         evaluate_single_selector_at_depth_impl(selector, depth)
     }
 }
 
 /// Helper function to evaluate a single selector at specific depth
-    ///
-    /// Determines if a given selector would match at the specified JSON nesting depth.
-    /// Used during streaming evaluation to test selector compatibility.
-    ///
-    /// # Arguments
-    ///
-    /// * `selector` - The `JsonSelector` to evaluate
-    /// * `depth` - JSON nesting depth (0 = root level)
-    ///
-    /// # Returns
-    ///
-    /// `true` if the selector matches at the given depth.
-    #[inline]
-    #[must_use]
-    fn evaluate_single_selector_at_depth_impl(
-    selector: &JsonSelector,
-    depth: usize,
-) -> bool {
+///
+/// Determines if a given selector would match at the specified JSON nesting depth.
+/// Used during streaming evaluation to test selector compatibility.
+///
+/// # Arguments
+///
+/// * `selector` - The `JsonSelector` to evaluate
+/// * `depth` - JSON nesting depth (0 = root level)
+///
+/// # Returns
+///
+/// `true` if the selector matches at the given depth.
+#[inline]
+#[must_use]
+fn evaluate_single_selector_at_depth_impl(selector: &JsonSelector, depth: usize) -> bool {
     match selector {
         JsonSelector::Root => depth == 0,
         JsonSelector::RecursiveDescent => true, // Always matches
@@ -193,4 +186,3 @@ impl JsonPathExpression {
             .any(|s| evaluate_single_selector_at_depth_impl(s, depth)),
     }
 }
-

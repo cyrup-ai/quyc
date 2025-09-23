@@ -66,7 +66,7 @@ impl DescendantOperations {
     }
 
     /// Check if a value has any descendants
-    #[must_use] 
+    #[must_use]
     pub fn has_descendants(node: &Value) -> bool {
         match node {
             Value::Object(obj) => !obj.is_empty(),

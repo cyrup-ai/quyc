@@ -69,7 +69,8 @@ mod shorthand_syntax_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -149,8 +150,10 @@ mod shorthand_syntax_tests {
         ];
 
         for (shorthand, bracket, _description) in equivalence_tests {
-            let mut shorthand_stream = JsonArrayStream::<serde_json::Value>::new(shorthand).expect("Valid JSONPath expression should compile successfully");
-            let mut bracket_stream = JsonArrayStream::<serde_json::Value>::new(bracket).expect("Valid JSONPath expression should compile successfully");
+            let mut shorthand_stream = JsonArrayStream::<serde_json::Value>::new(shorthand)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut bracket_stream = JsonArrayStream::<serde_json::Value>::new(bracket)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data);
             let shorthandresults: Vec<_> = shorthand_stream.process_chunk_sync(&chunk);
@@ -228,7 +231,8 @@ mod shorthand_syntax_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -288,7 +292,8 @@ mod shorthand_syntax_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -350,7 +355,8 @@ mod shorthand_syntax_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -401,7 +407,8 @@ mod shorthand_syntax_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -466,7 +473,8 @@ mod shorthand_syntax_tests {
                 _description
             );
 
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(json_data);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

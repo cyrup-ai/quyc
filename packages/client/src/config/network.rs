@@ -69,7 +69,7 @@ impl NetworkConfig {
             ..Self::default()
         }
     }
-    
+
     /// Create development-friendly network configuration
     #[must_use]
     pub fn development() -> Self {
@@ -81,14 +81,14 @@ impl NetworkConfig {
             ..Self::default()
         }
     }
-    
+
     /// Validate network configuration
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns an error if:
     /// - `max_concurrent_connections` is 0
-    /// - `connection_pool_size` is 0 
+    /// - `connection_pool_size` is 0
     /// - `connection_pool_size` exceeds `max_concurrent_connections`
     /// - DNS timeout is zero
     /// - Keepalive interval is zero
@@ -96,23 +96,25 @@ impl NetworkConfig {
         if self.max_concurrent_connections == 0 {
             return Err("max_concurrent_connections must be greater than 0".to_string());
         }
-        
+
         if self.connection_pool_size == 0 {
             return Err("connection_pool_size must be greater than 0".to_string());
         }
-        
+
         if self.connection_pool_size > self.max_concurrent_connections {
-            return Err("connection_pool_size cannot exceed max_concurrent_connections".to_string());
+            return Err(
+                "connection_pool_size cannot exceed max_concurrent_connections".to_string(),
+            );
         }
-        
+
         if self.dns_timeout.as_secs() == 0 {
             return Err("dns_timeout must be greater than 0".to_string());
         }
-        
+
         if self.dns_timeout > Duration::from_secs(60) {
             return Err("dns_timeout should not exceed 60 seconds".to_string());
         }
-        
+
         Ok(())
     }
 }
@@ -121,37 +123,37 @@ impl NetworkConfigProvider for NetworkConfig {
     fn local_bind_address(&self) -> Option<SocketAddr> {
         self.local_bind_address
     }
-    
+
     #[inline]
     fn preferred_ip_version(&self) -> IpVersion {
         self.preferred_ip_version
     }
-    
+
     #[inline]
     fn max_concurrent_connections(&self) -> usize {
         self.max_concurrent_connections
     }
-    
+
     #[inline]
     fn connection_pool_size(&self) -> usize {
         self.connection_pool_size
     }
-    
+
     #[inline]
     fn dns_timeout(&self) -> Duration {
         self.dns_timeout
     }
-    
+
     #[inline]
     fn keepalive_interval(&self) -> Option<Duration> {
         self.keepalive_interval
     }
-    
+
     #[inline]
     fn tcp_nodelay(&self) -> bool {
         self.tcp_nodelay
     }
-    
+
     #[inline]
     fn socket_reuse(&self) -> bool {
         self.socket_reuse
@@ -166,37 +168,37 @@ impl<const MAX_CONNECTIONS: usize> NetworkConfigProvider for StaticNetworkConfig
     fn local_bind_address(&self) -> Option<SocketAddr> {
         None
     }
-    
+
     #[inline]
     fn preferred_ip_version(&self) -> IpVersion {
         IpVersion::Dual
     }
-    
+
     #[inline]
     fn max_concurrent_connections(&self) -> usize {
         MAX_CONNECTIONS
     }
-    
+
     #[inline]
     fn connection_pool_size(&self) -> usize {
-        MAX_CONNECTIONS / 5  // 20% of max connections
+        MAX_CONNECTIONS / 5 // 20% of max connections
     }
-    
+
     #[inline]
     fn dns_timeout(&self) -> Duration {
         Duration::from_secs(5)
     }
-    
+
     #[inline]
     fn keepalive_interval(&self) -> Option<Duration> {
         Some(Duration::from_secs(75))
     }
-    
+
     #[inline]
     fn tcp_nodelay(&self) -> bool {
         true
     }
-    
+
     #[inline]
     fn socket_reuse(&self) -> bool {
         true

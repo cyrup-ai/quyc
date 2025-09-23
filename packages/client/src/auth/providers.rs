@@ -1,6 +1,5 @@
 //! Authentication Module - Bearer tokens, API keys, Basic auth, OAuth 2.0, JWT
 
-
 use http::{HeaderMap, HeaderName, HeaderValue};
 use url::Url;
 
@@ -9,16 +8,16 @@ use crate::prelude::*;
 /// Authentication provider trait for different auth types
 pub trait AuthProvider {
     /// Apply authentication to headers
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `HttpError` if authentication fails or headers cannot be modified
     fn apply_auth(&self, headers: &mut HeaderMap) -> Result<(), HttpError>;
 
     /// Apply authentication to URL (for query parameter auth)
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `HttpError` if authentication fails or URL cannot be modified
     fn apply_url_auth(&self, _url: &mut Url) -> Result<(), HttpError> {
         // Default implementation does nothing - most auth is header-based
@@ -119,7 +118,8 @@ impl AuthProvider for ApiKey {
 
     fn apply_url_auth(&self, url: &mut Url) -> Result<(), HttpError> {
         if let ApiKeyPlacement::Query(param_name) = &self.placement
-            && !self.key.is_empty() {
+            && !self.key.is_empty()
+        {
             url.query_pairs_mut().append_pair(param_name, &self.key);
         }
         Ok(())
@@ -130,8 +130,6 @@ impl AuthProvider for ApiKey {
         "ApiKey"
     }
 }
-
-
 
 /// Authentication errors
 #[derive(Debug, Clone, thiserror::Error)]

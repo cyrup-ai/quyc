@@ -37,16 +37,19 @@ mod streaming_tests {
 
     #[test]
     fn test_jsonpath_stream_creation() {
-        let _stream = JsonArrayStream::<TestModel>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let _stream = JsonArrayStream::<TestModel>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
         // Stream creation now always succeeds, invalid paths are handled internally
 
-        let _invalid_stream = JsonArrayStream::<TestModel>::new("$.invalid[syntax").expect("Valid JSONPath expression should compile successfully");
+        let _invalid_stream = JsonArrayStream::<TestModel>::new("$.invalid[syntax")
+            .expect("Valid JSONPath expression should compile successfully");
         // Invalid JSONPath expressions are handled via error emission, stream creation still succeeds
     }
 
     #[test]
     fn test_simple_array_streaming() {
-        let mut stream = JsonArrayStream::<TestModel>::new("$[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestModel>::new("$[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let json_data = r#"[{"id":"test1","value":42},{"id":"test2","value":24}]"#;
         let chunk = Bytes::from(json_data);
@@ -61,7 +64,8 @@ mod streaming_tests {
 
     #[test]
     fn test_nested_object_streaming() {
-        let mut stream = JsonArrayStream::<TestModel>::new("$.data[*]").expect("Valid JSONPath expression should compile successfully");
+        let mut stream = JsonArrayStream::<TestModel>::new("$.data[*]")
+            .expect("Valid JSONPath expression should compile successfully");
 
         let json_data = r#"{"data":[{"id":"nested1","value":100}],"meta":"info"}"#;
         let chunk = Bytes::from(json_data);

@@ -17,7 +17,7 @@ pub struct AuthorityBuilder {
 
 impl AuthorityBuilder {
     /// Create a new authority builder with the specified name
-    #[must_use] 
+    #[must_use]
     pub fn new(name: &str) -> Self {
         Self {
             name: name.to_string(),
@@ -35,11 +35,9 @@ impl AuthorityBuilder {
     }
 
     /// Work with system keychain certificate authority
-    #[must_use] 
+    #[must_use]
     pub fn keychain(self) -> AuthorityKeychainBuilder {
-        AuthorityKeychainBuilder {
-            name: self.name,
-        }
+        AuthorityKeychainBuilder { name: self.name }
     }
 
     /// Work with remote certificate authority

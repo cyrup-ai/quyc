@@ -2,12 +2,13 @@
 //!
 //! Shows how to use the high-level PATCH API for partial updates
 
-use quyc::{Quyc, Auth};
-use requestbin::{RequestbinServer, BinaryRequest, SerdeResponseType};
+use quyc::{Auth, Quyc};
+use requestbin::{BinaryRequest, RequestbinServer, SerdeResponseType};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,7 +35,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .debug() // Show Content-Type detection
         .patch(&patch_url)
         .collect_one();
-    
+
     println!("   PATCH Data: {:#?}", patch_data);
     println!("   Response: {:?}\n", patch_response);
 
@@ -50,11 +51,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([
             ("x-patch-operation", "partial-update"),
             ("x-resource-version", "v2.1"),
-            ("if-match", "etag-12345")
+            ("if-match", "etag-12345"),
         ])
         .patch(&patch_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", headers_patch);
 
     // 3. PATCH with authentication
@@ -69,7 +70,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .auth(Auth::x_api_key("patch-secret-key"))
         .patch(&patch_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", auth_patch);
 
     // 4. PATCH for incremental updates
@@ -85,7 +86,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-update-type", "incremental")])
         .patch(&patch_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", incremental_response);
 
     // 5. PATCH with error handling
@@ -103,7 +104,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             result: "patch_conflict".to_string(),
             count: 409, // Conflict status code
         });
-    
+
     println!("   Response: {:?}\n", error_patch);
 
     // 6. Equivalent fluent builder pattern
@@ -118,7 +119,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-fluent", "true")])
         .patch(&patch_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", fluent_patch);
 
     // 7. Multiple PATCH operations
@@ -130,13 +131,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             checksum: format!("batch-{}-checksum", i),
             mime_type: "text/plain".to_string(),
         };
-        
+
         let batch_header_value = format!("batch-{}", i);
         let response: SerdeResponseType = Quyc::json(batch_patch)
             .header("x-batch-operation", &batch_header_value)
             .patch(&patch_url)
             .collect_one();
-        
+
         println!("   Batch {}: {:?}", i, response);
     }
 

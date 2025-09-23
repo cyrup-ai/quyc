@@ -2,12 +2,13 @@
 //!
 //! Shows how to use the high-level DELETE API for resource removal
 
-use quyc::{Quyc, Auth};
+use quyc::{Auth, Quyc};
 use requestbin::{RequestbinServer, SerdeResponseType};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
-    quyc_client::runtime::execute_async(async_main()).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
+    quyc_client::runtime::execute_async(async_main())
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?
 }
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,9 +26,8 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 1. Simple DELETE
     println!("1️⃣ Simple DELETE request:");
-    let simple_delete: SerdeResponseType = Quyc::delete(&delete_url)
-        .collect_one();
-    
+    let simple_delete: SerdeResponseType = Quyc::delete(&delete_url).collect_one();
+
     println!("   Response: {:?}\n", simple_delete);
 
     // 2. DELETE with headers for resource identification
@@ -36,11 +36,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([
             ("x-resource-id", "user-12345"),
             ("x-resource-type", "user-profile"),
-            ("if-match", "etag-abcdef")
+            ("if-match", "etag-abcdef"),
         ])
         .delete(&delete_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", headers_delete);
 
     // 3. DELETE with authentication
@@ -49,7 +49,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .auth(Auth::x_api_key("delete-secret-key"))
         .delete(&delete_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", auth_delete);
 
     // 4. DELETE with basic auth
@@ -58,7 +58,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .auth(Auth::basic("admin", Some("admin123")))
         .delete(&delete_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", basic_auth_delete);
 
     // 5. Conditional DELETE with preconditions
@@ -66,11 +66,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let conditional_delete: SerdeResponseType = Quyc::debug()
         .headers([
             ("if-modified-since", "Wed, 15 Jan 2025 12:00:00 GMT"),
-            ("x-confirmation-token", "confirm-delete-abc123")
+            ("x-confirmation-token", "confirm-delete-abc123"),
         ])
         .delete(&delete_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", conditional_delete);
 
     // 6. DELETE with error handling
@@ -82,7 +82,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             result: "resource_not_found".to_string(),
             count: 404,
         });
-    
+
     println!("   Response: {:?}\n", error_delete);
 
     // 7. Equivalent fluent builder pattern
@@ -91,22 +91,19 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .headers([("x-fluent", "true")])
         .delete(&delete_url)
         .collect_one();
-    
+
     println!("   Response: {:?}\n", fluent_delete);
 
     // 8. Bulk DELETE operations
     println!("8️⃣ Bulk DELETE operations:");
     let resource_ids = ["res-001", "res-002", "res-003"];
-    
+
     for resource_id in resource_ids {
         let response: SerdeResponseType = Quyc::debug()
-            .headers([
-                ("x-resource-id", resource_id),
-                ("x-bulk-operation", "true")
-            ])
+            .headers([("x-resource-id", resource_id), ("x-bulk-operation", "true")])
             .delete(&delete_url)
             .collect_one();
-        
+
         println!("   Deleted {}: {:?}", resource_id, response);
     }
 

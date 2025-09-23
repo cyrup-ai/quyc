@@ -16,7 +16,7 @@ use super::super::types::{
 
 impl StreamStateMachine {
     /// Create new state machine for JSON streaming
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             state: JsonStreamState::Initial,
@@ -33,13 +33,13 @@ impl StreamStateMachine {
     }
 
     /// Configure protection limits (builder pattern)
-    #[must_use] 
+    #[must_use]
     pub fn with_recursion_limit(mut self, limit: usize) -> Self {
         self.max_recursion_depth = limit;
         self
     }
-    
-    #[must_use] 
+
+    #[must_use]
     pub fn with_timeout(mut self, duration: std::time::Duration) -> Self {
         self.max_processing_duration = duration;
         self
@@ -71,7 +71,7 @@ impl StreamStateMachine {
 
     /// Get current state (for testing and debugging)
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn state(&self) -> &JsonStreamState {
         &self.state
     }
@@ -97,49 +97,60 @@ impl StreamStateMachine {
     /// # Errors
     ///
     /// Returns `ProcessingError` if processing times out, recursion limit is exceeded, or JSON parsing fails.
-    pub fn process_bytes(&mut self, data: &[u8], offset: usize) -> Result<Vec<ObjectBoundary>, super::super::error::ProcessingError> {
+    pub fn process_bytes(
+        &mut self,
+        data: &[u8],
+        offset: usize,
+    ) -> Result<Vec<ObjectBoundary>, super::super::error::ProcessingError> {
         // Timeout protection (adapted from timeout_protection.rs pattern)
         if self.processing_start_time.is_none() {
             self.processing_start_time = Some(std::time::Instant::now());
         }
-        
+
         if let Some(start_time) = self.processing_start_time {
             let elapsed = start_time.elapsed();
             if elapsed > self.max_processing_duration {
                 self.reset_processing_state();
                 return Err(super::super::error::ProcessingError::TimeoutExceeded {
                     duration_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
-                    max_allowed_ms: u64::try_from(self.max_processing_duration.as_millis()).unwrap_or(u64::MAX),
+                    max_allowed_ms: u64::try_from(self.max_processing_duration.as_millis())
+                        .unwrap_or(u64::MAX),
                 });
             }
         }
-        
+
         // Recursion depth protection (adapted from recursive_descent.rs pattern)
         if self.recursion_depth > self.max_recursion_depth {
             self.reset_processing_state();
-            return Err(super::super::error::ProcessingError::RecursionLimitExceeded {
-                current_depth: self.recursion_depth,
-                max_depth: self.max_recursion_depth,
-            });
+            return Err(
+                super::super::error::ProcessingError::RecursionLimitExceeded {
+                    current_depth: self.recursion_depth,
+                    max_depth: self.max_recursion_depth,
+                },
+            );
         }
-        
+
         self.recursion_depth += 1;
         let result = self.process_bytes_internal(data, offset);
         self.recursion_depth -= 1;
-        
+
         // Reset timeout on successful completion
         if result.is_ok() && self.recursion_depth == 0 {
             self.reset_processing_state();
         }
-        
+
         result
     }
 
     /// Internal processing with cycle detection
-    fn process_bytes_internal(&mut self, data: &[u8], offset: usize) -> Result<Vec<ObjectBoundary>, super::super::error::ProcessingError> {
+    fn process_bytes_internal(
+        &mut self,
+        data: &[u8],
+        offset: usize,
+    ) -> Result<Vec<ObjectBoundary>, super::super::error::ProcessingError> {
         let mut boundaries = Vec::new();
         let mut pos = 0;
-        
+
         while pos < data.len() {
             // Cycle detection (using hashbrown pattern)
             if self.cycle_detection_enabled {
@@ -153,7 +164,7 @@ impl StreamStateMachine {
                 }
                 self.visited_objects.insert(content_hash);
             }
-            
+
             match self.process_byte(data[pos], offset + pos) {
                 Ok(ProcessResult::Continue) => pos += 1,
                 Ok(ProcessResult::ObjectBoundary { start, end }) => {
@@ -180,7 +191,7 @@ impl StreamStateMachine {
                 }
             }
         }
-        
+
         Ok(boundaries)
     }
 
@@ -188,12 +199,12 @@ impl StreamStateMachine {
     fn calculate_content_hash(&self, bytes: &[u8]) -> u64 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
-        
+
         let mut hasher = DefaultHasher::new();
         // Hash a sample of the content to detect cycles efficiently
         let sample_size = std::cmp::min(bytes.len(), 64);
         bytes[..sample_size].hash(&mut hasher);
-        self.recursion_depth.hash(&mut hasher);  // Include depth context
+        self.recursion_depth.hash(&mut hasher); // Include depth context
         hasher.finish()
     }
 
@@ -270,29 +281,17 @@ impl StreamStateMachine {
     }
 
     /// Process byte while navigating to `JSONPath` target
-    fn process_navigating_byte(
-        &mut self,
-        byte: u8,
-        _absolute_offset: usize,
-    ) -> ProcessResult {
+    fn process_navigating_byte(&mut self, byte: u8, _absolute_offset: usize) -> ProcessResult {
         super::super::processors::process_navigating_byte(self, byte)
     }
 
     /// Process byte while streaming array elements
-    fn process_streaming_byte(
-        &mut self,
-        byte: u8,
-        absolute_offset: usize,
-    ) -> ProcessResult {
+    fn process_streaming_byte(&mut self, byte: u8, absolute_offset: usize) -> ProcessResult {
         super::super::processors::process_streaming_byte(self, byte, absolute_offset)
     }
 
     /// Process byte while processing JSON object
-    fn process_object_byte(
-        &mut self,
-        byte: u8,
-        absolute_offset: usize,
-    ) -> ProcessResult {
+    fn process_object_byte(&mut self, byte: u8, absolute_offset: usize) -> ProcessResult {
         super::super::processors::process_object_byte(self, byte, absolute_offset)
     }
 

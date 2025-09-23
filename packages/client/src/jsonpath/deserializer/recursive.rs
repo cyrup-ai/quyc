@@ -6,8 +6,10 @@
 //! NOTE: Methods in this module may be part of incomplete recursive descent implementation.
 #![allow(dead_code)]
 
+use crate::jsonpath::deserializer::core::types::{
+    PathNavigationFrame, PathSegment, RecursiveDescentFrame,
+};
 use serde::de::DeserializeOwned;
-use crate::jsonpath::deserializer::core::types::{RecursiveDescentFrame, PathNavigationFrame, PathSegment};
 
 use super::iterator::JsonPathIterator;
 use crate::jsonpath::parser::JsonSelector;
@@ -25,11 +27,15 @@ where
         if !self.deserializer.streaming_state.in_recursive_descent {
             self.deserializer.streaming_state.in_recursive_descent = true;
             self.deserializer
-                .streaming_state.recursive_descent_stack
+                .streaming_state
+                .recursive_descent_stack
                 .push(RecursiveDescentFrame {
                     start_depth: self.deserializer.current_depth,
                     current_depth: self.deserializer.current_depth,
-                    triggering_selector_index: self.deserializer.streaming_state.current_selector_index,
+                    triggering_selector_index: self
+                        .deserializer
+                        .streaming_state
+                        .current_selector_index,
                     origin_path: self.deserializer.streaming_state.current_json_path(), // PRODUCTION-GRADE: Real path reconstruction
                     should_continue: true,
                     visited_nodes: Vec::new(),
@@ -50,7 +56,10 @@ where
     pub(super) fn exit_recursive_descent_mode(&mut self) {
         if self.deserializer.streaming_state.in_recursive_descent {
             self.deserializer.streaming_state.in_recursive_descent = false;
-            self.deserializer.streaming_state.recursive_descent_stack.clear();
+            self.deserializer
+                .streaming_state
+                .recursive_descent_stack
+                .clear();
             self.deserializer.streaming_state.path_breadcrumbs.clear();
 
             // Reset selector index to continue normal navigation
@@ -88,21 +97,31 @@ where
     pub(super) fn update_breadcrumbs(&mut self, property_name: Option<&str>) {
         if self.deserializer.streaming_state.in_recursive_descent {
             if let Some(name) = property_name {
-                self.deserializer.streaming_state.path_breadcrumbs.push(PathNavigationFrame {
-                    segment: PathSegment::Property(name.to_string()),
-                    depth: self.deserializer.current_depth,
-                    accumulated_path: format!("$.{name}"),
-                    is_match: false,
-                    selector_index: self.deserializer.streaming_state.current_selector_index,
-                });
+                self.deserializer
+                    .streaming_state
+                    .path_breadcrumbs
+                    .push(PathNavigationFrame {
+                        segment: PathSegment::Property(name.to_string()),
+                        depth: self.deserializer.current_depth,
+                        accumulated_path: format!("$.{name}"),
+                        is_match: false,
+                        selector_index: self.deserializer.streaming_state.current_selector_index,
+                    });
             } else {
                 // Array index or anonymous structure
                 self.deserializer
-                    .streaming_state.path_breadcrumbs
+                    .streaming_state
+                    .path_breadcrumbs
                     .push(PathNavigationFrame {
-                        segment: PathSegment::ArrayIndex(usize::try_from(self.deserializer.current_array_index.max(0)).unwrap_or(0)), // PRODUCTION-GRADE: Use actual array index, not depth
+                        segment: PathSegment::ArrayIndex(
+                            usize::try_from(self.deserializer.current_array_index.max(0))
+                                .unwrap_or(0),
+                        ), // PRODUCTION-GRADE: Use actual array index, not depth
                         depth: self.deserializer.current_depth,
-                        accumulated_path: format!("$[{}]", self.deserializer.current_array_index.max(0)), // PRODUCTION-GRADE: Real array index
+                        accumulated_path: format!(
+                            "$[{}]",
+                            self.deserializer.current_array_index.max(0)
+                        ), // PRODUCTION-GRADE: Real array index
                         is_match: false,
                         selector_index: self.deserializer.streaming_state.current_selector_index,
                     });
@@ -160,17 +179,17 @@ where
                 // PRODUCTION-GRADE: Filter evaluation with actual JSON context data
                 if depth > 0 {
                     use crate::jsonpath::filter::FilterEvaluator;
-                    
+
                     // Extract actual JSON context from current deserializer state
                     let context = self.extract_current_json_context_for_filter_evaluation();
-                    
+
                     // Production filter evaluation with proper error handling
                     match FilterEvaluator::evaluate_predicate(&context, expression) {
                         Ok(result) => result,
                         Err(e) => {
                             // Structured logging for filter evaluation failures
-                            tracing::debug!(target: "quyc::jsonpath", 
-                                error = %e, 
+                            tracing::debug!(target: "quyc::jsonpath",
+                                error = %e,
                                 expression = ?expression,
                                 depth = depth,
                                 "Filter evaluation failed with actual context data, defaulting to false"
@@ -192,7 +211,7 @@ where
     }
 
     /// PRODUCTION-GRADE: Extract current JSON context for filter evaluation
-    /// 
+    ///
     /// Provides real JSON data context instead of empty objects for accurate filter evaluation.
     /// Uses the current deserializer state to construct meaningful context data.
     #[inline]
@@ -214,42 +233,67 @@ where
     }
 
     /// Construct JSON context from path navigation breadcrumbs
-    /// 
+    ///
     /// Creates a structured JSON object representing the current navigation state
     /// for filter evaluation when direct buffer parsing is not available.
     #[inline]
     fn construct_context_from_breadcrumbs(&self) -> serde_json::Value {
-        use serde_json::{Value, Map};
-        
+        use serde_json::{Map, Value};
+
         let mut context = Map::new();
-        
+
         // Add current depth information
-        context.insert("$depth".to_string(), Value::Number(serde_json::Number::from(self.deserializer.current_depth)));
-        
+        context.insert(
+            "$depth".to_string(),
+            Value::Number(serde_json::Number::from(self.deserializer.current_depth)),
+        );
+
         // Add current array index if available
         if self.deserializer.current_array_index >= 0 {
-            context.insert("$index".to_string(), Value::Number(serde_json::Number::from(self.deserializer.current_array_index)));
+            context.insert(
+                "$index".to_string(),
+                Value::Number(serde_json::Number::from(
+                    self.deserializer.current_array_index,
+                )),
+            );
         }
-        
+
         // Add path information from breadcrumbs
-        if !self.deserializer.streaming_state.path_breadcrumbs.is_empty() {
+        if !self
+            .deserializer
+            .streaming_state
+            .path_breadcrumbs
+            .is_empty()
+        {
             let current_path = self.deserializer.streaming_state.current_json_path();
             context.insert("$path".to_string(), Value::String(current_path));
-            
+
             // Add breadcrumb count for filter logic
-            context.insert("$breadcrumbs".to_string(), Value::Number(
-                serde_json::Number::from(self.deserializer.streaming_state.path_breadcrumbs.len())
-            ));
+            context.insert(
+                "$breadcrumbs".to_string(),
+                Value::Number(serde_json::Number::from(
+                    self.deserializer.streaming_state.path_breadcrumbs.len(),
+                )),
+            );
         }
-        
+
         // Add recursive descent state
-        context.insert("$recursive".to_string(), Value::Bool(self.deserializer.streaming_state.in_recursive_descent));
-        
+        context.insert(
+            "$recursive".to_string(),
+            Value::Bool(self.deserializer.streaming_state.in_recursive_descent),
+        );
+
         // Add evaluation statistics
-        context.insert("$matches_found".to_string(), Value::Number(
-            serde_json::Number::from(self.deserializer.streaming_state.evaluation_stats.matches_found)
-        ));
-        
+        context.insert(
+            "$matches_found".to_string(),
+            Value::Number(serde_json::Number::from(
+                self.deserializer
+                    .streaming_state
+                    .evaluation_stats
+                    .matches_found,
+            )),
+        );
+
         Value::Object(context)
     }
 }

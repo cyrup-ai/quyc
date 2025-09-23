@@ -5,7 +5,7 @@ use url::Url;
 /// Validate URL string format and accessibility
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - URL string is malformed or contains invalid syntax
 /// - Scheme is missing or not supported (must be http/https)
@@ -28,7 +28,7 @@ pub fn validate_url(url_str: &str) -> Result<(), crate::error::HttpError> {
 /// Normalize URL by removing fragments and sorting query parameters
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - URL string is malformed or contains invalid syntax
 /// - URL parsing fails due to unsupported schemes or invalid components
@@ -67,7 +67,7 @@ pub fn normalize_url(url_str: &str) -> Result<String, crate::error::HttpError> {
 /// Parse and validate URL string
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - URL string is malformed, empty, or contains invalid syntax
 /// - Scheme is missing, unsupported, or violates URL standards
@@ -89,21 +89,21 @@ pub fn parse_url(url_str: &str) -> Result<Url, crate::error::HttpError> {
 
 /// Extract host from URL
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn extract_host(url: &Url) -> Option<&str> {
     url.host_str()
 }
 
 /// Check if URL uses secure scheme
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn is_secure_scheme(url: &Url) -> bool {
     matches!(url.scheme(), "https" | "wss")
 }
 
 /// Extract port from URL with default fallback
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn extract_port(url: &Url) -> u16 {
     url.port().unwrap_or_else(|| match url.scheme() {
         "https" | "wss" => 443,
@@ -114,7 +114,7 @@ pub fn extract_port(url: &Url) -> u16 {
 /// Build URL with path and query parameters
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` if:
 /// - Base URL is malformed or contains invalid syntax
 /// - Path contains invalid characters or violates URL encoding rules

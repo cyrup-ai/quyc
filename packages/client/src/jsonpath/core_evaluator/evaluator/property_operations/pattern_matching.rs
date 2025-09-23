@@ -9,7 +9,7 @@ use super::core::PropertyOperations;
 
 impl PropertyOperations {
     /// Find all properties matching a pattern
-    #[must_use] 
+    #[must_use]
     pub fn find_properties_matching(json: &Value, pattern: &str) -> Vec<(String, Value)> {
         let mut results = Vec::new();
         Self::find_properties_matching_impl(json, pattern, "", &mut results);
@@ -60,7 +60,7 @@ impl PropertyOperations {
     }
 
     /// Simple pattern matching with wildcard support
-    #[must_use] 
+    #[must_use]
     pub fn matches_pattern(text: &str, pattern: &str) -> bool {
         if pattern == "*" {
             return true;

@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use http::{header::HeaderValue, HeaderMap};
+use http::{HeaderMap, header::HeaderValue};
 use ystream::prelude::*;
 
 /// `MessageChunk` wrapper for URL parsing with proper error handling
@@ -23,7 +23,7 @@ impl ProxyUrl {
             error_message: None,
         }
     }
-    
+
     #[must_use]
     pub fn into_url(self) -> crate::Url {
         self.url
@@ -34,7 +34,7 @@ impl MessageChunk for ProxyUrl {
     fn bad_chunk(error: String) -> Self {
         // BadChunk pattern: create ProxyUrl with error_message = Some() to mark as error
         // Simple: try basic URLs, use the first one that works
-        
+
         let error_url = crate::Url::parse("http://error.invalid")
             .or_else(|_| crate::Url::parse("http://localhost"))
             .or_else(|_| crate::Url::parse("about:blank"))
@@ -122,19 +122,19 @@ impl Intercept {
     }
 
     /// Get the proxy URI
-    #[must_use] 
+    #[must_use]
     pub fn proxy_uri(&self) -> &crate::Url {
         &self.proxy_uri
     }
 
     /// Get the connection method
-    #[must_use] 
+    #[must_use]
     pub fn via(&self) -> &Via {
         &self.via
     }
 
     /// Extract basic auth credentials from proxy URI
-    #[must_use] 
+    #[must_use]
     pub fn basic_auth(&self) -> Option<(&str, &str)> {
         let auth = self.proxy_uri.username();
         if !auth.is_empty() {
@@ -195,4 +195,3 @@ impl fmt::Debug for Extra {
             .finish()
     }
 }
-

@@ -36,7 +36,7 @@ fn test_byte_processing() {
     machine.initialize(expression);
 
     let data = b"[{\"test\": 123}]";
-    
+
     // Should have processed some data
     assert!(machine.state_transitions() > 0);
 
@@ -45,7 +45,10 @@ fn test_byte_processing() {
         Ok(boundaries) => {
             // The state machine may or may not detect boundaries depending on the JSONPath expression
             // For this test, we just verify that processing completes successfully
-            println!("Processing completed successfully with {} boundaries", boundaries.len());
+            println!(
+                "Processing completed successfully with {} boundaries",
+                boundaries.len()
+            );
             if !boundaries.is_empty() {
                 assert!(
                     boundaries[0].end > boundaries[0].start,

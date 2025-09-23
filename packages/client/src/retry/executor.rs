@@ -26,7 +26,7 @@ where
     }
 
     /// Execute operation with retry logic using pure streaming patterns
-    #[must_use] 
+    #[must_use]
     pub fn execute_with_retry(&self) -> AsyncStream<T, 1024> {
         let operation = std::sync::Arc::clone(&self.operation);
         let policy = self.policy.clone();

@@ -4,9 +4,7 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method};
 use serde_json::Value;
 
 use crate::operations::HttpOperation;
-use crate::{
-    client::HttpClient, http::request::HttpRequest,
-};
+use crate::{client::HttpClient, http::request::HttpRequest};
 use ystream::AsyncStream;
 
 /// PATCH operation implementation supporting multiple patch formats
@@ -134,7 +132,7 @@ impl HttpOperation for PatchOperation {
                 return AsyncStream::with_channel(move |sender| {
                     let error_response = crate::prelude::HttpResponse::error(
                         http::StatusCode::BAD_REQUEST,
-                        format!("URL parse error: {e}")
+                        format!("URL parse error: {e}"),
                     );
                     ystream::emit!(sender, error_response);
                 });

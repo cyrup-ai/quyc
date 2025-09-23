@@ -1,5 +1,5 @@
 //! Tests for expression core implementation
-//! 
+//!
 //! Extracted from src/jsonpath/expression/core.rs
 //! Tests core JSONPath expression functionality
 

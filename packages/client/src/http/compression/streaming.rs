@@ -62,29 +62,25 @@ impl<R: Read> Read for CompressReader<R> {
             Ok(0) => {
                 self.finished = true;
                 Ok(0)
-            },
+            }
             Ok(n) => {
                 self.buffer.resize(n, 0);
-                
+
                 // Compress the chunk
                 match super::compress_bytes(&self.buffer, self.algorithm, self.level) {
                     Ok(compressed) => {
                         self.compressed_buffer = compressed;
                         self.buffer.clear();
-                        
+
                         // Return as much as we can fit
                         let to_copy = buf.len().min(self.compressed_buffer.len());
                         buf[..to_copy].copy_from_slice(&self.compressed_buffer[..to_copy]);
                         self.compressed_buffer.drain(..to_copy);
                         Ok(to_copy)
-                    },
-                    Err(_) => {
-                        Err(std::io::Error::other(
-                            "Compression failed"
-                        ))
                     }
+                    Err(_) => Err(std::io::Error::other("Compression failed")),
                 }
-            },
+            }
             Err(e) => Err(e),
         }
     }
@@ -139,29 +135,25 @@ impl<R: Read> Read for DecompressReader<R> {
             Ok(0) => {
                 self.finished = true;
                 Ok(0)
-            },
+            }
             Ok(n) => {
                 self.buffer.resize(n, 0);
-                
+
                 // Decompress the chunk
                 match super::decompress_bytes(&self.buffer, self.algorithm) {
                     Ok(decompressed) => {
                         self.decompressed_buffer = decompressed;
                         self.buffer.clear();
-                        
+
                         // Return as much as we can fit
                         let to_copy = buf.len().min(self.decompressed_buffer.len());
                         buf[..to_copy].copy_from_slice(&self.decompressed_buffer[..to_copy]);
                         self.decompressed_buffer.drain(..to_copy);
                         Ok(to_copy)
-                    },
-                    Err(_) => {
-                        Err(std::io::Error::other(
-                            "Decompression failed"
-                        ))
                     }
+                    Err(_) => Err(std::io::Error::other("Decompression failed")),
                 }
-            },
+            }
             Err(e) => Err(e),
         }
     }

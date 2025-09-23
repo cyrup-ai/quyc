@@ -3,18 +3,18 @@
 //! This module provides the main public API for compression operations
 //! and content type analysis for determining compression eligibility.
 
-use std::time::Instant;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
-use crate::http::headers::CompressionAlgorithm;
-use crate::error::HttpError;
 use crate::config::HttpConfig;
+use crate::error::HttpError;
+use crate::http::headers::CompressionAlgorithm;
 
 use super::algorithms::{execute_compression, execute_decompression};
 use super::metrics::{
-    record_compression_attempt, record_compression_success, calculate_compression_ratio,
-    record_decompression_attempt, record_decompression_success,
-    is_compression_worthwhile, log_compression_stats
+    calculate_compression_ratio, is_compression_worthwhile, log_compression_stats,
+    record_compression_attempt, record_compression_success, record_decompression_attempt,
+    record_decompression_success,
 };
 
 /// Content types that are already compressed and should not be compressed again
@@ -22,7 +22,7 @@ use super::metrics::{
 static UNCOMPRESSIBLE_TYPES: &[&str] = &[
     // Sorted alphabetically for binary search optimization
     "application/gzip",
-    "application/octet-stream", 
+    "application/octet-stream",
     "application/pdf",
     "application/x-br",
     "application/x-bzip2",
@@ -33,7 +33,7 @@ static UNCOMPRESSIBLE_TYPES: &[&str] = &[
     "application/zip",
     "audio/mp4",
     "audio/mpeg",
-    "audio/ogg", 
+    "audio/ogg",
     "audio/wav",
     "audio/webm",
     "image/avif",
@@ -61,7 +61,7 @@ static UNCOMPRESSIBLE_TYPES: &[&str] = &[
 /// * `Err(HttpError)` - Compression failed
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` with `Kind::Body` if:
 /// - Memory allocation fails during buffer creation or compression operations
 /// - Compression engine encounters I/O errors during data processing
@@ -75,9 +75,9 @@ static UNCOMPRESSIBLE_TYPES: &[&str] = &[
 #[inline]
 #[must_use = "Compressed bytes should be used or errors should be handled"]
 pub fn compress_bytes(
-    data: &[u8], 
-    algorithm: CompressionAlgorithm, 
-    level: Option<u32>
+    data: &[u8],
+    algorithm: CompressionAlgorithm,
+    level: Option<u32>,
 ) -> Result<Vec<u8>, HttpError> {
     compress_bytes_with_metrics(data, algorithm, level, None)
 }
@@ -94,10 +94,10 @@ pub fn compress_bytes(
 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 #[must_use = "Compressed bytes should be used or errors should be handled"]
 pub fn compress_bytes_with_metrics(
-    data: &[u8], 
-    algorithm: CompressionAlgorithm, 
+    data: &[u8],
+    algorithm: CompressionAlgorithm,
     level: Option<u32>,
-    stats: Option<&crate::client::core::ClientStats>
+    stats: Option<&crate::client::core::ClientStats>,
 ) -> Result<Vec<u8>, HttpError> {
     // Fast path: empty data
     if data.is_empty() {
@@ -111,35 +111,40 @@ pub fn compress_bytes_with_metrics(
 
     let start_time = Instant::now();
     record_compression_attempt(data, stats);
-    
+
     let result = execute_compression(data, algorithm, level);
 
     match result {
         Ok(compressed) => {
             let compression_time = start_time.elapsed();
-            
+
             if is_compression_worthwhile(data.len(), compressed.len()) {
                 record_compression_success(&compressed, compression_time, stats);
-                log_compression_stats(data.len(), compressed.len(), compression_time, algorithm.encoding_name());
+                log_compression_stats(
+                    data.len(),
+                    compressed.len(),
+                    compression_time,
+                    algorithm.encoding_name(),
+                );
                 Ok(compressed)
             } else {
                 // Compression not worthwhile, return original data
                 let ratio = calculate_compression_ratio(data.len(), compressed.len());
                 tracing::debug!(
-                    target: "quyc::compression", 
+                    target: "quyc::compression",
                     algorithm = %algorithm.encoding_name(),
                     ratio = ratio,
                     "Compression ratio insufficient, returning original data"
                 );
                 Ok(data.to_vec())
             }
-        },
+        }
         Err(e) => {
             // Record compression error metrics
             if let Some(stats) = stats {
                 stats.compression_errors.fetch_add(1, Ordering::Relaxed);
             }
-            
+
             tracing::error!(
                 target: "quyc::compression",
                 algorithm = %algorithm.encoding_name(),
@@ -159,7 +164,7 @@ pub fn compress_bytes_with_metrics(
 /// * `algorithm` - Compression algorithm used
 ///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` with `Kind::Body` if:
 /// - Input data is corrupted or invalid for the specified algorithm
 /// - Decompressed data size would exceed memory safety limits
@@ -177,17 +182,20 @@ pub fn compress_bytes_with_metrics(
 /// * Optimized for common decompression scenarios
 #[inline]
 #[must_use = "Decompressed bytes should be used or errors should be handled"]
-pub fn decompress_bytes(data: &[u8], algorithm: CompressionAlgorithm) -> Result<Vec<u8>, HttpError> {
+pub fn decompress_bytes(
+    data: &[u8],
+    algorithm: CompressionAlgorithm,
+) -> Result<Vec<u8>, HttpError> {
     decompress_bytes_with_metrics(data, algorithm, None)
 }
 
 /// Decompress bytes with optional metrics recording
-/// 
+///
 /// This is the internal implementation that supports metrics tracking
 /// for telemetry and monitoring.
-/// 
+///
 /// # Errors
-/// 
+///
 /// Returns `HttpError` with `Kind::Body` if:
 /// - Input data is corrupted or invalid for the specified algorithm
 /// - Decompression buffer size exceeds the configured maximum limit
@@ -196,9 +204,9 @@ pub fn decompress_bytes(data: &[u8], algorithm: CompressionAlgorithm) -> Result<
 #[inline]
 #[must_use = "Decompressed bytes should be used or errors should be handled"]
 pub fn decompress_bytes_with_metrics(
-    data: &[u8], 
+    data: &[u8],
     algorithm: CompressionAlgorithm,
-    stats: Option<&crate::client::core::ClientStats>
+    stats: Option<&crate::client::core::ClientStats>,
 ) -> Result<Vec<u8>, HttpError> {
     // Fast path: empty data
     if data.is_empty() {
@@ -207,14 +215,14 @@ pub fn decompress_bytes_with_metrics(
 
     let start_time = Instant::now();
     record_decompression_attempt(data, stats);
-    
+
     let result = execute_decompression(data, algorithm);
 
     match result {
         Ok(decompressed) => {
             let decompression_time = start_time.elapsed();
             record_decompression_success(&decompressed, decompression_time, stats);
-            
+
             tracing::debug!(
                 target: "quyc::compression",
                 algorithm = %algorithm.encoding_name(),
@@ -224,15 +232,15 @@ pub fn decompress_bytes_with_metrics(
                 "Decompression completed"
             );
             Ok(decompressed)
-        },
+        }
         Err(e) => {
             // Record decompression error metrics
             if let Some(stats) = stats {
                 stats.decompression_errors.fetch_add(1, Ordering::Relaxed);
             }
-            
+
             tracing::error!(
-                target: "quyc::compression", 
+                target: "quyc::compression",
                 algorithm = %algorithm.encoding_name(),
                 error = %e,
                 duration_micros = start_time.elapsed().as_micros(),
@@ -256,7 +264,7 @@ pub fn decompress_bytes_with_metrics(
 /// * `true` if content should be compressed
 /// * `false` if compression should be skipped
 #[inline]
-#[must_use] 
+#[must_use]
 pub fn should_compress_content_type(content_type: Option<&str>, config: &HttpConfig) -> bool {
     // If compression is disabled, never compress
     if !config.compression.request_compression {
@@ -269,10 +277,11 @@ pub fn should_compress_content_type(content_type: Option<&str>, config: &HttpCon
     };
 
     // Fast path: check common compressible types first (branch prediction optimization)
-    if content_type.starts_with("text/") 
+    if content_type.starts_with("text/")
         || content_type.starts_with("application/json")
         || content_type.starts_with("application/javascript")
-        || content_type.starts_with("application/xml") {
+        || content_type.starts_with("application/xml")
+    {
         return true;
     }
 

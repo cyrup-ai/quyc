@@ -10,4 +10,4 @@ pub mod quic_config;
 pub mod timeout_config;
 
 // Re-export main timeout configuration types
-pub use timeout_config::{TimeoutConfig, TimeoutConfigProvider, StaticTimeoutConfig};
+pub use timeout_config::{StaticTimeoutConfig, TimeoutConfig, TimeoutConfigProvider};

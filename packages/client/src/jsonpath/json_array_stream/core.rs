@@ -173,7 +173,8 @@ where
     ///
     /// `Ok(())` if the operation succeeded, or `Err(JsonPathError)` if bounds checking failed
     pub fn consume_bytes(&mut self, count: usize) -> Result<(), JsonPathError> {
-        self.buffer.consume(count)
+        self.buffer
+            .consume(count)
             .map_err(JsonPathError::from)
             .with_buffer_context("consume_bytes")
     }

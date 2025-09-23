@@ -1,10 +1,10 @@
 //! Tests for filter support implementation
-//! 
+//!
 //! Extracted from src/jsonpath/core_evaluator/filter_support.rs
 //! Tests filter support utilities for JSONPath evaluation
 
-use serde_json::json;
 use quyc_client::jsonpath::core_evaluator::filter_support::FilterSupport;
+use serde_json::json;
 
 #[test]
 fn test_collect_existing_properties() {
@@ -33,7 +33,10 @@ fn test_has_property() {
 #[test]
 fn test_get_property() {
     let obj = json!({"name": "Alice", "age": 30});
-    assert_eq!(FilterSupport::get_property(&obj, "name"), Some(&json!("Alice")));
+    assert_eq!(
+        FilterSupport::get_property(&obj, "name"),
+        Some(&json!("Alice"))
+    );
     assert_eq!(FilterSupport::get_property(&obj, "age"), Some(&json!(30)));
     assert_eq!(FilterSupport::get_property(&obj, "city"), None);
 }
@@ -68,12 +71,27 @@ fn test_is_truthy() {
 fn test_compare_values() {
     use std::cmp::Ordering;
 
-    assert_eq!(FilterSupport::compare_values(&json!(1), &json!(2)), Some(Ordering::Less));
-    assert_eq!(FilterSupport::compare_values(&json!(2), &json!(1)), Some(Ordering::Greater));
-    assert_eq!(FilterSupport::compare_values(&json!(1), &json!(1)), Some(Ordering::Equal));
+    assert_eq!(
+        FilterSupport::compare_values(&json!(1), &json!(2)),
+        Some(Ordering::Less)
+    );
+    assert_eq!(
+        FilterSupport::compare_values(&json!(2), &json!(1)),
+        Some(Ordering::Greater)
+    );
+    assert_eq!(
+        FilterSupport::compare_values(&json!(1), &json!(1)),
+        Some(Ordering::Equal)
+    );
 
-    assert_eq!(FilterSupport::compare_values(&json!("a"), &json!("b")), Some(Ordering::Less));
-    assert_eq!(FilterSupport::compare_values(&json!(true), &json!(false)), Some(Ordering::Greater));
+    assert_eq!(
+        FilterSupport::compare_values(&json!("a"), &json!("b")),
+        Some(Ordering::Less)
+    );
+    assert_eq!(
+        FilterSupport::compare_values(&json!(true), &json!(false)),
+        Some(Ordering::Greater)
+    );
 
     // Different types cannot be compared
     assert_eq!(FilterSupport::compare_values(&json!(1), &json!("1")), None);
@@ -84,9 +102,21 @@ fn test_contains_value() {
     assert!(FilterSupport::contains_value(&json!([1, 2, 3]), &json!(2)));
     assert!(!FilterSupport::contains_value(&json!([1, 2, 3]), &json!(4)));
 
-    assert!(FilterSupport::contains_value(&json!({"a": 1, "b": 2}), &json!(1)));
-    assert!(!FilterSupport::contains_value(&json!({"a": 1, "b": 2}), &json!(3)));
+    assert!(FilterSupport::contains_value(
+        &json!({"a": 1, "b": 2}),
+        &json!(1)
+    ));
+    assert!(!FilterSupport::contains_value(
+        &json!({"a": 1, "b": 2}),
+        &json!(3)
+    ));
 
-    assert!(FilterSupport::contains_value(&json!("hello world"), &json!("world")));
-    assert!(!FilterSupport::contains_value(&json!("hello world"), &json!("foo")));
+    assert!(FilterSupport::contains_value(
+        &json!("hello world"),
+        &json!("world")
+    ));
+    assert!(!FilterSupport::contains_value(
+        &json!("hello world"),
+        &json!("foo")
+    ));
 }

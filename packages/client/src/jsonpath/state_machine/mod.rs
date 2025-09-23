@@ -48,7 +48,10 @@ mod utils;
 // Re-export the main types and functionality
 pub use error::ProcessingError;
 // Re-export transition functions for advanced usage
-pub use transitions::{StateType, get_state_type, is_ready_for_processing, is_terminal_state, transition_to_complete, transition_to_error};
+pub use transitions::{
+    StateType, get_state_type, is_ready_for_processing, is_terminal_state, transition_to_complete,
+    transition_to_error,
+};
 pub use types::{
     FrameIdentifier, JsonStreamState, JsonStructureType, ObjectBoundary, ProcessResult, StateStats,
     StreamStateMachine,
@@ -57,7 +60,3 @@ pub use types::{
 pub use utils::{
     current_depth, is_complete, is_error_state, is_recoverable_error, max_depth_reached,
 };
-
-
-
-

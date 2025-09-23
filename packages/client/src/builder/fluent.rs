@@ -5,9 +5,9 @@
 
 // Pure streams - no futures imports needed
 
-use crate::utils::PathResolver;
-use crate::operations::download::DownloadOperation;
 use crate::operations::HttpOperation;
+use crate::operations::download::DownloadOperation;
+use crate::utils::PathResolver;
 use ystream::prelude::MessageChunk;
 
 /// Main fluent builder for HTTP requests
@@ -89,7 +89,7 @@ impl DownloadBuilder {
     pub fn partitions(mut self, count: usize) -> Self {
         // Ensure partition count is at least 1
         let partition_count = count.max(1);
-        
+
         // Update or create partition configuration
         if let Some(config) = &mut self.partition_config {
             // Update existing configuration
@@ -100,7 +100,7 @@ impl DownloadBuilder {
             config.partition_count = Some(partition_count);
             self.partition_config = Some(config);
         }
-        
+
         self
     }
 
@@ -146,26 +146,28 @@ impl DownloadBuilder {
     #[allow(clippy::too_many_lines)]
     pub fn save(self, local_path: &str) -> ystream::AsyncStream<DownloadProgress, 1024> {
         let local_path = local_path.to_string();
-        
+
         // Check if partition configuration has been set
         let stream = if let Some(partition_config) = self.partition_config {
-            println!("🔧 DEBUG: DownloadBuilder.save() - Using partition config with {} partitions", 
-                     partition_config.partition_count.unwrap_or(1));
-            
+            println!(
+                "🔧 DEBUG: DownloadBuilder.save() - Using partition config with {} partitions",
+                partition_config.partition_count.unwrap_or(1)
+            );
+
             // Create a new partitioned download with the updated configuration
             let mut download_op = DownloadOperation::new(self.client.clone(), self.url.clone())
                 .with_config(partition_config.clone());
-            
+
             // Set up partitions if needed
             if partition_config.partition_count.unwrap_or(1) > 1 {
                 use std::path::PathBuf;
                 let target_path = PathBuf::from(&local_path);
                 download_op = download_op.with_partitions(target_path);
             }
-            
+
             // Execute the download operation to get the HttpBodyChunk stream
             let body_stream = download_op.execute();
-            
+
             // Convert HttpBodyChunk stream to HttpDownloadChunk stream
             ystream::AsyncStream::with_channel(move |sender| {
                 use crate::http::response::HttpDownloadChunk;
@@ -204,7 +206,9 @@ impl DownloadBuilder {
                 }
             })
         } else {
-            println!("🔧 DEBUG: DownloadBuilder.save() - Using original stream (no partition config)");
+            println!(
+                "🔧 DEBUG: DownloadBuilder.save() - Using original stream (no partition config)"
+            );
             self.stream
         };
 
@@ -225,11 +229,11 @@ impl DownloadBuilder {
 
             // Use blocking pattern to avoid Iterator race condition
             let backoff = crossbeam_utils::Backoff::new();
-            
+
             loop {
                 if let Some(download_chunk) = stream.try_next() {
                     backoff.reset();
-                    
+
                     match download_chunk {
                         crate::http::response::HttpDownloadChunk::Data {
                             chunk,
@@ -300,7 +304,7 @@ impl DownloadBuilder {
                     }
                     continue;
                 }
-                
+
                 // Use backoff pattern for efficient waiting
                 if backoff.is_completed() {
                     std::thread::sleep(std::time::Duration::from_millis(1));

@@ -6,8 +6,8 @@ use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ystream::thread_pool::global_executor;
 use tracing::warn;
+use ystream::thread_pool::global_executor;
 
 use super::{config::RetryConfig, error::ResolverError};
 
@@ -18,7 +18,7 @@ pub struct ResolutionEngine {
 }
 
 impl ResolutionEngine {
-    #[must_use] 
+    #[must_use]
     pub fn new(retry_config: RetryConfig) -> Self {
         Self { retry_config }
     }
@@ -26,7 +26,7 @@ impl ResolutionEngine {
     /// Perform DNS resolution with timeout and retry logic
     ///
     /// # Errors
-    /// 
+    ///
     /// Returns `ResolverError` if:
     /// - Hostname is invalid, empty, or contains forbidden characters
     /// - DNS resolution fails after all configured retry attempts

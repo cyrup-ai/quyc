@@ -30,12 +30,12 @@ impl From<serde_json::Error> for JsonPathError {
 impl From<std::io::Error> for JsonPathError {
     fn from(error: std::io::Error) -> Self {
         use std::io::ErrorKind;
-        
+
         let recoverable = matches!(
             error.kind(),
             ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut
         );
-        
+
         JsonPathError::StreamError {
             message: format!("IO operation error: {error}"),
             state: "io_operation".to_string(),
@@ -126,9 +126,7 @@ impl From<crate::jsonpath::buffer::error::BufferError> for JsonPathError {
                 available,
                 operation,
             } => JsonPathError::BufferError {
-                message: format!(
-                    "requested {requested} bytes, only {available} available"
-                ),
+                message: format!("requested {requested} bytes, only {available} available"),
                 operation,
             },
             BufferError::InvalidPosition {
@@ -136,9 +134,7 @@ impl From<crate::jsonpath::buffer::error::BufferError> for JsonPathError {
                 buffer_size,
                 operation,
             } => JsonPathError::BufferError {
-                message: format!(
-                    "position {position} invalid for buffer size {buffer_size}"
-                ),
+                message: format!("position {position} invalid for buffer size {buffer_size}"),
                 operation,
             },
             BufferError::CapacityExceeded {

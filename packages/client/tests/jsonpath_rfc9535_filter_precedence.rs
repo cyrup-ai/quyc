@@ -133,8 +133,10 @@ mod operator_precedence_tests {
         ];
 
         for (implicit_expr, explicit_expr, _description) in precedence_cases {
-            let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results1: Vec<_> = stream1.process_chunk(&chunk).collect();
@@ -192,8 +194,10 @@ mod operator_precedence_tests {
 
             match (result1, result2) {
                 (Ok(_), Ok(_)) => {
-                    let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr).expect("Valid JSONPath expression should compile successfully");
-                    let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
+                    let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results1: Vec<_> = stream1.process_chunk(&chunk).collect();
@@ -253,8 +257,10 @@ mod operator_precedence_tests {
 
             match (result1, result2) {
                 (Ok(_), Ok(_)) => {
-                    let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr).expect("Valid JSONPath expression should compile successfully");
-                    let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
+                    let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results1: Vec<_> = stream1.process_chunk(&chunk).collect();
@@ -306,8 +312,10 @@ mod operator_precedence_tests {
 
             match (result1, result2) {
                 (Ok(_), Ok(_)) => {
-                    let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr).expect("Valid JSONPath expression should compile successfully");
-                    let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
+                    let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results1: Vec<_> = stream1.process_chunk(&chunk).collect();
@@ -370,7 +378,8 @@ mod parentheses_grouping_tests {
         ];
 
         for (expr, _description, expected_indices) in grouping_cases {
-            let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -428,7 +437,8 @@ mod parentheses_grouping_tests {
         ];
 
         for (expr, _description, min_expected) in nested_cases {
-            let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -516,8 +526,10 @@ mod logical_precedence_tests {
         ];
 
         for (implicit_expr, explicit_expr, _description) in precedence_cases {
-            let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results1: Vec<_> = stream1.process_chunk(&chunk).collect();
@@ -569,8 +581,10 @@ mod logical_precedence_tests {
         ];
 
         for (implicit_expr, explicit_expr, _description) in associativity_cases {
-            let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr).expect("Valid JSONPath expression should compile successfully");
-            let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream1 = JsonArrayStream::<TestModel>::new(implicit_expr)
+                .expect("Valid JSONPath expression should compile successfully");
+            let mut stream2 = JsonArrayStream::<TestModel>::new(explicit_expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results1: Vec<_> = stream1.process_chunk(&chunk).collect();
@@ -619,7 +633,8 @@ mod logical_precedence_tests {
         ];
 
         for (expr, _description) in short_circuit_cases {
-            let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -664,7 +679,8 @@ mod comparison_precedence_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -704,7 +720,8 @@ mod comparison_precedence_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -747,7 +764,8 @@ mod comparison_precedence_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -792,7 +810,8 @@ mod complex_evaluation_tests {
         ];
 
         for (expr, _description) in complex_expressions {
-            let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
 
             let chunk = Bytes::from(json_data.clone());
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
@@ -834,7 +853,8 @@ mod complex_evaluation_tests {
 
             match result {
                 Ok(_) => {
-                    let mut stream = JsonArrayStream::<TestModel>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                    let mut stream = JsonArrayStream::<TestModel>::new(expr)
+                        .expect("Valid JSONPath expression should compile successfully");
 
                     let chunk = Bytes::from(json_data.clone());
                     let results: Vec<_> = stream.process_chunk_sync(&chunk);

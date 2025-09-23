@@ -5,16 +5,20 @@
 
 use std::net::SocketAddr;
 
+use http::Uri;
 use ystream::prelude::MessageChunk;
 use ystream::{AsyncStream, emit, spawn_task};
-use http::Uri;
 
 use super::super::chunks::TcpConnectionChunk;
 use super::core::ConnectorService;
 
 impl ConnectorService {
     /// Connect via proxy with full SOCKS and HTTP CONNECT support
-    pub fn connect_via_proxy(&self, dst: &Uri, proxy_scheme: &str) -> AsyncStream<TcpConnectionChunk, 1024> {
+    pub fn connect_via_proxy(
+        &self,
+        dst: &Uri,
+        proxy_scheme: &str,
+    ) -> AsyncStream<TcpConnectionChunk, 1024> {
         let connector_service = self.clone();
         let destination = dst.clone();
         let scheme = proxy_scheme.to_string();
@@ -45,9 +49,9 @@ impl ConnectorService {
                 // Connect to proxy server first
                 let proxy_stream = match super::super::tcp::connect_to_address_list(
                     &[SocketAddr::new(
-                        proxy_host.parse().unwrap_or({
-                            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
-                        }),
+                        proxy_host
+                            .parse()
+                            .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
                         proxy_port,
                     )],
                     connector_service.connect_timeout,

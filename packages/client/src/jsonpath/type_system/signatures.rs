@@ -11,7 +11,7 @@ impl TypeSystem {
     /// Returns the type signature for the specified function name,
     /// or None if the function is not a built-in RFC 9535 function.
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn get_function_signature(function_name: &str) -> Option<FunctionSignature> {
         match function_name {
             "length" => Some(FunctionSignature {

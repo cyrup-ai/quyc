@@ -9,19 +9,17 @@
 #![deny(unsafe_code)]
 #![warn(clippy::all, clippy::pedantic)]
 
+pub mod auth;
 pub mod builder;
 pub mod duration_sugar;
-pub mod auth;
 
 // Re-export all public API components
+pub use auth::Auth;
 pub use builder::*;
 pub use duration_sugar::DurationSugar;
-pub use auth::Auth;
 
 // Re-export important types from client package
-pub use quyc_client::{
-    HttpChunk, HttpClient, HttpError, HttpRequest,
-};
+pub use quyc_client::{HttpChunk, HttpClient, HttpError, HttpRequest};
 
 // Re-export streaming extension trait
 pub use quyc_client::builder::execution::HttpStreamExt;
@@ -34,10 +32,7 @@ pub use bytes;
 pub use quyc_client::builder::fluent::{DownloadBuilder, DownloadProgress};
 
 // Re-export download configuration and trait for partitioned downloads
-pub use quyc_client::operations::{
-    download_config::DownloadConfig,
-    into_download::IntoDownload,
-};
+pub use quyc_client::operations::{download_config::DownloadConfig, into_download::IntoDownload};
 
 /// Error chunk for `MessageChunk` pattern compatibility
 #[derive(Debug, Clone)]
@@ -46,13 +41,11 @@ pub struct BadChunk {
 }
 
 impl BadChunk {
-    #[must_use] 
+    #[must_use]
     pub fn new(error: String) -> Self {
         Self { error }
     }
 }
-
-
 
 // Main builder type alias for convenience
 pub use builder::core::QuycBuilder;
@@ -63,7 +56,9 @@ pub struct Quyc;
 impl Quyc {
     /// Create JSON request with data and set Content-Type to application/json
     #[must_use]
-    pub fn json<T: crate::builder::json_data::IntoJsonData>(data: T) -> QuycBuilder<crate::builder::core::BodySet> {
+    pub fn json<T: crate::builder::json_data::IntoJsonData>(
+        data: T,
+    ) -> QuycBuilder<crate::builder::core::BodySet> {
         let client = HttpClient::default();
         QuycBuilder::new(&client).json(data)
     }
@@ -104,12 +99,12 @@ impl Quyc {
     ///     .post("https://api.example.com/login");
     /// ```
     #[must_use]
-    pub fn form<T: crate::builder::form_data::IntoFormData>(data: T) -> QuycBuilder<crate::builder::core::BodySet> {
+    pub fn form<T: crate::builder::form_data::IntoFormData>(
+        data: T,
+    ) -> QuycBuilder<crate::builder::core::BodySet> {
         let client = HttpClient::default();
         QuycBuilder::new(&client).form(data)
     }
-
-
 
     /// Set Accept header with type support
     #[must_use]
@@ -156,8 +151,8 @@ impl Quyc {
     /// Set single header
     #[must_use]
     pub fn header(key: &str, value: &str) -> QuycBuilder {
-        use std::str::FromStr;
         use http::{HeaderName, HeaderValue};
+        use std::str::FromStr;
         let client = HttpClient::default();
         match (HeaderName::from_str(key), HeaderValue::from_str(value)) {
             (Ok(name), Ok(val)) => QuycBuilder::new(&client).header(name, val),
@@ -167,7 +162,9 @@ impl Quyc {
 
     /// Set multiple headers
     #[must_use]
-    pub fn headers<H: Into<hashbrown::HashMap<&'static str, &'static str>>>(headers: H) -> QuycBuilder {
+    pub fn headers<H: Into<hashbrown::HashMap<&'static str, &'static str>>>(
+        headers: H,
+    ) -> QuycBuilder {
         let client = HttpClient::default();
         QuycBuilder::new(&client).headers(headers)
     }
@@ -195,7 +192,9 @@ impl Quyc {
 
     /// Set request body with type inference
     #[must_use]
-    pub fn body<T: crate::builder::body_data::IntoBodyData>(body: T) -> QuycBuilder<crate::builder::core::BodySet> {
+    pub fn body<T: crate::builder::body_data::IntoBodyData>(
+        body: T,
+    ) -> QuycBuilder<crate::builder::core::BodySet> {
         let client = HttpClient::default();
         QuycBuilder::new(&client).body(body)
     }
@@ -209,11 +208,12 @@ impl Quyc {
 
     /// Download file with partitioning support
     #[must_use]
-    pub fn download_file<D: quyc_client::operations::into_download::IntoDownload>(download: D) -> quyc_client::builder::fluent::DownloadBuilder {
+    pub fn download_file<D: quyc_client::operations::into_download::IntoDownload>(
+        download: D,
+    ) -> quyc_client::builder::fluent::DownloadBuilder {
         let client = HttpClient::default();
         QuycBuilder::new(&client).download_file(download)
     }
-
 
     /// Execute a GET request
     ///
@@ -241,16 +241,20 @@ impl Quyc {
     /// Panics if the fallback URL `<http://localhost>` cannot be parsed (should never happen)
     #[must_use]
     pub fn get<T>(url: &str) -> ystream::AsyncStream<T, 1024>
-    where T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static
+    where
+        T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         use http::Method;
         use url::Url;
-        
+
         let client = HttpClient::default();
         let parsed_url = url.parse::<Url>().unwrap_or_else(|_| {
-            Url::parse("http://localhost").unwrap()
+            Url::parse("http://localhost").unwrap_or_else(|_| {
+                // This should never fail - basic URL parsing
+                panic!("Critical URL parsing failure: unable to parse basic localhost URL")
+            })
         });
-        
+
         let request = HttpRequest::new(Method::GET, parsed_url, None, None, None);
         let response = client.execute(request);
         quyc_client::jsonpath::process_json_response::<T>(response)
@@ -283,7 +287,7 @@ impl Quyc {
     /// ```
     #[must_use]
     pub fn post<T>(url: &str) -> ystream::AsyncStream<T, 1024>
-    where 
+    where
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         let client = HttpClient::default();
@@ -318,7 +322,7 @@ impl Quyc {
     /// ```
     #[must_use]
     pub fn put<T>(url: &str) -> ystream::AsyncStream<T, 1024>
-    where 
+    where
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         let client = HttpClient::default();
@@ -338,16 +342,20 @@ impl Quyc {
     /// Panics if the fallback URL `<http://localhost>` cannot be parsed (should never happen)
     #[must_use]
     pub fn delete<T>(url: &str) -> ystream::AsyncStream<T, 1024>
-    where T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static
+    where
+        T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         use http::Method;
         use url::Url;
-        
+
         let client = HttpClient::default();
         let parsed_url = url.parse::<Url>().unwrap_or_else(|_| {
-            Url::parse("http://localhost").unwrap()
+            Url::parse("http://localhost").unwrap_or_else(|_| {
+                // This should never fail - basic URL parsing
+                panic!("Critical URL parsing failure: unable to parse basic localhost URL")
+            })
         });
-        
+
         let request = HttpRequest::new(Method::DELETE, parsed_url, None, None, None);
         let response = client.execute(request);
         quyc_client::jsonpath::process_json_response::<T>(response)
@@ -380,38 +388,30 @@ impl Quyc {
     /// ```
     #[must_use]
     pub fn patch<T>(url: &str) -> ystream::AsyncStream<T, 1024>
-    where 
+    where
         T: serde::de::DeserializeOwned + ystream::prelude::MessageChunk + Default + Send + 'static,
     {
         let client = HttpClient::default();
         // Create empty body to enable PATCH method
         QuycBuilder::new(&client).body(()).patch(url)
     }
-
-
-
-
-
-
-
-
 }
 
 /// Create a new JSON HTTP builder
-/// 
+///
 /// Shorthand for `QuycBuilder::new(&HttpClient::default()).content_type(ContentType::ApplicationJson)`
-#[must_use] 
+#[must_use]
 pub fn json() -> QuycBuilder {
     let client = HttpClient::default();
     QuycBuilder::new(&client).content_type(crate::builder::core::ContentType::ApplicationJson)
 }
 
 /// Create a new form-urlencoded HTTP builder
-/// 
+///
 /// Shorthand for setting Content-Type to application/x-www-form-urlencoded
-#[must_use] 
+#[must_use]
 pub fn form() -> QuycBuilder {
     let client = HttpClient::default();
-    QuycBuilder::new(&client).content_type(crate::builder::core::ContentType::ApplicationFormUrlEncoded)
+    QuycBuilder::new(&client)
+        .content_type(crate::builder::core::ContentType::ApplicationFormUrlEncoded)
 }
-

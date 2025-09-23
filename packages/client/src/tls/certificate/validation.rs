@@ -67,13 +67,15 @@ pub async fn validate_certificate_chain(
         if cert.issuer != issuer.subject {
             return Err(TlsError::CertificateValidation(format!(
                 "Certificate chain broken: certificate {} issuer does not match certificate {} subject",
-                i, i + 1
+                i,
+                i + 1
             )));
         }
     }
 
     // Verify the root certificate matches our CA
-    let root_cert = chain_certs.last()
+    let root_cert = chain_certs
+        .last()
         .ok_or_else(|| TlsError::CertificateValidation("Empty certificate chain".to_string()))?;
     let ca_cert_parsed = parse_certificate_from_der(ca_cert.as_ref())?;
 

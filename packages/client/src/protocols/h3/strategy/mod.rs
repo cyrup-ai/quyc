@@ -13,8 +13,8 @@
 //!
 //! The main `H3Strategy` struct is re-exported for compatibility with existing code.
 
-pub mod core;
 pub mod connection;
+pub mod core;
 pub mod processing;
 pub mod security;
 

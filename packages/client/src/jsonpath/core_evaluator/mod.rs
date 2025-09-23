@@ -6,8 +6,8 @@
 pub mod array_operations;
 pub mod array_ops;
 pub mod core;
-pub mod engine;
 pub mod descendant_operations;
+pub mod engine;
 pub mod evaluator;
 pub mod filter_evaluation;
 pub mod filter_support;

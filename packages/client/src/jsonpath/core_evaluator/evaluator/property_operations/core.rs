@@ -30,9 +30,10 @@ impl PropertyOperations {
             let mut next = Vec::new();
             for value in current {
                 if let Value::Object(obj) = value
-                    && let Some(prop_value) = obj.get(property) {
-                        next.push(prop_value.clone());
-                    }
+                    && let Some(prop_value) = obj.get(property)
+                {
+                    next.push(prop_value.clone());
+                }
             }
             current = next;
         }
@@ -41,7 +42,7 @@ impl PropertyOperations {
     }
 
     /// Get property value with default fallback
-    #[must_use] 
+    #[must_use]
     pub fn get_property_or_default(json: &Value, property: &str, default: Value) -> Value {
         match json {
             Value::Object(obj) => obj.get(property).cloned().unwrap_or(default),

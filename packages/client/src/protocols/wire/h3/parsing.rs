@@ -12,7 +12,10 @@ pub struct H3FrameParser;
 
 impl H3FrameParser {
     /// Parse H3 frame header from raw bytes (HTTP/3 uses variable-length integer encoding)
-    pub(crate) fn parse_h3_frame_header(data: &[u8], offset: usize) -> Result<(u64, usize, usize), String> {
+    pub(crate) fn parse_h3_frame_header(
+        data: &[u8],
+        offset: usize,
+    ) -> Result<(u64, usize, usize), String> {
         if offset >= data.len() {
             return Err("Insufficient data for frame header".to_string());
         }
@@ -20,14 +23,14 @@ impl H3FrameParser {
         // Parse frame type (variable-length integer)
         let (frame_type, type_bytes) = Self::parse_varint(data, offset)?;
         let type_offset = offset + type_bytes;
-        
+
         // Parse frame length (variable-length integer)
         let (frame_len_u64, len_bytes) = Self::parse_varint(data, type_offset)?;
         let header_len = type_bytes + len_bytes;
-        
+
         #[allow(clippy::cast_possible_truncation)]
         let frame_len = frame_len_u64 as usize; // Convert u64 to usize for array indexing
-        
+
         Ok((frame_type, frame_len, header_len))
     }
 
@@ -39,7 +42,7 @@ impl H3FrameParser {
 
         let first_byte = data[offset];
         let prefix = first_byte >> 6;
-        
+
         match prefix {
             0b00 => Ok((u64::from(first_byte & 0x3F), 1)),
             0b01 => {
@@ -130,7 +133,7 @@ impl H3FrameParser {
     }
 
     /// Parse H3 frames from raw bytes using `AsyncStream`
-    #[must_use] 
+    #[must_use]
     pub fn parse_frames_streaming(data: Vec<u8>) -> AsyncStream<FrameChunk, 1024> {
         AsyncStream::with_channel(move |sender| {
             let mut offset = 0;
@@ -138,14 +141,15 @@ impl H3FrameParser {
 
             while offset < data_len {
                 // Parse frame header
-                let (frame_type, frame_len, header_len) = match Self::parse_h3_frame_header(&data, offset) {
-                    Ok(result) => result,
-                    Err(err) => {
-                        emit!(sender, FrameChunk::H3(H3Frame::bad_chunk(err)));
-                        break;
-                    }
-                };
-                
+                let (frame_type, frame_len, header_len) =
+                    match Self::parse_h3_frame_header(&data, offset) {
+                        Ok(result) => result,
+                        Err(err) => {
+                            emit!(sender, FrameChunk::H3(H3Frame::bad_chunk(err)));
+                            break;
+                        }
+                    };
+
                 offset += header_len;
 
                 if offset + frame_len > data_len {

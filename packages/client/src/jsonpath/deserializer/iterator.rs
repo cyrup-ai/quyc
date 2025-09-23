@@ -71,14 +71,16 @@ where
                 return Ok(None); // Exit gracefully rather than hanging
             }
 
-            let Some(byte) = self.read_next_byte()? else { return Ok(None) };
+            let Some(byte) = self.read_next_byte()? else {
+                return Ok(None);
+            };
 
             match self.process_json_byte(byte)? {
                 JsonProcessResult::ObjectFound => {
                     // Found complete object, attempt deserialization
                     match self.deserialize_current_object() {
                         Ok(Some(obj)) => return Ok(Some(obj)),
-                        Ok(None) => {}, // Continue parsing if no object available
+                        Ok(None) => {} // Continue parsing if no object available
                         Err(e) => return Err(e), // Return deserialization error to caller
                     }
                 }
@@ -126,7 +128,7 @@ where
                 // Clear buffer after successful deserialization
                 self.deserializer.object_buffer.clear();
                 // Increment array index for next element
-                self.deserializer.current_array_index = 
+                self.deserializer.current_array_index =
                     self.deserializer.current_array_index.saturating_add(1);
                 Ok(Some(obj))
             }

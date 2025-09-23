@@ -41,8 +41,12 @@ pub fn compare_values_with_context(
         (FilterValue::Missing, _) | (_, FilterValue::Missing) => Ok(false),
         (FilterValue::Null, FilterValue::Null) => Ok(compare_null_values(op)),
         (FilterValue::Null, _) | (_, FilterValue::Null) => Ok(compare_null_with_value(op)),
-        (FilterValue::Integer(a), FilterValue::Number(b)) => compare_integer_with_number(*a, *b, op),
-        (FilterValue::Number(a), FilterValue::Integer(b)) => compare_number_with_integer(*a, *b, op),
+        (FilterValue::Integer(a), FilterValue::Number(b)) => {
+            compare_integer_with_number(*a, *b, op)
+        }
+        (FilterValue::Number(a), FilterValue::Integer(b)) => {
+            compare_number_with_integer(*a, *b, op)
+        }
         _ => Ok(false), // Other cross-type comparisons are false
     }
 }

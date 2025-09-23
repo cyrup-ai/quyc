@@ -51,7 +51,9 @@ pub fn evaluate_length_function(
     } else {
         let value = expression_evaluator(context, &args[0])?;
         match value {
-            FilterValue::String(s) => Ok(FilterValue::Integer(i64::try_from(s.chars().count()).unwrap_or(i64::MAX))),
+            FilterValue::String(s) => Ok(FilterValue::Integer(
+                i64::try_from(s.chars().count()).unwrap_or(i64::MAX),
+            )),
             FilterValue::Integer(_) | FilterValue::Number(_) | FilterValue::Boolean(_) => {
                 Ok(FilterValue::Null) // Primitives return null per RFC
             }
@@ -59,5 +61,3 @@ pub fn evaluate_length_function(
         }
     }
 }
-
-

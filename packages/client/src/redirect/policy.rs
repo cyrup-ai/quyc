@@ -3,8 +3,8 @@
 //! Defines the core Policy struct and `PolicyKind` enum that control
 //! how HTTP redirects are handled, including custom policies and limits.
 
-use std::fmt;
 use std::error::Error as StdError;
+use std::fmt;
 
 use http::StatusCode;
 

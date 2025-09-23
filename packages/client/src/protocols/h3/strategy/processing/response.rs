@@ -6,13 +6,13 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::Ordering;
 
-use crossbeam_utils::Backoff;
-use ystream::{emit, AsyncStreamSender};
-use http::{HeaderMap, HeaderName, HeaderValue};
 use bytes::Bytes;
+use crossbeam_utils::Backoff;
+use http::{HeaderMap, HeaderName, HeaderValue};
 use quiche::h3::NameValue;
+use ystream::{AsyncStreamSender, emit};
 
-use crate::http::response::{HttpHeader, HttpBodyChunk};
+use crate::http::response::{HttpBodyChunk, HttpHeader};
 use crate::protocols::core::ProtocolConfig;
 
 /// Trait for response processing functionality
@@ -42,7 +42,7 @@ impl ResponseProcessor for super::core::H3RequestProcessor {
     ) {
         let mut response_complete = false;
         let mut buf = vec![0; 65535].into_boxed_slice();
-        
+
         while !response_complete {
             // Poll H3 events
             match h3_conn.poll(quic_conn) {
@@ -55,12 +55,15 @@ impl ResponseProcessor for super::core::H3RequestProcessor {
                 Ok((_stream_id, quiche::h3::Event::Finished)) => {
                     // Stream finished
                     let final_byte_offset = self.bytes_received.load(Ordering::SeqCst);
-                    emit!(body_tx, HttpBodyChunk {
-                        data: Bytes::new(),
-                        offset: final_byte_offset,
-                        is_final: true,
-                        timestamp: std::time::Instant::now(),
-                    });
+                    emit!(
+                        body_tx,
+                        HttpBodyChunk {
+                            data: Bytes::new(),
+                            offset: final_byte_offset,
+                            is_final: true,
+                            timestamp: std::time::Instant::now(),
+                        }
+                    );
                     response_complete = true;
                 }
                 Ok(_) => {
@@ -80,19 +83,22 @@ impl ResponseProcessor for super::core::H3RequestProcessor {
                     response_complete = true;
                 }
             }
-            
+
             // Handle QUIC I/O
             Self::handle_quic_io(quic_conn, socket, local_addr, &mut buf);
         }
-        
+
         // Signal completion
         let final_byte_offset = self.bytes_received.load(Ordering::SeqCst);
-        emit!(body_tx, HttpBodyChunk {
-            data: Bytes::new(),
-            offset: final_byte_offset,
-            is_final: true,
-            timestamp: std::time::Instant::now(),
-        });
+        emit!(
+            body_tx,
+            HttpBodyChunk {
+                data: Bytes::new(),
+                offset: final_byte_offset,
+                is_final: true,
+                timestamp: std::time::Instant::now(),
+            }
+        );
     }
 }
 
@@ -104,34 +110,37 @@ impl super::core::H3RequestProcessor {
         headers_tx: &AsyncStreamSender<HttpHeader, 256>,
     ) {
         let mut response_headers = HeaderMap::new();
-        
+
         for header in headers {
             let name_bytes = header.name();
             let value_bytes = header.value();
-            
+
             // Convert to HeaderName and HeaderValue
             if let (Ok(name), Ok(value)) = (
                 HeaderName::from_bytes(name_bytes),
-                HeaderValue::from_bytes(value_bytes)
+                HeaderValue::from_bytes(value_bytes),
             ) {
                 // Store in response_headers for compression detection
                 response_headers.insert(name.clone(), value.clone());
-                
+
                 let http_header = HttpHeader {
                     name,
                     value,
                     timestamp: std::time::Instant::now(),
                 };
-                
+
                 // Emit header to stream
                 emit!(*headers_tx, http_header);
             }
         }
-        
+
         // Detect compression algorithm from response headers
         if let Some(config) = &self.config {
-            self.compression_algorithm = crate::http::headers::needs_decompression(&response_headers, &config.to_http_config());
-            
+            self.compression_algorithm = crate::http::headers::needs_decompression(
+                &response_headers,
+                &config.to_http_config(),
+            );
+
             if let Some(algo) = self.compression_algorithm {
                 tracing::debug!(
                     target: "quyc::protocols::h3",
@@ -156,10 +165,14 @@ impl super::core::H3RequestProcessor {
             Ok(len) => {
                 if len > 0 {
                     let raw_data = &body_buf[..len];
-                    
+
                     // Apply decompression if needed
                     let processed_data = if let Some(algorithm) = self.compression_algorithm {
-                        match crate::http::compression::decompress_bytes_with_metrics(raw_data, algorithm, self.stats.as_deref()) {
+                        match crate::http::compression::decompress_bytes_with_metrics(
+                            raw_data,
+                            algorithm,
+                            self.stats.as_deref(),
+                        ) {
                             Ok(decompressed) => {
                                 tracing::debug!(
                                     target: "quyc::protocols::h3",
@@ -170,7 +183,7 @@ impl super::core::H3RequestProcessor {
                                     "Response body chunk decompressed in H3RequestProcessor"
                                 );
                                 Bytes::from(decompressed)
-                            },
+                            }
                             Err(e) => {
                                 tracing::error!(
                                     target: "quyc::protocols::h3",
@@ -185,15 +198,20 @@ impl super::core::H3RequestProcessor {
                     } else {
                         Bytes::from(raw_data.to_vec())
                     };
-                    
+
                     // Track actual byte position for proper progress reporting
-                    let byte_offset = self.bytes_received.fetch_add(processed_data.len() as u64, Ordering::SeqCst);
-                    emit!(*body_tx, HttpBodyChunk {
-                        data: processed_data,
-                        offset: byte_offset,
-                        is_final: false,
-                        timestamp: std::time::Instant::now(),
-                    });
+                    let byte_offset = self
+                        .bytes_received
+                        .fetch_add(processed_data.len() as u64, Ordering::SeqCst);
+                    emit!(
+                        *body_tx,
+                        HttpBodyChunk {
+                            data: processed_data,
+                            offset: byte_offset,
+                            is_final: false,
+                            timestamp: std::time::Instant::now(),
+                        }
+                    );
                 }
             }
             Err(e) => {
@@ -241,7 +259,7 @@ impl super::core::H3RequestProcessor {
                 );
             }
         }
-        
+
         // Send pending data
         loop {
             let mut out = [0; 1350];

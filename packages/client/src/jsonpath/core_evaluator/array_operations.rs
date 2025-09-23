@@ -15,7 +15,7 @@ impl ArrayOperations {
     /// Apply index selector for array access
     ///
     /// # Errors
-    /// 
+    ///
     /// Returns `JsonPathError` if:
     /// - Index conversion fails due to overflow or underflow conditions
     /// - Array access violates bounds checking or safety constraints
@@ -136,7 +136,7 @@ impl ArrayOperations {
     }
 
     /// Check if an array index is valid
-    #[must_use] 
+    #[must_use]
     pub fn is_valid_index(arr: &[Value], index: i64, from_end: bool) -> bool {
         if from_end && index < 0 {
             // Safe cast: -index is guaranteed positive since index < 0
@@ -164,7 +164,7 @@ impl ArrayOperations {
     }
 
     /// Get array length safely
-    #[must_use] 
+    #[must_use]
     pub fn safe_len(value: &Value) -> Option<usize> {
         match value {
             Value::Array(arr) => Some(arr.len()),
@@ -173,13 +173,13 @@ impl ArrayOperations {
     }
 
     /// Check if a value is an array
-    #[must_use] 
+    #[must_use]
     pub fn is_array(value: &Value) -> bool {
         matches!(value, Value::Array(_))
     }
 
     /// Get array element safely
-    #[must_use] 
+    #[must_use]
     pub fn get_element(arr: &[Value], index: usize) -> Option<&Value> {
         arr.get(index)
     }
@@ -195,9 +195,10 @@ impl ArrayOperations {
         for &index in indices {
             if index >= 0
                 && let Ok(index_usize) = usize::try_from(index)
-                    && index_usize < arr.len() {
-                        results.push(arr[index_usize].clone());
-                    }
+                && index_usize < arr.len()
+            {
+                results.push(arr[index_usize].clone());
+            }
         }
 
         Ok(results)
@@ -214,7 +215,7 @@ impl ArrayOperations {
     }
 
     /// Get last N elements from array
-    #[must_use] 
+    #[must_use]
     pub fn get_last_n(arr: &[Value], n: usize) -> Vec<Value> {
         if n >= arr.len() {
             arr.to_vec()
@@ -224,7 +225,7 @@ impl ArrayOperations {
     }
 
     /// Get first N elements from array
-    #[must_use] 
+    #[must_use]
     pub fn get_first_n(arr: &[Value], n: usize) -> Vec<Value> {
         if n >= arr.len() {
             arr.to_vec()

@@ -3,16 +3,14 @@
 //! This module provides the `IntoJsonData` trait system for elegant JSON serialization
 //! with ownership-based APIs that avoid unnecessary borrowing.
 
-use bytes::Bytes;
 use crate::builder::core::ContentType;
+use bytes::Bytes;
 
 /// Comprehensive error types for JSON data processing
 #[derive(Debug, Clone)]
 pub enum JsonError {
     /// Serialization failed for serde types
-    SerializationFailed {
-        error: String,
-    },
+    SerializationFailed { error: String },
     /// Empty input provided
     EmptyInput,
 }
@@ -22,10 +20,10 @@ impl std::fmt::Display for JsonError {
         match self {
             JsonError::SerializationFailed { error } => {
                 write!(f, "JSON serialization failed: {error}")
-            },
+            }
             JsonError::EmptyInput => {
                 write!(f, "Empty JSON input provided")
-            },
+            }
         }
     }
 }
@@ -60,11 +58,11 @@ pub trait IntoJsonData {
 }
 
 /// High-performance serde implementation for all serializable types
-/// 
+///
 /// This implementation accepts any type that implements Serialize, providing
 /// maximum flexibility for JSON data handling. No auto traits or exclusions needed.
-impl<T> IntoJsonData for T 
-where 
+impl<T> IntoJsonData for T
+where
     T: serde::Serialize,
 {
     #[inline]
@@ -76,17 +74,13 @@ where
                 } else {
                     Ok((Bytes::from(bytes), ContentType::ApplicationJson))
                 }
-            },
-            Err(e) => Err(JsonError::SerializationFailed { 
-                error: e.to_string() 
+            }
+            Err(e) => Err(JsonError::SerializationFailed {
+                error: e.to_string(),
             }),
         }
     }
 }
-
-
-
-
 
 #[cfg(test)]
 mod tests {
@@ -122,7 +116,7 @@ mod tests {
             rate: f64,
             enabled: bool,
         }
-        
+
         let data = Primitives {
             count: 100,
             rate: std::f64::consts::PI,

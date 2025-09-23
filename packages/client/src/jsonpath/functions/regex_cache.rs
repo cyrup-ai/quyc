@@ -16,7 +16,7 @@ impl Default for RegexCache {
 }
 
 impl RegexCache {
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             cache: std::sync::RwLock::new(std::collections::HashMap::new()),
@@ -34,19 +34,21 @@ impl RegexCache {
     pub fn get_or_compile(&self, pattern: &str) -> Result<regex::Regex, regex::Error> {
         // Try read lock first for fast path
         if let Ok(cache) = self.cache.read()
-            && let Some(regex) = cache.get(pattern) {
-                return Ok(regex.clone());
-            }
+            && let Some(regex) = cache.get(pattern)
+        {
+            return Ok(regex.clone());
+        }
 
         // Compile new regex
         let regex = regex::Regex::new(pattern)?;
 
         // Store in cache with write lock
         if let Ok(mut cache) = self.cache.write()
-            && cache.len() < 32 {
-                // Limit cache size for memory efficiency
-                cache.insert(pattern.to_string(), regex.clone());
-            }
+            && cache.len() < 32
+        {
+            // Limit cache size for memory efficiency
+            cache.insert(pattern.to_string(), regex.clone());
+        }
 
         Ok(regex)
     }
@@ -90,9 +92,7 @@ where
         }
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
             let elapsed = start_time.elapsed();
-            log::warn!(
-                "Regex execution timed out after {elapsed:?} - potential ReDoS attack"
-            );
+            log::warn!("Regex execution timed out after {elapsed:?} - potential ReDoS attack");
 
             // Clean up thread - it will continue running but we ignore result
             drop(handle);

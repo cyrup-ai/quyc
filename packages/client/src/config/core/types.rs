@@ -127,7 +127,7 @@ pub struct HttpConfig {
 
     /// Retry policy
     pub retry_policy: RetryPolicy,
-    
+
     /// UTF-8 validation security mode
     pub utf8_validation_mode: crate::http::conversions::SecurityMode,
 

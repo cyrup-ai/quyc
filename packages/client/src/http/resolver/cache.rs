@@ -18,7 +18,7 @@ pub struct DnsCacheEntry {
 }
 
 impl DnsCacheEntry {
-    #[must_use] 
+    #[must_use]
     pub fn new(addresses: Vec<SocketAddr>, ttl_secs: u64) -> Self {
         let expires_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -32,7 +32,7 @@ impl DnsCacheEntry {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn is_expired(&self) -> bool {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -50,7 +50,7 @@ pub struct DnsCache {
 }
 
 impl DnsCache {
-    #[must_use] 
+    #[must_use]
     pub fn new(config: CacheConfig) -> Self {
         Self {
             cache: DashMap::new(),
@@ -118,13 +118,13 @@ impl DnsCache {
     }
 
     /// Get current cache size
-    #[must_use] 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.cache.len()
     }
 
     /// Check if cache is empty
-    #[must_use] 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.cache.is_empty()
     }

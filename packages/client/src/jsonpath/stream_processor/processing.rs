@@ -1,7 +1,7 @@
 use bytes::Bytes;
-use ystream::prelude::MessageChunk;
-use ystream::AsyncStreamSender;
 use serde::de::DeserializeOwned;
+use ystream::AsyncStreamSender;
+use ystream::prelude::MessageChunk;
 
 use super::super::JsonPathError;
 use super::types::JsonStreamProcessor;
@@ -112,13 +112,13 @@ where
     }
 
     /// Get current error recovery state
-    #[must_use] 
+    #[must_use]
     pub fn get_circuit_state(&self) -> super::types::CircuitState {
         self.error_recovery.get_current_state()
     }
 
     /// Check if processor is healthy for new requests
-    #[must_use] 
+    #[must_use]
     pub fn is_healthy(&self) -> bool {
         self.error_recovery.should_allow_request()
     }

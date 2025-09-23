@@ -56,12 +56,11 @@ pub fn verify_hostname(parsed_cert: &ParsedCertificate, hostname: &str) -> Resul
 
     // Also check against Common Name as fallback (though SANs should be preferred)
     if let Some(cn) = parsed_cert.subject.get("CN")
-        && match_hostname(hostname, cn) {
-            tracing::warn!(
-                "Using Common Name for hostname verification - SANs should be preferred"
-            );
-            return Ok(());
-        }
+        && match_hostname(hostname, cn)
+    {
+        tracing::warn!("Using Common Name for hostname verification - SANs should be preferred");
+        return Ok(());
+    }
 
     Err(TlsError::PeerVerification(format!(
         "Hostname {hostname} does not match any certificate SANs or Common Name"
@@ -146,14 +145,15 @@ fn validate_certificate_time_internal(parsed_cert: &ParsedCertificate) -> Result
 
     // Check for expiration warning (within 30 days)
     if let Ok(duration_until_expiry) = parsed_cert.not_after.duration_since(now)
-        && duration_until_expiry.as_secs() < 30 * 24 * 3600 {
-            // 30 days
-            tracing::warn!(
-                "Certificate expires soon: {} days remaining (expires: {:?})",
-                duration_until_expiry.as_secs() / (24 * 3600),
-                parsed_cert.not_after
-            );
-        }
+        && duration_until_expiry.as_secs() < 30 * 24 * 3600
+    {
+        // 30 days
+        tracing::warn!(
+            "Certificate expires soon: {} days remaining (expires: {:?})",
+            duration_until_expiry.as_secs() / (24 * 3600),
+            parsed_cert.not_after
+        );
+    }
 
     Ok(())
 }

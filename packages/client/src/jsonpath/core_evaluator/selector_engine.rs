@@ -114,6 +114,16 @@ impl SelectorEngine {
         }
     }
 
+    /// RFC 9535 compliant descendant-wildcard operation
+    pub fn apply_descendant_wildcard(value: &Value, results: &mut Vec<Value>) {
+        let mut descendants = Vec::new();
+        Self::collect_all_descendants(value, &mut descendants);
+
+        for descendant in descendants {
+            Self::apply_wildcard(&descendant, results);
+        }
+    }
+
     /// Apply filter selector using `FilterEvaluator`
     fn apply_filter(
         value: &Value,

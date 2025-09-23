@@ -52,13 +52,13 @@ impl CoreJsonPathEvaluator {
     }
 
     /// Get the original expression string
-    #[must_use] 
+    #[must_use]
     pub fn expression(&self) -> &str {
         &self.expression
     }
 
     /// Get the parsed selectors
-    #[must_use] 
+    #[must_use]
     pub fn selectors(&self) -> &[JsonSelector] {
         &self.selectors
     }

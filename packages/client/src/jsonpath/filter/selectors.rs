@@ -44,7 +44,7 @@ impl SelectorEvaluator {
                     // For wildcard, return the array itself converted to a suitable representation
                     if current.is_array() {
                         return Ok(PropertyResolver::json_value_to_filter_value(current));
-                    } 
+                    }
                     return Ok(FilterValue::Missing);
                 }
                 JsonSelector::Index { index, from_end } => {

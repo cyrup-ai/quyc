@@ -34,9 +34,10 @@ impl CoreJsonPathEvaluator {
             }
             JsonSelector::Child { name, .. } => {
                 if let Value::Object(obj) = value
-                    && let Some(child_value) = obj.get(name) {
-                        results.push(child_value.clone());
-                    }
+                    && let Some(child_value) = obj.get(name)
+                {
+                    results.push(child_value.clone());
+                }
             }
             JsonSelector::RecursiveDescent => {
                 // Collect all descendants
@@ -101,9 +102,10 @@ impl CoreJsonPathEvaluator {
         results: &mut Vec<&'a Value>,
     ) {
         if let Value::Object(obj) = node
-            && let Some(value) = obj.get(name) {
-                results.push(value);
-            }
+            && let Some(value) = obj.get(name)
+        {
+            results.push(value);
+        }
     }
 
     /// Collect all descendants using recursive descent (..)

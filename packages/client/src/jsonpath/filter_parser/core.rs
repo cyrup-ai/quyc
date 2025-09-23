@@ -103,7 +103,7 @@ impl<'a> FilterParser<'a> {
 
     /// Peek at the next token without consuming it
     #[inline]
-    #[must_use] 
+    #[must_use]
     pub fn peek_token(&self) -> Option<&Token> {
         self.tokens.front()
     }

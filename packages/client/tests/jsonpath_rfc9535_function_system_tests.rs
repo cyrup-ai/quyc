@@ -752,7 +752,8 @@ mod functionresult_type_tests {
         ];
 
         for (expr, expected_count, _description) in execution_tests {
-            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+            let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                .expect("Valid JSONPath expression should compile successfully");
             let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
             let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -844,7 +845,8 @@ mod functionresult_type_tests {
                 );
 
                 // Test execution for valid expressions
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -927,7 +929,8 @@ mod complex_function_type_tests {
                 );
 
                 // Test execution
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1072,7 +1075,8 @@ mod type_conversion_boundary_tests {
                 );
 
                 // Test execution to verify conversion behavior
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1175,7 +1179,8 @@ mod type_conversion_boundary_tests {
                 );
 
                 // Test execution to verify conversion behavior
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1257,7 +1262,8 @@ mod type_conversion_boundary_tests {
                 );
 
                 // Test execution to verify null handling behavior
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 
@@ -1344,7 +1350,8 @@ mod type_conversion_boundary_tests {
                 );
 
                 // Test execution for valid chains
-                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr).expect("Valid JSONPath expression should compile successfully");
+                let mut stream = JsonArrayStream::<serde_json::Value>::new(expr)
+                    .expect("Valid JSONPath expression should compile successfully");
                 let chunk = Bytes::from(FUNCTION_SYSTEM_JSON);
                 let results: Vec<_> = stream.process_chunk_sync(&chunk);
 

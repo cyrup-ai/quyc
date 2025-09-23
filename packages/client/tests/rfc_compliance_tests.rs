@@ -3,19 +3,19 @@
 //! Tests to ensure the cache implementation respects HTTP caching standards
 //! and only caches responses with explicit caching directives.
 
-use std::time::Duration;
-use http::{StatusCode, Version, HeaderValue, HeaderName};
 use bytes::Bytes;
-use std::sync::Arc;
-use std::collections::HashMap;
-use quyc_client::cache::{CacheEntry, cache_key::CacheKey, HttpChunkCache, CacheConfig};
+use http::{HeaderName, HeaderValue, StatusCode, Version};
+use quyc_client::cache::{CacheConfig, CacheEntry, HttpChunkCache, cache_key::CacheKey};
 use quyc_client::http::response::HttpHeader;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
 
 fn create_test_cache_key() -> CacheKey {
     CacheKey::new(
         "http://example.com/test".to_string(),
         "GET".to_string(),
-        HashMap::new()
+        HashMap::new(),
     )
 }
 
@@ -37,7 +37,7 @@ fn create_header(name: &str, value: &str) -> HttpHeader {
 #[test]
 fn test_no_cache_control_not_cached() {
     let test_cache = create_test_cache();
-    
+
     // Response with no Cache-Control or Expires headers
     let headers = vec![];
     let entry = CacheEntry::new(
@@ -48,7 +48,10 @@ fn test_no_cache_control_not_cached() {
     );
 
     // Should not have expiration time per RFC 9111
-    assert!(entry.expires_at.is_none(), "Entry without caching headers should not have expiration");
+    assert!(
+        entry.expires_at.is_none(),
+        "Entry without caching headers should not have expiration"
+    );
 
     // Should not be stored in cache
     let key = create_test_cache_key();
@@ -64,7 +67,7 @@ fn test_no_cache_control_not_cached() {
 #[test]
 fn test_no_cache_directive_not_cached() {
     let test_cache = create_test_cache();
-    
+
     let headers = vec![create_header("cache-control", "no-cache")];
     let entry = CacheEntry::new(
         StatusCode::OK,
@@ -93,7 +96,7 @@ fn test_no_cache_directive_not_cached() {
 #[test]
 fn test_no_store_directive_not_cached() {
     let test_cache = create_test_cache();
-    
+
     let headers = vec![create_header("cache-control", "no-store")];
     let entry = CacheEntry::new(
         StatusCode::OK,
@@ -122,7 +125,7 @@ fn test_no_store_directive_not_cached() {
 #[test]
 fn test_private_directive_not_cached() {
     let test_cache = create_test_cache();
-    
+
     let headers = vec![create_header("cache-control", "private")];
     let entry = CacheEntry::new(
         StatusCode::OK,
@@ -151,7 +154,7 @@ fn test_private_directive_not_cached() {
 #[test]
 fn test_max_age_zero_not_cached() {
     let test_cache = create_test_cache();
-    
+
     let headers = vec![create_header("cache-control", "max-age=0")];
     let entry = CacheEntry::new(
         StatusCode::OK,
@@ -180,7 +183,7 @@ fn test_max_age_zero_not_cached() {
 #[test]
 fn test_valid_max_age_is_cached() {
     let test_cache = create_test_cache();
-    
+
     let headers = vec![create_header("cache-control", "max-age=3600")];
     let entry = CacheEntry::new(
         StatusCode::OK,
@@ -224,7 +227,7 @@ fn test_valid_max_age_is_cached() {
 #[test]
 fn test_valid_expires_header_is_cached() {
     let test_cache = create_test_cache();
-    
+
     // Use a far future date in proper HTTP date format
     let expires_value = "Wed, 21 Oct 2099 07:28:00 GMT"; // Far future date
 
@@ -258,7 +261,7 @@ fn test_valid_expires_header_is_cached() {
 #[test]
 fn test_expired_expires_header_not_cached() {
     let test_cache = create_test_cache();
-    
+
     // Create past timestamp
     let expires_value = "Wed, 21 Oct 2020 07:28:00 GMT"; // Past date
 
@@ -290,7 +293,7 @@ fn test_expired_expires_header_not_cached() {
 #[test]
 fn test_combined_directives_no_cache_wins() {
     let test_cache = create_test_cache();
-    
+
     // Test that no-cache directive takes precedence over max-age
     let headers = vec![create_header("cache-control", "no-cache, max-age=3600")];
     let entry = CacheEntry::new(
@@ -320,7 +323,7 @@ fn test_combined_directives_no_cache_wins() {
 #[test]
 fn test_case_insensitive_directives() {
     let test_cache = create_test_cache();
-    
+
     // Test that cache-control parsing is case-insensitive
     let headers = vec![create_header("cache-control", "NO-CACHE")];
     let entry = CacheEntry::new(
@@ -350,9 +353,12 @@ fn test_case_insensitive_directives() {
 #[test]
 fn test_multiple_cache_control_directives() {
     let test_cache = create_test_cache();
-    
+
     // Test parsing multiple comma-separated directives
-    let headers = vec![create_header("cache-control", "public, max-age=1800, must-revalidate")];
+    let headers = vec![create_header(
+        "cache-control",
+        "public, max-age=1800, must-revalidate",
+    )];
     let entry = CacheEntry::new(
         StatusCode::OK,
         headers,
@@ -395,7 +401,7 @@ fn test_multiple_cache_control_directives() {
 #[test]
 fn test_whitespace_handling_in_directives() {
     let test_cache = create_test_cache();
-    
+
     // Test that whitespace around directives is handled correctly
     let headers = vec![create_header("cache-control", " max-age=600 , public ")];
     let entry = CacheEntry::new(
