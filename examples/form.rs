@@ -37,20 +37,33 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\x1b[32m✓ SUCCESS: Form string - order_id: {}, total_cost: {}\x1b[0m", 
         string_response.order_id, string_response.total_cost);
 
-    // Test 2: Owned form String
-    let owned_form = "user_id=456&action=login&timestamp=2025-01-18T12:00:00Z&remember_me=true".to_string();
-    let owned_response: FormResponse = Quyc::form(owned_form.clone())
+    // Test 2: Serde struct form (maps/structs are supported)
+    #[derive(serde::Serialize, Debug)]
+    struct LoginData {
+        user_id: u32,
+        action: String,
+        timestamp: String,
+        remember_me: bool,
+    }
+
+    let login_data = LoginData {
+        user_id: 456,
+        action: "login".to_string(),
+        timestamp: "2025-01-18T12:00:00Z".to_string(),
+        remember_me: true,
+    };
+
+    let struct_response: FormResponse = Quyc::form(login_data)
         .debug()
         .put(&form_url)
         .collect_one();
 
-    if owned_response.order_id.is_empty() {
-        eprintln!("❌ ERROR: Owned form string failed - empty order_id");
-        eprintln!("   Input: {}", owned_form);
+    if struct_response.order_id.is_empty() {
+        eprintln!("❌ ERROR: Serde struct form failed - empty order_id");
         eprintln!("   Expected: Non-empty order_id");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Owned form string - order_id: '{}', delivery: '{}'\x1b[0m", 
-            owned_response.order_id, owned_response.estimated_delivery);
+        println!("\x1b[32m✓ SUCCESS: Serde struct form - order_id: '{}', delivery: '{}'\x1b[0m",
+            struct_response.order_id, struct_response.estimated_delivery);
     }
 
     // Test 3: Array tuples
