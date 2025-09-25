@@ -28,8 +28,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ SUCCESS: Simple DELETE - result: '{}', count: {}\x1b[0m", 
-        simple_delete.result, simple_delete.count);
+    println!(
+        "\x1b[32m✓ SUCCESS: Simple DELETE - result: '{}', count: {}\x1b[0m",
+        simple_delete.result, simple_delete.count
+    );
 
     // Test 2: DELETE with resource identification headers
     let headers_delete: SerdeResponseType = Quyc::debug()
@@ -46,8 +48,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Headers: x-resource-id=user-12345, x-resource-type=user-profile");
         eprintln!("   Expected: count > 0");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Headers DELETE - resource identified, count: {}\x1b[0m", 
-            headers_delete.count);
+        println!(
+            "\x1b[32m✓ SUCCESS: Headers DELETE - resource identified, count: {}\x1b[0m",
+            headers_delete.count
+        );
     }
 
     // Test 3: DELETE with authentication
@@ -61,8 +65,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   API Key: delete-secret-key");
         eprintln!("   Response: {}", auth_delete.result);
     } else {
-        println!("\x1b[32m✓ SUCCESS: Authenticated DELETE - API key accepted, result: '{}'\x1b[0m", 
-            auth_delete.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Authenticated DELETE - API key accepted, result: '{}'\x1b[0m",
+            auth_delete.result
+        );
     }
 
     // Test 4: DELETE with basic auth
@@ -76,8 +82,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Username: admin");
         eprintln!("   Password: [provided]");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Basic auth DELETE - credentials accepted, result: '{}'\x1b[0m", 
-            basic_auth_delete.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Basic auth DELETE - credentials accepted, result: '{}'\x1b[0m",
+            basic_auth_delete.result
+        );
     }
 
     // Test 5: Conditional DELETE
@@ -94,8 +102,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Headers: if-modified-since, x-confirmation-token");
         eprintln!("   Expected: Non-empty result");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Conditional DELETE - preconditions met, result: '{}'\x1b[0m", 
-            conditional_delete.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Conditional DELETE - preconditions met, result: '{}'\x1b[0m",
+            conditional_delete.result
+        );
     }
 
     // Test 6: Error handling
@@ -111,7 +121,9 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         });
 
     if error_delete.result != "not_found_handled" && error_delete.count != 404 {
-        println!("\x1b[32m✓ SUCCESS: Not found DELETE succeeded unexpectedly - server robust\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Not found DELETE succeeded unexpectedly - server robust\x1b[0m"
+        );
     } else {
         println!("\x1b[32m✓ SUCCESS: Error handling verified - not found properly handled\x1b[0m");
     }
@@ -129,16 +141,25 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
         if response.result.is_empty() {
             failed_deletes += 1;
-            eprintln!("❌ ERROR: Bulk DELETE {} failed - empty result", resource_id);
+            eprintln!(
+                "❌ ERROR: Bulk DELETE {} failed - empty result",
+                resource_id
+            );
         } else {
             successful_deletes += 1;
         }
     }
 
     if failed_deletes > 0 {
-        eprintln!("❌ ERROR: {} out of 3 bulk DELETE operations failed", failed_deletes);
+        eprintln!(
+            "❌ ERROR: {} out of 3 bulk DELETE operations failed",
+            failed_deletes
+        );
     } else {
-        println!("\x1b[32m✓ SUCCESS: Bulk DELETE operations - all {} succeeded\x1b[0m", successful_deletes);
+        println!(
+            "\x1b[32m✓ SUCCESS: Bulk DELETE operations - all {} succeeded\x1b[0m",
+            successful_deletes
+        );
     }
 
     server.stop();
@@ -146,7 +167,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     if failed_deletes == 0 {
         println!("\x1b[32m✓ ALL TESTS PASSED: DELETE functionality verified\x1b[0m");
     } else {
-        eprintln!("❌ CRITICAL: {} DELETE test failures detected", failed_deletes);
+        eprintln!(
+            "❌ CRITICAL: {} DELETE test failures detected",
+            failed_deletes
+        );
         std::process::exit(1);
     }
 

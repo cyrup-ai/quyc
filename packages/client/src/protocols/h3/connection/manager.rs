@@ -612,12 +612,9 @@ impl H3ConnectionManager {
 
             quiche::h3::Event::Data => {
                 // Read body data
-                let h3_conn = match self.h3_conn.as_mut() {
-                    Some(conn) => conn,
-                    None => {
-                        tracing::error!("H3 connection is None during Data event processing");
-                        return;
-                    }
+                let Some(h3_conn) = self.h3_conn.as_mut() else {
+                    tracing::error!("H3 connection is None during Data event processing");
+                    return;
                 };
 
                 let mut buffer = vec![0; 4096];

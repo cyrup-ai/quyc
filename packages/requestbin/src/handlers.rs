@@ -11,7 +11,7 @@ use axum::{
 use std::collections::HashMap;
 use tokio_stream::StreamExt;
 
-use crate::types::*;
+use crate::types::{SerdeResponseType, SerdeRequestType, JsonRequest, JsonResponse, FormResponse, BinaryRequest, BinaryResponse};
 
 // Handler for basic GET request - returns plain text
 pub async fn handle_get_hello() -> &'static str {
@@ -32,27 +32,30 @@ pub async fn handle_post(
     headers: HeaderMap,
     Json(payload): Json<SerdeRequestType>,
 ) -> ResponseJson<SerdeResponseType> {
-    println!("🚀 Server received payload: {:#?}", payload);
+    println!("🚀 Server received payload: {payload:#?}");
     println!("📋 Server received headers:");
-    for (name, value) in headers.iter() {
+    for (name, value) in &headers {
         if let Ok(value_str) = value.to_str() {
-            println!("   {}: {}", name, value_str);
+            println!("   {name}: {value_str}");
         } else {
-            println!("   {}: <binary_data>", name);
+            println!("   {name}: <binary_data>");
         }
     }
     println!();
 
     let response = SerdeResponseType {
         result: format!("Processed: {}", payload.message),
-        count: payload.data.len() as u32,
+        count: u32::try_from(payload.data.len()).unwrap_or(0),
     };
 
-    println!("📤 Server responding with: {:#?}", response);
+    println!("📤 Server responding with: {response:#?}");
     ResponseJson(response)
 }
 
 // Handler for CSV download
+///
+/// # Panics
+/// Panics if HTTP response building fails at the lowest level, which should never happen in practice.
 pub async fn handle_csv_download() -> Response<String> {
     let csv_data = "name,age,city\nJohn,30,NYC\nJane,25,LA\nBob,35,Chicago";
 
@@ -82,11 +85,11 @@ pub async fn handle_csv_download_head() -> Response<String> {
         .header("content-type", "text/csv")
         .header("content-disposition", "attachment; filename=\"test.csv\"")
         .header("content-length", csv_data.len().to_string())
-        .body("".to_string()) // Empty body for HEAD request
+        .body(String::new()) // Empty body for HEAD request
         .unwrap_or_else(|_| {
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .body("".to_string())
+                .body(String::new())
                 .unwrap_or_else(|_| {
                     // This should never fail - basic response building
                     panic!(
@@ -159,11 +162,14 @@ pub async fn handle_large_file_download_head() -> Response<Body> {
 }
 
 // PUT handler for JSON content - JsonRequest -> JsonResponse
+///
+/// # Errors
+/// Returns `StatusCode` if processing fails, though this implementation never fails.
 pub async fn handle_put_json(
     headers: HeaderMap,
     Json(payload): Json<JsonRequest>,
 ) -> Result<ResponseJson<JsonResponse>, StatusCode> {
-    println!("🔄 PUT JSON received: {:#?}", payload);
+    println!("🔄 PUT JSON received: {payload:#?}");
     println!("📋 Headers: {:?}", headers.get("content-type"));
 
     // Transform JsonRequest -> JsonResponse to prove different serialization/deserialization
@@ -179,21 +185,24 @@ pub async fn handle_put_json(
         roles: payload
             .permissions
             .into_iter()
-            .map(|p| format!("role_{}", p))
+            .map(|p| format!("role_{p}"))
             .collect(),
         settings,
     };
 
-    println!("📤 PUT JSON responding: {:#?}", response);
+    println!("📤 PUT JSON responding: {response:#?}");
     Ok(ResponseJson(response))
 }
 
 // PUT handler for form-urlencoded content - FormRequest -> FormResponse
+///
+/// # Errors
+/// Returns `StatusCode` if processing fails, though this implementation never fails.
 pub async fn handle_put_form(
     headers: HeaderMap,
     Form(params): Form<HashMap<String, String>>,
 ) -> Result<ResponseJson<FormResponse>, StatusCode> {
-    println!("🔄 PUT Form received: {:#?}", params);
+    println!("🔄 PUT Form received: {params:#?}");
     println!("📋 Headers: {:?}", headers.get("content-type"));
 
     // Parse form params into FormRequest-like data, respond with FormResponse
@@ -211,23 +220,26 @@ pub async fn handle_put_form(
         .unwrap_or(0.0);
 
     let response = FormResponse {
-        order_id: format!("ORD-{}-{}", product_id, chrono::Utc::now().timestamp()),
-        total_cost: price * quantity as f64,
+        order_id: format!("ORD-{product_id}-{}", chrono::Utc::now().timestamp()),
+        total_cost: price * f64::from(quantity),
         estimated_delivery: "2025-01-30".to_string(),
-        items: vec![format!("{} x{}", product_id, quantity)],
+        items: vec![format!("{product_id} x{quantity}")],
         discount_applied: quantity > 5,
     };
 
-    println!("📤 PUT Form responding: {:#?}", response);
+    println!("📤 PUT Form responding: {response:#?}");
     Ok(ResponseJson(response))
 }
 
 // PUT handler for binary/text content - BinaryRequest -> BinaryResponse
+///
+/// # Errors
+/// Returns `StatusCode` if processing fails, though this implementation never fails.
 pub async fn handle_put_binary(
     headers: HeaderMap,
     Json(payload): Json<BinaryRequest>,
 ) -> Result<ResponseJson<BinaryResponse>, StatusCode> {
-    println!("🔄 PUT Binary received: {:#?}", payload);
+    println!("🔄 PUT Binary received: {payload:#?}");
     println!("📋 Headers: {:?}", headers.get("content-type"));
 
     // Transform BinaryRequest -> BinaryResponse
@@ -238,7 +250,7 @@ pub async fn handle_put_binary(
         validation_result: payload.checksum.len() > 10,
     };
 
-    println!("📤 PUT Binary responding: {:#?}", response);
+    println!("📤 PUT Binary responding: {response:#?}");
     Ok(ResponseJson(response))
 }
 
@@ -253,13 +265,13 @@ pub async fn handle_put_body(
         .unwrap_or("unknown");
 
     println!("🔄 PUT Body received: {} bytes", body.len());
-    println!("📋 Content-Type: {}", content_type);
+    println!("📋 Content-Type: {content_type}");
     println!("📋 Headers ({} total):", headers.len());
-    for (name, value) in headers.iter() {
+    for (name, value) in &headers {
         if let Ok(value_str) = value.to_str() {
-            println!("   {}: {}", name, value_str);
+            println!("   {name}: {value_str}");
         } else {
-            println!("   {}: <binary_data>", name);
+            println!("   {name}: <binary_data>");
         }
     }
 
@@ -273,16 +285,16 @@ pub async fn handle_put_body(
     } else {
         String::from_utf8_lossy(&body).to_string()
     };
-    println!("📤 Body preview: {}", preview);
+    println!("📤 Body preview: {preview}");
     println!();
 
     // Return a generic success response
     let mut settings = std::collections::HashMap::new();
     settings.insert(
         "content_type".to_string(),
-        if content_type.contains("text") { 1 } else { 0 },
+        i32::from(content_type.contains("text")),
     );
-    settings.insert("body_size".to_string(), body.len() as i32);
+    settings.insert("body_size".to_string(), i32::try_from(body.len()).unwrap_or(i32::MAX));
 
     let response = JsonResponse {
         success: true,
@@ -292,7 +304,7 @@ pub async fn handle_put_body(
         settings,
     };
 
-    println!("📤 PUT Body responding: {:#?}", response);
+    println!("📤 PUT Body responding: {response:#?}");
     ResponseJson(response)
 }
 
@@ -300,11 +312,11 @@ pub async fn handle_put_body(
 pub async fn handle_delete(headers: HeaderMap) -> ResponseJson<SerdeResponseType> {
     println!("🗑️ DELETE request received");
     println!("📋 Headers ({} total):", headers.len());
-    for (name, value) in headers.iter() {
+    for (name, value) in &headers {
         if let Ok(value_str) = value.to_str() {
-            println!("   {}: {}", name, value_str);
+            println!("   {name}: {value_str}");
         } else {
-            println!("   {}: <binary_data>", name);
+            println!("   {name}: <binary_data>");
         }
     }
     println!();
@@ -322,10 +334,10 @@ pub async fn handle_delete(headers: HeaderMap) -> ResponseJson<SerdeResponseType
 
     // Simulate successful deletion
     let response = SerdeResponseType {
-        result: format!("deleted_{}_{}", resource_type, resource_id),
+        result: format!("deleted_{resource_type}_{resource_id}"),
         count: 1,
     };
 
-    println!("📤 DELETE responding: {:#?}", response);
+    println!("📤 DELETE responding: {response:#?}");
     ResponseJson(response)
 }

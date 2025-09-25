@@ -20,6 +20,17 @@ use crate::protocols::strategy::H3Config;
 use crate::protocols::strategy_trait::ProtocolStrategy;
 use ystream::{AsyncStream, emit, spawn_task};
 
+/// Parameters for H3 request execution
+#[derive(Debug)]
+struct H3RequestParams<'a> {
+    host: &'a str,
+    port: u16,
+    method: &'a http::Method,
+    uri: &'a str,
+    headers: http::HeaderMap,
+    body_data: Option<crate::http::request::RequestBody>,
+}
+
 /// Request execution context for H3 protocol
 ///
 /// Groups request parameters to reduce function parameter count
@@ -41,10 +52,10 @@ static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 // Global stream ID counter for H3 streams (must be odd for client-initiated streams)
 static NEXT_STREAM_ID: AtomicU64 = AtomicU64::new(1);
 
-/// Connection pool entry with REAL connection reuse via H3RequestSender
+/// Connection pool entry with REAL connection reuse via `H3RequestSender`
 #[derive(Debug)]
 struct PooledConnection {
-    /// Request sender that communicates with the actual QUIC connection via H3ConnectionManager
+    /// Request sender that communicates with the actual QUIC connection via `H3ConnectionManager`
     request_sender: H3RequestSender,
     /// When this connection was last successfully used
     last_used: std::sync::atomic::AtomicU64, // Use atomic for thread safety
@@ -57,7 +68,7 @@ struct PooledConnection {
 }
 
 impl PooledConnection {
-    /// Create new pooled connection with H3RequestSender for REAL connection reuse
+    /// Create new pooled connection with `H3RequestSender` for REAL connection reuse
     #[inline]
     fn new(request_sender: H3RequestSender) -> Self {
         let now = Instant::now();
@@ -98,7 +109,7 @@ impl PooledConnection {
         self.is_healthy.store(false, Ordering::Relaxed);
     }
 
-    /// Create H3Connection wrapper that uses this pooled connection's request sender
+    /// Create `H3Connection` wrapper that uses this pooled connection's request sender
     #[inline]
     fn create_h3_connection(&self, h3_config: &H3Config) -> Arc<H3Connection> {
         // Create timeout configuration
@@ -113,27 +124,18 @@ impl PooledConnection {
         // NOTE: These are initialization failures that should never happen in practice
         // Using panic! here as approved by user for initialization scenarios
         let dummy_addr: SocketAddr = "127.0.0.1:443".parse().unwrap_or_else(|e| {
-            panic!(
-                "Critical initialization failure: hardcoded socket address parse failed: {}",
-                e
-            )
+            panic!("Critical initialization failure: hardcoded socket address parse failed: {e}")
         });
         let scid = generate_connection_id();
 
         // This is just for backward compatibility - the real connection is managed by H3ConnectionManager
         let mut quic_config = quiche::Config::new(quiche::PROTOCOL_VERSION).unwrap_or_else(|e| {
-            panic!(
-                "Critical QUIC initialization failure: config creation failed: {}",
-                e
-            )
+            panic!("Critical QUIC initialization failure: config creation failed: {e}")
         });
 
         let dummy_conn = quiche::connect(None, &scid, dummy_addr, dummy_addr, &mut quic_config)
             .unwrap_or_else(|e| {
-                panic!(
-                    "Critical QUIC initialization failure: dummy connection creation failed: {}",
-                    e
-                )
+                panic!("Critical QUIC initialization failure: dummy connection creation failed: {e}")
             });
 
         // Create H3Connection that uses our pooled request sender (REAL connection reuse)
@@ -151,13 +153,13 @@ impl PooledConnection {
 /// - UDP socket management
 /// - QUIC connection establishment  
 /// - HTTP/3 stream management
-/// - Lock-free connection pooling with DashMap
+/// - Lock-free connection pooling with `DashMap`
 /// - Intelligent connection health checking
 /// - Background connection cleanup
 pub struct H3Strategy {
     config: H3Config,
-    /// Lock-free connection manager pool using DashMap for blazing-fast concurrent access
-    /// Key: (host, port), Value: PooledConnectionManager with actual QUIC connection reuse
+    /// Lock-free connection manager pool using `DashMap` for blazing-fast concurrent access
+    /// Key: (host, port), Value: `PooledConnectionManager` with actual QUIC connection reuse
     connection_pool: DashMap<(String, u16), PooledConnection>,
 }
 
@@ -216,16 +218,16 @@ impl H3Strategy {
         // Set congestion control algorithm
         match self.config.congestion_control {
             CongestionControl::Cubic => {
-                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC)
+                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC);
             }
             CongestionControl::Reno => {
-                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno)
+                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno);
             }
             CongestionControl::Bbr => {
-                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR)
+                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR);
             }
             CongestionControl::BbrV2 => {
-                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2)
+                config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2);
             }
         }
 
@@ -435,15 +437,15 @@ impl H3Strategy {
         let h3_config_owned = h3_config.clone();
 
         log::debug!("HTTP/3 execute_with_runtime: Calling execute_with_cooperative_runtime_owned");
-        let result = self.execute_with_cooperative_runtime_owned(
-            &host_owned,
+        let params = H3RequestParams {
+            host: &host_owned,
             port,
-            &method_owned,
-            &request_uri_owned,
-            headers_owned,
-            body_data_owned,
-            &h3_config_owned,
-        );
+            method: &method_owned,
+            uri: &request_uri_owned,
+            headers: headers_owned,
+            body_data: body_data_owned,
+        };
+        let result = self.execute_with_cooperative_runtime_owned(params, &h3_config_owned);
 
         match &result {
             Ok((status, headers, _)) => {
@@ -461,10 +463,10 @@ impl H3Strategy {
         result
     }
 
-    /// Get or create H3Connection from lock-free connection pool with blazing-fast performance
+    /// Get or create `H3Connection` from lock-free connection pool with blazing-fast performance
     ///
     /// Implements zero-allocation connection pooling with intelligent health checking
-    /// using DashMap for lock-free concurrent access and optimal throughput.
+    /// using `DashMap` for lock-free concurrent access and optimal throughput.
     ///
     /// # Arguments
     /// * `host` - Target host for connection
@@ -472,7 +474,7 @@ impl H3Strategy {
     /// * `h3_config` - HTTP/3 configuration parameters
     ///
     /// # Returns
-    /// Reused or newly created H3Connection ready for requests
+    /// Reused or newly created `H3Connection` ready for requests
     ///
     /// # Errors  
     /// Returns error if connection creation fails (now uses REAL connection pooling)
@@ -494,14 +496,13 @@ impl H3Strategy {
                 );
                 // Create H3Connection wrapper that uses the pooled H3RequestSender (REAL connection reuse)
                 return Ok(pooled_conn.create_h3_connection(h3_config));
-            } else {
-                // Remove unhealthy connection atomically
-                tracing::debug!(
-                    "HTTP/3 connection pool: Removing unhealthy pooled connection for {host}:{port}"
-                );
-                drop(pooled_conn); // Release the reference first
-                self.connection_pool.remove(&connection_key);
             }
+            // Remove unhealthy connection atomically
+            tracing::debug!(
+                "HTTP/3 connection pool: Removing unhealthy pooled connection for {host}:{port}"
+            );
+            drop(pooled_conn); // Release the reference first
+            self.connection_pool.remove(&connection_key);
         }
 
         // Slow path: Create new connection with REAL H3ConnectionManager
@@ -548,15 +549,10 @@ impl H3Strategy {
         match self.connection_pool.entry(connection_key) {
             dashmap::mapref::entry::Entry::Occupied(entry) => {
                 // Another thread created a manager - use theirs if healthy
-                if !entry
+                if entry
                     .get()
                     .should_cleanup(Duration::from_secs(300), Duration::from_secs(60))
                 {
-                    tracing::debug!(
-                        "HTTP/3 connection pool: Using pooled connection created by another thread for {host}:{port}"
-                    );
-                    Ok(entry.get().create_h3_connection(h3_config))
-                } else {
                     // Create H3Connection before moving pooled_connection
                     let connection = pooled_connection.create_h3_connection(h3_config);
                     // Replace unhealthy connection with our new one
@@ -565,6 +561,11 @@ impl H3Strategy {
                         "HTTP/3 connection pool: Replaced unhealthy pooled connection for {host}:{port}"
                     );
                     Ok(connection)
+                } else {
+                    tracing::debug!(
+                        "HTTP/3 connection pool: Using pooled connection created by another thread for {host}:{port}"
+                    );
+                    Ok(entry.get().create_h3_connection(h3_config))
                 }
             }
             dashmap::mapref::entry::Entry::Vacant(entry) => {
@@ -582,12 +583,7 @@ impl H3Strategy {
     /// Execute H3 request cooperatively using ystream patterns with connection pooling
     fn execute_with_cooperative_runtime_owned(
         &self,
-        host: &str,
-        port: u16,
-        method: &http::Method,
-        uri: &str,
-        headers: http::HeaderMap,
-        body_data: Option<crate::http::request::RequestBody>,
+        params: H3RequestParams<'_>,
         h3_config: &H3Config,
     ) -> Result<
         (
@@ -597,24 +593,24 @@ impl H3Strategy {
         ),
         String,
     > {
-        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Starting for {host}:{port}");
+        log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Starting for {}:{}", params.host, params.port);
 
         // Get or create connection from pool (now uses REAL connection pooling via H3ConnectionManager)
         log::debug!("HTTP/3 execute_with_cooperative_runtime_owned: Getting connection from pool");
-        let connection = self.get_or_create_connection(host, port, h3_config)?;
+        let connection = self.get_or_create_connection(params.host, params.port, h3_config)?;
 
         // Serialize request body only (headers are passed separately for HTTP/3)
-        let mut headers_mut = headers;
-        let body_bytes = serialize_http_request_for_h3(method, uri, &mut headers_mut, body_data)
+        let mut headers_mut = params.headers;
+        let body_bytes = serialize_http_request_for_h3(params.method, params.uri, &mut headers_mut, params.body_data)
             .map_err(|e| format!("Request body serialization failed: {e}"))?;
 
         // Parse URI for HTTP/3 headers
-        let parsed_uri = url::Url::parse(uri).map_err(|e| format!("URI parsing failed: {e}"))?;
+        let parsed_uri = url::Url::parse(params.uri).map_err(|e| format!("URI parsing failed: {e}"))?;
 
         // Send request with structured components (RFC 9114 compliant)
         let stream_id = NEXT_STREAM_ID.fetch_add(2, Ordering::SeqCst);
         let (status, response_headers, body_stream) = connection.send_request_separated(
-            method,
+            params.method,
             &parsed_uri,
             &headers_mut,
             &body_bytes,
@@ -624,9 +620,9 @@ impl H3Strategy {
         Ok((status, response_headers, body_stream))
     }
 
-    /// Convert H3 response with simplified architecture compatible with H3EventProcessor
+    /// Convert H3 response with simplified architecture compatible with `H3EventProcessor`
     ///
-    /// Simplified response conversion that delegates frame processing to H3EventProcessor
+    /// Simplified response conversion that delegates frame processing to `H3EventProcessor`
     /// and removes atomic counters for cleaner architecture.
     fn convert_h3_response_internal(
         _status: http::StatusCode,
@@ -769,8 +765,9 @@ impl H3Strategy {
     /// Get current connection pool statistics with lock-free access
     ///
     /// # Returns
-    /// (total_connections, healthy_connections)
+    /// (`total_connections`, `healthy_connections`)
     #[inline]
+    #[must_use]
     pub fn get_pool_stats(&self) -> (usize, usize) {
         let total = self.connection_pool.len();
 

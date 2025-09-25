@@ -9,10 +9,10 @@ use axum::{
 };
 use http_body_util::BodyExt;
 
-// Maximum body size limit for security (10MB)
-const MAX_BODY_SIZE: usize = 10 * 1024 * 1024;
-
 // Requestbin-style middleware to log ALL incoming requests AND responses with full details
+///
+/// # Errors
+/// Returns `(StatusCode, String)` if request processing fails.
 pub async fn requestbin_logger(
     req: Request<Body>,
     next: Next,
@@ -22,13 +22,13 @@ pub async fn requestbin_logger(
     let headers = req.headers().clone();
     let version = req.version();
 
-    println!("\n🔍 REQUESTBIN: Incoming {} {} {:?}", method, uri, version);
+    println!("\n🔍 REQUESTBIN: Incoming {method} {uri} {version:?}");
     println!("📋 Headers ({} total):", headers.len());
 
-    for (name, value) in headers.iter() {
+    for (name, value) in &headers {
         match value.to_str() {
-            Ok(value_str) => println!("   {}: {}", name, value_str),
-            Err(_) => println!("   {}: <binary_data>", name),
+            Ok(value_str) => println!("   {name}: {value_str}"),
+            Err(_) => println!("   {name}: <binary_data>"),
         }
     }
 
@@ -77,20 +77,20 @@ where
     };
 
     if direction == "request" {
-        if !bytes.is_empty() {
+        if bytes.is_empty() {
+            println!("📤 Body: <empty>");
+        } else {
             println!("📤 Body ({} bytes):", bytes.len());
             match std::str::from_utf8(&bytes) {
-                Ok(body_str) => println!("{}", body_str),
+                Ok(body_str) => println!("{body_str}"),
                 Err(_) => println!("<binary_data>"),
             }
-        } else {
-            println!("📤 Body: <empty>");
         }
     } else {
         // Response logging
         println!("📥 RESPONSE Body ({} bytes):", bytes.len());
         match std::str::from_utf8(&bytes) {
-            Ok(body_str) => println!("{}", body_str),
+            Ok(body_str) => println!("{body_str}"),
             Err(_) => println!("<binary_data>"),
         }
     }

@@ -280,6 +280,14 @@ impl HttpRequest {
         self.h3_alt_svc = enable;
         self
     }
+
+    /// Set error state for deferred error handling
+    #[inline]
+    #[must_use = "Request builder methods return a new request and should be used"]
+    pub fn with_error(mut self, error: String) -> Self {
+        self.error = Some(error);
+        self
+    }
 }
 
 #[cfg(test)]

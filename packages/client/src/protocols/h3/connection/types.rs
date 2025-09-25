@@ -96,7 +96,7 @@ impl H3Connection {
         &self.request_sender
     }
 
-    /// Check if the H3Connection is healthy and can be reused
+    /// Check if the `H3Connection` is healthy and can be reused
     ///
     /// Performs lightweight health checks to determine connection viability:
     /// - Connection state validation

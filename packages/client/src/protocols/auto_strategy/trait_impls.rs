@@ -9,7 +9,22 @@ use super::core::AutoStrategy;
 
 impl ProtocolStrategy for AutoStrategy {
     fn execute(&self, request: HttpRequest) -> HttpResponse {
-        self.execute_with_intelligence(request)
+        tracing::info!(
+            target: "quyc::protocols::auto_strategy",
+            url = %request.url(),
+            method = %request.method(),
+            "AutoStrategy: execute method called"
+        );
+        
+        let response = self.execute_with_intelligence(request);
+        
+        tracing::info!(
+            target: "quyc::protocols::auto_strategy",
+            status = response.status(),
+            "AutoStrategy: execute completed"
+        );
+        
+        response
     }
 
     fn protocol_name(&self) -> &'static str {

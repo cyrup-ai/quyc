@@ -20,11 +20,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let form_url = server.url("/put/form");
 
     // Test 1: URL-encoded form string
-    let form_string = "product_id=LAPTOP_001&quantity=3&price=999.99&category=electronics&in_stock=true";
-    let string_response: FormResponse = Quyc::form(form_string)
-        .debug()
-        .put(&form_url)
-        .collect_one();
+    let form_string =
+        "product_id=LAPTOP_001&quantity=3&price=999.99&category=electronics&in_stock=true";
+    let string_response: FormResponse =
+        Quyc::form(form_string).debug().put(&form_url).collect_one();
 
     if string_response.order_id.is_empty() {
         eprintln!("❌ CRITICAL: Form string failed - empty order_id");
@@ -34,8 +33,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ SUCCESS: Form string - order_id: {}, total_cost: {}\x1b[0m", 
-        string_response.order_id, string_response.total_cost);
+    println!(
+        "\x1b[32m✓ SUCCESS: Form string - order_id: {}, total_cost: {}\x1b[0m",
+        string_response.order_id, string_response.total_cost
+    );
 
     // Test 2: Serde struct form (maps/structs are supported)
     #[derive(serde::Serialize, Debug)]
@@ -53,17 +54,16 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         remember_me: true,
     };
 
-    let struct_response: FormResponse = Quyc::form(login_data)
-        .debug()
-        .put(&form_url)
-        .collect_one();
+    let struct_response: FormResponse = Quyc::form(login_data).debug().put(&form_url).collect_one();
 
     if struct_response.order_id.is_empty() {
         eprintln!("❌ ERROR: Serde struct form failed - empty order_id");
         eprintln!("   Expected: Non-empty order_id");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Serde struct form - order_id: '{}', delivery: '{}'\x1b[0m",
-            struct_response.order_id, struct_response.estimated_delivery);
+        println!(
+            "\x1b[32m✓ SUCCESS: Serde struct form - order_id: '{}', delivery: '{}'\x1b[0m",
+            struct_response.order_id, struct_response.estimated_delivery
+        );
     }
 
     // Test 3: Array tuples
@@ -74,22 +74,24 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         ("email_verified", "true"),
         ("notification_settings", "email,sms"),
     ];
-    let tuple_response: FormResponse = Quyc::form(tuple_array)
-        .debug()
-        .put(&form_url)
-        .collect_one();
+    let tuple_response: FormResponse = Quyc::form(tuple_array).debug().put(&form_url).collect_one();
 
     if tuple_response.items.is_empty() {
         eprintln!("❌ ERROR: Array tuples form failed - empty items list");
         eprintln!("   Input: 5 tuples with user profile data");
         eprintln!("   Expected: Non-empty items list");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Array tuples form - {} items, total_cost: {}\x1b[0m", 
-            tuple_response.items.len(), tuple_response.total_cost);
+        println!(
+            "\x1b[32m✓ SUCCESS: Array tuples form - {} items, total_cost: {}\x1b[0m",
+            tuple_response.items.len(),
+            tuple_response.total_cost
+        );
     }
 
     // Test 4: Raw bytes
-    let form_bytes = "raw_field=raw_value&binary_data=encoded&byte_count=42".as_bytes().to_vec();
+    let form_bytes = "raw_field=raw_value&binary_data=encoded&byte_count=42"
+        .as_bytes()
+        .to_vec();
     let bytes_response: FormResponse = Quyc::form(form_bytes.clone())
         .debug()
         .put(&form_url)
@@ -100,8 +102,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Input: {} bytes of form data", form_bytes.len());
         eprintln!("   Content should be URL-encoded form data");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Raw bytes form - {} bytes processed, order_id: '{}'\x1b[0m", 
-            form_bytes.len(), bytes_response.order_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: Raw bytes form - {} bytes processed, order_id: '{}'\x1b[0m",
+            form_bytes.len(),
+            bytes_response.order_id
+        );
     }
 
     // Test 5: Serde struct
@@ -119,18 +124,17 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         remember_me: true,
         login_source: "web".to_string(),
     };
-    let simple_response: FormResponse = Quyc::form(login_form)
-        .debug()
-        .put(&form_url)
-        .collect_one();
+    let simple_response: FormResponse = Quyc::form(login_form).debug().put(&form_url).collect_one();
 
     if simple_response.total_cost == 0.0 {
         eprintln!("❌ ERROR: Serde struct form failed - total_cost is 0.0");
         eprintln!("   Struct: LoginForm with username=serde_user");
         eprintln!("   Serialization may have failed");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Serde struct form - total_cost: {}, discount: {}\x1b[0m", 
-            simple_response.total_cost, simple_response.discount_applied);
+        println!(
+            "\x1b[32m✓ SUCCESS: Serde struct form - total_cost: {}, discount: {}\x1b[0m",
+            simple_response.total_cost, simple_response.discount_applied
+        );
     }
 
     // Test 6: HashMap
@@ -153,28 +157,31 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Output: {} items", hash_response.items.len());
         eprintln!("   Some fields may not have been processed");
     } else {
-        println!("\x1b[32m✓ SUCCESS: HashMap form - {} fields processed, {} items\x1b[0m", 
-            hash_form.len(), hash_response.items.len());
+        println!(
+            "\x1b[32m✓ SUCCESS: HashMap form - {} fields processed, {} items\x1b[0m",
+            hash_form.len(),
+            hash_response.items.len()
+        );
     }
 
     // Test 7: Error handling - empty form
-    let empty_response = Quyc::form("")
-        .put(&form_url)
-        .collect_one_or_else(|_e| {
-            eprintln!("❌ ERROR: Empty form failed as expected");
-            FormResponse {
-                order_id: "ERROR_EMPTY".to_string(),
-                total_cost: 0.0,
-                estimated_delivery: "N/A".to_string(),
-                items: vec!["Error: empty form".to_string()],
-                discount_applied: false,
-            }
-        });
+    let empty_response = Quyc::form("").put(&form_url).collect_one_or_else(|_e| {
+        eprintln!("❌ ERROR: Empty form failed as expected");
+        FormResponse {
+            order_id: "ERROR_EMPTY".to_string(),
+            total_cost: 0.0,
+            estimated_delivery: "N/A".to_string(),
+            items: vec!["Error: empty form".to_string()],
+            discount_applied: false,
+        }
+    });
 
     if empty_response.order_id != "ERROR_EMPTY" {
         println!("\x1b[32m✓ SUCCESS: Empty form succeeded unexpectedly - server robust\x1b[0m");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Empty form error handling - fallback triggered correctly\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Empty form error handling - fallback triggered correctly\x1b[0m"
+        );
     }
 
     // Test 8: Invalid URL encoding
@@ -193,9 +200,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         });
 
     if invalid_response.order_id != "ERROR_ENCODING" {
-        println!("\x1b[32m✓ SUCCESS: Invalid encoding succeeded unexpectedly - server robust\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Invalid encoding succeeded unexpectedly - server robust\x1b[0m"
+        );
     } else {
-        println!("\x1b[32m✓ SUCCESS: Invalid encoding error handling - parse error handled correctly\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Invalid encoding error handling - parse error handled correctly\x1b[0m"
+        );
     }
 
     server.stop();

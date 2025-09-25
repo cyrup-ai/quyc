@@ -36,7 +36,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
         bytes => {
-            println!("\x1b[32m✓ SUCCESS: Simple download - {} bytes written to ./tmp/simple.csv\x1b[0m", bytes);
+            println!(
+                "\x1b[32m✓ SUCCESS: Simple download - {} bytes written to ./tmp/simple.csv\x1b[0m",
+                bytes
+            );
         }
     }
 
@@ -58,11 +61,16 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   File: ./tmp/partitioned.csv");
         eprintln!("   Partitioning may not be working correctly");
     } else if partitioned_result.chunk_count < 4 {
-        eprintln!("❌ ERROR: Partitioned download used {} chunks, expected 4", partitioned_result.chunk_count);
+        eprintln!(
+            "❌ ERROR: Partitioned download used {} chunks, expected 4",
+            partitioned_result.chunk_count
+        );
         eprintln!("   Partitioning configuration not applied correctly");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Partitioned download - {} bytes in {} chunks\x1b[0m", 
-            partitioned_result.bytes_written, partitioned_result.chunk_count);
+        println!(
+            "\x1b[32m✓ SUCCESS: Partitioned download - {} bytes in {} chunks\x1b[0m",
+            partitioned_result.bytes_written, partitioned_result.chunk_count
+        );
     }
 
     // Test 3: Progress monitoring
@@ -86,20 +94,23 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     for progress in progress_stream.into_iter() {
         progress_updates += 1;
-        
+
         if let Some(percentage) = progress.progress_percentage() {
             pb.set_position(percentage as u64);
             pb.set_message(format!("{} bytes downloaded", progress.bytes_written));
-            
+
             if percentage >= 100.0 {
                 final_progress = Some(progress);
                 break;
             }
         }
-        
+
         // Safety: prevent infinite loops
         if progress_updates > 1000 {
-            eprintln!("❌ ERROR: Too many progress updates ({}), possible infinite loop", progress_updates);
+            eprintln!(
+                "❌ ERROR: Too many progress updates ({}), possible infinite loop",
+                progress_updates
+            );
             break;
         }
     }
@@ -114,8 +125,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("   Download stream may be empty");
         }
         Some(progress) => {
-            println!("\x1b[32m✓ SUCCESS: Progress monitored download - {} bytes, {} updates\x1b[0m", 
-                progress.bytes_written, progress_updates);
+            println!(
+                "\x1b[32m✓ SUCCESS: Progress monitored download - {} bytes, {} updates\x1b[0m",
+                progress.bytes_written, progress_updates
+            );
         }
         None => {
             eprintln!("❌ ERROR: Progress monitoring failed - no completion detected");
@@ -127,7 +140,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     server.stop();
 
     // Verify files exist and have content
-    let files_to_check = ["./tmp/simple.csv", "./tmp/partitioned.csv", "./tmp/large-monitored.bin"];
+    let files_to_check = [
+        "./tmp/simple.csv",
+        "./tmp/partitioned.csv",
+        "./tmp/large-monitored.bin",
+    ];
     let mut files_verified = 0;
     let mut files_failed = 0;
 
@@ -148,11 +165,17 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if files_failed > 0 {
-        eprintln!("❌ CRITICAL: Download verification failed - {} files missing or empty", files_failed);
+        eprintln!(
+            "❌ CRITICAL: Download verification failed - {} files missing or empty",
+            files_failed
+        );
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ ALL TESTS PASSED: Download functionality verified ({} files)\x1b[0m", files_verified);
+    println!(
+        "\x1b[32m✓ ALL TESTS PASSED: Download functionality verified ({} files)\x1b[0m",
+        files_verified
+    );
 
     Ok(())
 }

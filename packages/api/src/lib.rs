@@ -361,6 +361,71 @@ impl Quyc {
         quyc_client::jsonpath::process_json_response::<T>(response)
     }
 
+    /// Execute a HEAD request
+    ///
+    /// HEAD requests return only headers and status code, no body content.
+    /// This is useful for checking resource metadata, content length, last modified time, etc.
+    /// without downloading the actual content.
+    ///
+    /// # Arguments
+    /// * `url` - The URL to send the HEAD request to
+    ///
+    /// # Returns
+    /// `HttpResponse` containing headers and status code (no body)
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use quyc::Quyc;
+    ///
+    /// let response = Quyc::head("https://api.example.com/large-file.zip");
+    /// 
+    /// // Check if request was successful
+    /// if response.is_success() {
+    ///     // Get content length from headers
+    ///     if let Some(content_length) = response.header("content-length") {
+    ///         println!("File size: {} bytes", content_length.to_str().unwrap_or("unknown"));
+    ///     }
+    ///     
+    ///     // Check last modified time
+    ///     if let Some(last_modified) = response.header("last-modified") {
+    ///         println!("Last modified: {}", last_modified.to_str().unwrap_or("unknown"));
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// # Panics
+    /// Panics if the fallback URL `<http://localhost>` cannot be parsed (should never happen)
+    #[must_use]
+    pub fn head(url: &str) -> quyc_client::HttpResponse {
+        use http::Method;
+        use url::Url;
+
+        let client = HttpClient::default();
+        
+        // Parse URL with proper error handling (no unwrap/panic)
+        let parsed_url = match url.parse::<Url>() {
+            Ok(url) => url,
+            Err(parse_error) => {
+                // Return error response for invalid URLs
+                return quyc_client::HttpResponse::error(
+                    http::StatusCode::BAD_REQUEST,
+                    format!("Invalid URL '{url}': {parse_error}")
+                );
+            }
+        };
+
+        let request = HttpRequest::new(Method::HEAD, parsed_url, None, None, None);
+        let response = client.execute(request);
+        
+        // For HEAD requests, collect headers immediately and return the response
+        // No body processing needed since HEAD responses contain no body
+        if let Err(e) = response.collect_and_cache_headers() {
+            tracing::warn!("Failed to collect headers for HEAD request: {}", e);
+        }
+        
+        response
+    }
+
     /// Execute a PATCH request with intelligent headers
     ///
     /// This method uses the intelligent header detection system to set appropriate

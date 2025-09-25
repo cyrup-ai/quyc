@@ -10,7 +10,6 @@ pub mod implementation;
 pub mod strategy;
 pub mod streaming;
 pub mod sync_stream;
-
 pub use adapter::execute_h2_request;
 pub use chunks::*;
 pub use connection::{H2Connection, H2Stream};

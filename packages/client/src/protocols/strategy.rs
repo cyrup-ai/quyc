@@ -145,7 +145,7 @@ impl Default for H2Config {
         Self {
             max_concurrent_streams: 100,
             initial_window_size: 65535,
-            max_frame_size: 16384,
+            max_frame_size: 16384, // Use HTTP/2 standard default
             enable_push: false,
             enable_connect_protocol: true,
             keepalive_interval: Some(Duration::from_secs(30)),
@@ -471,14 +471,14 @@ fn convert_h3_config_to_quiche(h3_config: &H3Config) -> Result<quiche::Config, S
     // Set congestion control algorithm
     match h3_config.congestion_control {
         CongestionControl::Cubic => {
-            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC)
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC);
         }
         CongestionControl::Reno => {
-            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno)
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno);
         }
         CongestionControl::Bbr => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR),
         CongestionControl::BbrV2 => {
-            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2)
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2);
         }
     }
 
@@ -524,14 +524,14 @@ fn convert_quiche_config_to_quiche(quiche_config: &QuicheConfig) -> Result<quich
     // Set congestion control algorithm
     match quiche_config.congestion_control {
         CongestionControl::Cubic => {
-            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC)
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC);
         }
         CongestionControl::Reno => {
-            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno)
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno);
         }
         CongestionControl::Bbr => config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR),
         CongestionControl::BbrV2 => {
-            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2)
+            config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2);
         }
     }
 

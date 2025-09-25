@@ -22,7 +22,7 @@ pub use handlers::*;
 pub use middleware::{add_alt_svc_header, requestbin_logger};
 pub use types::*;
 
-/// Custom error type for RequestbinServer operations
+/// Custom error type for `RequestbinServer` operations
 #[derive(Debug)]
 pub enum RequestbinError {
     /// Failed to bind to the specified address
@@ -89,8 +89,8 @@ impl Default for RequestbinConfig {
     fn default() -> Self {
         // Use random port in range 40000-50000 to avoid conflicts
         use rand::Rng;
-        let mut rng = rand::thread_rng();
-        let port = rng.gen_range(40000..50000);
+        let mut rng = rand::rng();
+        let port = rng.random_range(40000..50000);
         Self {
             addr: SocketAddr::from(([127, 0, 0, 1], port)),
             enable_logging: true,
@@ -112,6 +112,7 @@ impl RequestbinServer {
     }
 
     /// Start a requestbin server with custom configuration
+    #[allow(clippy::too_many_lines)]
     pub async fn start_with_config(config: RequestbinConfig) -> Result<Self, RequestbinError> {
         let mut app = Router::new()
             .route("/hello", get(handle_get_hello).delete(handle_delete))
@@ -229,15 +230,14 @@ impl RequestbinServer {
                             addr: actual_addr,
                             handle: server_handle,
                         });
-                    } else {
-                        let error_msg = format!("Server returned status: {}", response.status());
-                        debug!(
-                            "RequestbinServer health check attempt {} failed: {}",
-                            attempt + 1,
-                            error_msg
-                        );
-                        last_error = Some(error_msg);
                     }
+                    let error_msg = format!("Server returned status: {}", response.status());
+                    debug!(
+                        "RequestbinServer health check attempt {} failed: {}",
+                        attempt + 1,
+                        error_msg
+                    );
+                    last_error = Some(error_msg);
                 }
                 Err(e) => {
                     let error_msg = format!("Request failed: {}", e);

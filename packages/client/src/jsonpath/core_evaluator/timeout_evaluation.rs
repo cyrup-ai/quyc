@@ -2,8 +2,6 @@
 //!
 //! Provides timeout mechanisms to prevent excessive processing time on pathological inputs.
 
-
-
 use serde_json::Value;
 
 use super::engine::{CoreJsonPathEvaluator, JsonPathResult};
@@ -29,8 +27,6 @@ impl CoreJsonPathEvaluator {
     pub(crate) fn evaluate_with_timeout(&self, json: &Value) -> JsonPathResult<Vec<Value>> {
         self.evaluate_with_operation_limit(json)
     }
-
-
 
     /// Apply selectors to all descendants of a JSON value
     fn apply_selectors_to_all_descendants(
@@ -131,7 +127,7 @@ impl CoreJsonPathEvaluator {
         // Clear and reuse existing buffers
         evaluation_state.current_results.clear();
         evaluation_state.temp_results.clear();
-        
+
         // Start with root node
         evaluation_state.current_results.push(json.clone());
 

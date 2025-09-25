@@ -161,7 +161,7 @@ impl HttpResponse {
         let mut collected_headers = Vec::new();
         let backoff = crossbeam_utils::Backoff::new();
         let start_time = std::time::Instant::now();
-        let timeout = std::time::Duration::from_millis(100); // Short timeout for headers
+        let timeout = std::time::Duration::from_secs(5); // Longer timeout for async header processing
 
         // Use blocking pattern to collect available headers
         loop {

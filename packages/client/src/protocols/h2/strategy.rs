@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use ystream::{AsyncStream, emit, spawn_task};
 
+
 use crate::http::request::{HttpRequest, RequestBody};
 use crate::http::response::{HttpChunk, HttpResponse};
 use crate::protocols::strategy_trait::ProtocolStrategy;
@@ -17,6 +18,8 @@ use crate::protocols::h2::sync_stream::{SyncTcpStreamWrapper, SyncTlsStreamWrapp
 use crate::protocols::strategy::H2Config;
 use crate::tls::TlsManager;
 use std::sync::Arc;
+
+// Removed SimpleWaker - using futures::task::noop_waker() instead
 
 /// Request execution context for H2 protocol
 #[derive(Debug, Clone)]
@@ -32,13 +35,7 @@ struct RequestExecutionContext {
 
 /// Connection type for H2 strategy using synchronous wrappers
 enum H2StreamSync {
-    Tls(
-        Box<
-            SyncTlsStreamWrapper<
-                rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>,
-            >,
-        >,
-    ),
+    Tls(Box<SyncTlsStreamWrapper<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>>),
     Plain(SyncTcpStreamWrapper),
 }
 
@@ -71,12 +68,12 @@ impl Default for H2Strategy {
 impl H2Strategy {
     /// Execute H2 request directly returning response components (TASK3 implementation)
     ///
-    /// Returns (status, headers, body_stream, stream_id) for direct processing
-    /// without HttpChunk intermediary conversion for zero-allocation performance
+    /// Returns (status, headers, `body_stream`, `stream_id`) for direct processing
+    /// without `HttpChunk` intermediary conversion for zero-allocation performance
     fn execute_h2_request_direct(
-        context: RequestExecutionContext,
-        h2_config: H2Config,
-        tls_manager: Arc<TlsManager>,
+        context: &RequestExecutionContext,
+        h2_config: &H2Config,
+        tls_manager: &Arc<TlsManager>,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream, u64), String> {
         tracing::info!(
             "H2 strategy: execute_h2_request_direct starting for {}:{}",
@@ -85,7 +82,7 @@ impl H2Strategy {
         );
 
         // Execute directly in current thread context (no additional thread spawning)
-        let result = Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager);
+        let result = Self::execute_with_cooperative_runtime(context, h2_config, tls_manager);
 
         match result {
             Ok((status, headers, body_stream, real_stream_id)) => {
@@ -127,7 +124,7 @@ impl H2Strategy {
 
         // Send error body synchronously to avoid race condition
         let error_body = HttpBodyChunk::new(
-            bytes::Bytes::from(format!("HTTP/2 request failed: {}", error_message_body)),
+            bytes::Bytes::from(format!("HTTP/2 request failed: {error_message_body}")),
             0,
             true, // is_final
         );
@@ -145,9 +142,9 @@ impl H2Strategy {
     /// Execute request in dedicated thread using pure synchronous I/O
     fn execute_request_in_thread_static(
         sender: &ystream::AsyncStreamSender<HttpChunk, 1024>,
-        context: RequestExecutionContext,
-        h2_config: H2Config,
-        tls_manager: Arc<TlsManager>,
+        context: &RequestExecutionContext,
+        h2_config: &H2Config,
+        tls_manager: &Arc<TlsManager>,
     ) {
         use ystream::emit;
 
@@ -156,6 +153,10 @@ impl H2Strategy {
             context.host,
             context.port
         );
+        let context = context.clone(); // Clone for move closure
+        let method = context.method.clone(); // Extract method before move
+        let h2_config = h2_config.clone(); // Clone for move closure
+        let tls_manager = Arc::clone(tls_manager); // Clone Arc for move closure
         let connection_task = spawn_task(move || {
             tracing::info!(
                 "H2 strategy: spawn_task executing for {}:{}",
@@ -176,7 +177,7 @@ impl H2Strategy {
                 for (name, value) in &headers {
                     tracing::info!("H2 strategy: Header: {} = {:?}", name, value);
                 }
-                Self::handle_successful_response_async(sender, status, headers, body_stream);
+                Self::handle_successful_response_async(sender, status, headers, body_stream, method.clone());
             }
             Ok(Err(e)) => {
                 tracing::error!("H2 strategy: Connection execution error: {}", e);
@@ -198,6 +199,7 @@ impl H2Strategy {
         status: http::StatusCode,
         headers: http::HeaderMap,
         mut body: h2::RecvStream,
+        method: http::Method,
     ) {
         use ystream::emit;
 
@@ -205,17 +207,23 @@ impl H2Strategy {
         // Emit headers
         emit!(sender, HttpChunk::Headers(status, headers));
 
-        tracing::info!("H2 strategy: Starting body stream processing");
-        // Process body stream with improved cooperative polling
-        Self::process_body_stream_fixed(sender, &mut body);
-        tracing::info!("H2 strategy: Body stream processing completed");
+        // For HEAD requests, skip body processing since HEAD responses have no body
+        if method == http::Method::HEAD {
+            tracing::info!("H2 strategy: HEAD request - skipping body processing, emitting End");
+            emit!(sender, HttpChunk::End);
+        } else {
+            tracing::info!("H2 strategy: Starting body stream processing");
+            // Process body stream with improved cooperative polling
+            Self::process_body_stream_fixed(sender, &mut body);
+            tracing::info!("H2 strategy: Body stream processing completed");
 
-        tracing::info!("H2 strategy: Starting trailers processing");
-        Self::process_trailers_fixed(sender, &mut body);
-        tracing::info!("H2 strategy: Trailers processing completed");
+            tracing::info!("H2 strategy: Starting trailers processing");
+            Self::process_trailers_fixed(sender, &mut body);
+            tracing::info!("H2 strategy: Trailers processing completed");
 
-        emit!(sender, HttpChunk::End);
-        tracing::info!("H2 strategy: Emitted End chunk");
+            emit!(sender, HttpChunk::End);
+            tracing::info!("H2 strategy: Emitted End chunk");
+        }
     }
 
     /// Process body stream with fixed cooperative polling - no async runtime conflicts
@@ -360,20 +368,75 @@ impl H2Strategy {
         tls_manager: &TlsManager,
     ) -> Result<(http::StatusCode, http::HeaderMap, h2::RecvStream, u64), String> {
         tracing::info!(
-            "H2 strategy: execute_with_cooperative_runtime starting for {}:{}",
-            context.host,
-            context.port
+            target: "quyc::protocols::h2::strategy",
+            host = %context.host,
+            port = context.port,
+            is_https = context.is_https,
+            "H2 strategy: execute_with_cooperative_runtime starting"
         );
 
         // Create connection using enterprise TLS
-        tracing::info!("H2 strategy: Creating H2 connection");
-        let h2_stream = Self::create_h2_connection_sync(context, tls_manager)?;
-        tracing::info!("H2 strategy: H2 connection created successfully");
+        tracing::info!(
+            target: "quyc::protocols::h2::strategy",
+            host = %context.host, 
+            port = context.port,
+            "H2 strategy: Creating H2 connection"
+        );
+        
+        let h2_stream = match Self::create_h2_connection_sync(context, tls_manager) {
+            Ok(stream) => {
+                tracing::info!(
+                    target: "quyc::protocols::h2::strategy",
+                    host = %context.host,
+                    port = context.port, 
+                    "H2 strategy: H2 connection created successfully"
+                );
+                stream
+            },
+            Err(e) => {
+                tracing::error!(
+                    target: "quyc::protocols::h2::strategy",
+                    host = %context.host,
+                    port = context.port,
+                    error = %e,
+                    "H2 strategy: Failed to create H2 connection"
+                );
+                return Err(e);
+            }
+        };
 
         // Execute H2 request cooperatively
-        tracing::info!("H2 strategy: Starting cooperative H2 request execution");
+        tracing::info!(
+            target: "quyc::protocols::h2::strategy",
+            host = %context.host,
+            port = context.port,
+            "H2 strategy: Starting cooperative H2 request execution"
+        );
+        
         let result = Self::execute_h2_request_cooperative(h2_stream, h2_config, context);
-        tracing::info!("H2 strategy: Cooperative H2 request execution completed");
+        
+        match &result {
+            Ok((status, _, _, stream_id)) => {
+                tracing::info!(
+                    target: "quyc::protocols::h2::strategy",
+                    host = %context.host,
+                    port = context.port,
+                    status = %status,
+                    stream_id = stream_id,
+                    "H2 strategy: Cooperative H2 request execution completed successfully"
+                );
+            },
+            Err(e) => {
+                tracing::error!(
+                    target: "quyc::protocols::h2::strategy",
+                    host = %context.host,
+                    port = context.port,
+                    error = %e,
+                    "H2 strategy: Cooperative H2 request execution failed"
+                );
+            }
+        }
+        
         result
     }
 
@@ -409,7 +472,7 @@ impl H2Strategy {
         }
     }
 
-    /// Create enterprise TLS connection using `TlsManager` configuration
+    /// Create enterprise TLS connection using cooperative polling with rustls::StreamOwned
     fn create_enterprise_tls_connection(
         context: &RequestExecutionContext,
         tls_manager: &TlsManager,
@@ -420,42 +483,43 @@ impl H2Strategy {
             context.port
         );
 
-        // Create TCP connection
+        // Create non-blocking TCP connection with timeout
         let tcp_addr = format!("{}:{}", context.host, context.port);
         tracing::info!("H2 strategy: Resolving hostname {}", tcp_addr);
         let parsed_addr: std::net::SocketAddr = Self::resolve_hostname_to_socket_addr(&tcp_addr)
             .map_err(|e| format!("Failed to resolve address {tcp_addr}: {e}"))?;
         tracing::info!("H2 strategy: Resolved to {}", parsed_addr);
 
-        tracing::info!("H2 strategy: Connecting to TCP {}", parsed_addr);
-        let tcp_stream = std::net::TcpStream::connect(parsed_addr).map_err(|e| {
-            format!(
-                "TCP connection failed for {}:{}: {e}",
-                context.host, context.port
-            )
-        })?;
-        tracing::info!("H2 strategy: TCP connection established");
+        tracing::info!("H2 strategy: Connecting to TCP {} with timeout", parsed_addr);
+        let tcp_stream = std::net::TcpStream::connect_timeout(&parsed_addr, std::time::Duration::from_secs(10))
+            .map_err(|e| format!("TCP connection failed for {}:{}: {e}", context.host, context.port))?;
+        
+        // Set TCP stream to non-blocking mode for cooperative polling
+        tcp_stream.set_nonblocking(true)
+            .map_err(|e| format!("Failed to set TCP stream non-blocking: {e}"))?;
+        tracing::info!("H2 strategy: TCP connection established and set to non-blocking");
 
-        // Use TlsManager to create enterprise client configuration with OCSP validation
+        // Get enterprise TLS client configuration with OCSP validation
         tracing::info!("H2 strategy: Creating enterprise TLS config");
         let client_config = tls_manager
             .create_client_config_sync()
             .map_err(|e| format!("Failed to create enterprise TLS config: {e}"))?;
         tracing::info!("H2 strategy: Enterprise TLS config created");
 
-        // Create server name for TLS
+        // Create server name for TLS validation
         tracing::info!("H2 strategy: Creating server name for {}", context.host);
         let server_name = rustls::pki_types::ServerName::try_from(context.host.clone())
             .map_err(|e| format!("Invalid hostname '{}': {e}", context.host))?;
         tracing::info!("H2 strategy: Server name created");
 
-        // Create enterprise TLS connection with OCSP validation
+        // Create TLS client connection
         tracing::info!("H2 strategy: Creating TLS client connection");
         let client_conn = rustls::ClientConnection::new(Arc::new(client_config), server_name)
-            .map_err(|e| format!("Failed to create enterprise TLS connection: {e}"))?;
+            .map_err(|e| format!("Failed to create TLS client connection: {e}"))?;
         tracing::info!("H2 strategy: TLS client connection created");
 
-        tracing::info!("H2 strategy: Creating TLS stream");
+        // Create StreamOwned - rustls will handle handshake during first I/O operations
+        tracing::info!("H2 strategy: Creating TLS stream with cooperative handshake");
         let tls_stream = rustls::StreamOwned::new(client_conn, tcp_stream);
         tracing::info!("H2 strategy: TLS stream created successfully");
 
@@ -483,13 +547,13 @@ impl H2Strategy {
             .map_err(|e| format!("Request build error: {e}"))?;
         *http_request.headers_mut() = context.headers.clone();
 
-        // Configure H2 client with settings
+        // Configure H2 client with settings - use h2 library defaults for frame sizes
         let mut h2_builder = h2::client::Builder::new();
         h2_builder
             .initial_window_size(h2_config.initial_window_size)
-            .max_frame_size(h2_config.max_frame_size)
             .max_concurrent_streams(h2_config.max_concurrent_streams)
             .enable_push(h2_config.enable_push);
+        // Note: Removed max_frame_size to use h2 library defaults for compatibility
 
         let waker = futures::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
@@ -533,9 +597,11 @@ impl H2Strategy {
                     }
                 };
 
-                // Spawn connection driver for TLS - we'll handle response in the same task
+                // Spawn connection driver for TLS
                 tracing::info!("H2 strategy: Spawning TLS connection driver");
-                let connection_driver = conn;
+                spawn_task(move || {
+                    Self::drive_h2_connection_tls_cooperative(conn);
+                });
 
                 client
             }
@@ -576,8 +642,11 @@ impl H2Strategy {
             }
         }
 
+        // Standard HTTP/2 pattern: end stream immediately if no body to send
+        let end_of_stream = body_bytes.is_none();
+        
         let (response_future, mut request_stream) = h2_client
-            .send_request(http_request, body_bytes.is_none())
+            .send_request(http_request, end_of_stream)
             .map_err(|e| format!("Send request error: {e}"))?;
 
         // Capture the REAL HTTP/2 stream ID from the h2 library
@@ -587,7 +656,7 @@ impl H2Strategy {
             real_stream_id
         );
 
-        // Send body if present and not already ended in send_request
+        // Send body if present
         if let Some(body) = body_bytes
             && !body.is_empty()
         {
@@ -595,41 +664,26 @@ impl H2Strategy {
                 .send_data(body, true)
                 .map_err(|e| format!("Send body error: {e}"))?;
         }
-        // Note: If body is empty, we already ended the stream in send_request() with end_of_stream=true
-        // Note: If body_bytes is None, we already ended the stream in send_request() with end_of_stream=true
+        // Note: For requests with no body, we already ended the stream in send_request() with end_of_stream=true
 
-        // Get response using cooperative polling with proper timing
-        tracing::info!("H2 strategy: Waiting for H2 response");
+        // Get response using proper async handling within tokio runtime
+        tracing::info!("H2 strategy: Waiting for H2 response using proper async execution");
 
-        let waker = futures::task::noop_waker();
-        let mut cx = Context::from_waker(&waker);
+        // Use tokio runtime to properly drive the HTTP/2 response future
+        // This replaces the broken noop_waker() infinite polling pattern
+        let response = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async {
+                response_future.await
+            })
+        }).map_err(|e| format!("Response error: {e}"))?;
         
-        let mut response_future = Box::pin(response_future);
-        let mut poll_count = 0;
-        let response = loop {
-            match response_future.as_mut().poll(&mut cx) {
-                Poll::Ready(Ok(resp)) => {
-                    tracing::info!(
-                        "H2 strategy: H2 response received with status: {} after {} polls",
-                        resp.status(),
-                        poll_count
-                    );
-                    break resp;
-                }
-                Poll::Ready(Err(e)) => return Err(format!("Response error: {e}")),
-                Poll::Pending => {
-                    poll_count += 1;
-                    if poll_count % 1000 == 0 {
-                        tracing::debug!("H2 strategy: Still waiting for response, poll count: {}", poll_count);
-                    }
-                    // Use a small fixed sleep instead of exponential backoff
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                }
-            }
-        };
+        tracing::info!(
+            "H2 strategy: H2 response received with status: {}",
+            response.status()
+        );
 
         // Convert h2::StreamId to u64 for our internal tracking
-        let stream_id_u64 = u32::from(real_stream_id) as u64;
+        let stream_id_u64 = u64::from(u32::from(real_stream_id));
         Ok((
             response.status(),
             response.headers().clone(),
@@ -642,6 +696,7 @@ impl H2Strategy {
     fn drive_h2_connection_tcp_cooperative(
         mut connection: h2::client::Connection<SyncTcpStreamWrapper>,
     ) {
+        // Use noop_waker for proper cooperative polling
         let waker = futures::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
         let backoff = Backoff::new();
@@ -665,6 +720,7 @@ impl H2Strategy {
             >,
         >,
     ) {
+        // Use noop_waker for proper cooperative polling
         let waker = futures::task::noop_waker();
         let mut cx = Context::from_waker(&waker);
         let backoff = Backoff::new();
@@ -748,16 +804,16 @@ impl H2Strategy {
         }
     }
 
-    /// Convert H2 response internal - Zero-allocation direct h2::RecvStream processing
+    /// Convert H2 response internal - Zero-allocation direct `h2::RecvStream` processing
     ///
     /// Implements blazing-fast H2-specific response conversion with:
-    /// - Direct h2::RecvStream processing (no HttpChunk intermediary)
-    /// - Proper HTTP/2 flow control with release_capacity() calls
+    /// - Direct `h2::RecvStream` processing (no `HttpChunk` intermediary)
+    /// - Proper HTTP/2 flow control with `release_capacity()` calls
     /// - Lazy parsing for headers/body/trailers
     /// - Comprehensive error handling without unwrap/expect
     fn convert_h2_response_internal(
         _status: http::StatusCode,
-        headers: http::HeaderMap,
+        headers: &http::HeaderMap,
         body: h2::RecvStream,
         stream_id: u64,
     ) -> HttpResponse {
@@ -776,15 +832,15 @@ impl H2Strategy {
             }
         });
 
-        // Create body stream with awaited task processing
+        // Create body stream with proper async processing
         let body_stream = AsyncStream::<HttpBodyChunk, 1024>::with_channel({
             move |body_tx| {
                 // Create trailers channel inside the body processing context
                 let (trailers_tx, _trailers_rx) = ystream::AsyncStream::<HttpHeader, 64>::channel();
 
-                // Process the body directly using the elite polling loop
-                // This runs synchronously within the with_channel context to ensure proper synchronization
-                Self::process_h2_recv_stream_with_flow_control(body, body_tx, trailers_tx);
+                // Process the body using proper async runtime instead of noop_waker
+                // This ensures the h2::RecvStream is properly polled and data flows correctly
+                Self::process_h2_recv_stream_async(body, body_tx, trailers_tx);
             }
         });
 
@@ -800,176 +856,119 @@ impl H2Strategy {
         )
     }
 
-    /// Process h2::RecvStream directly with proper flow control and error handling
-    fn process_h2_recv_stream_with_flow_control(
+    /// Process `h2::RecvStream` with proper async runtime instead of `noop_waker`
+    fn process_h2_recv_stream_async(
         mut body: h2::RecvStream,
         body_tx: ystream::AsyncStreamSender<crate::http::response::HttpBodyChunk, 1024>,
         trailers_tx: ystream::AsyncStreamSender<crate::http::response::HttpHeader, 64>,
     ) {
         use crate::http::response::HttpBodyChunk;
-        use std::task::{Context, Poll};
-        use std::time::{Duration, Instant};
 
-        // Constants for cooperative polling with improved timeouts
-        const MAX_TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
-        const INITIAL_SLEEP_MS: u64 = 1;
-        const MAX_SLEEP_MS: u64 = 100;
-        const MAX_PENDING_CYCLES: usize = 1000;
+        // Use ystream spawn_task with GlobalRuntime::block_on for async operations
+        // This ensures compatibility with ystream architecture while supporting async h2::RecvStream
+        ystream::spawn_task(move || {
+            let processing_result = crate::runtime::GlobalRuntime::block_on(async move {
+                let mut total_bytes_received = 0;
 
-        let waker = futures::task::noop_waker();
-        let mut cx = Context::from_waker(&waker);
-
-        let start_time = Instant::now();
-        let mut consecutive_pending = 0;
-        let mut current_sleep_ms = INITIAL_SLEEP_MS;
-        let mut total_bytes_received = 0;
-
-        // Process body data with zero-allocation direct streaming
-        loop {
-            // Check total timeout to prevent infinite loops
-            if start_time.elapsed() > MAX_TOTAL_TIMEOUT {
-                tracing::warn!(
-                    "H2 strategy: Direct stream processing timeout exceeded ({:?})",
-                    MAX_TOTAL_TIMEOUT
-                );
-                break;
-            }
-
-            match body.poll_data(&mut cx) {
-                Poll::Ready(Some(Ok(chunk))) => {
-                    total_bytes_received += chunk.len();
-                    tracing::debug!(
-                        "H2 strategy: Direct stream received {} bytes (total: {})",
-                        chunk.len(),
-                        total_bytes_received
-                    );
-
-                    // Create HttpBodyChunk with proper sequencing (safe usize to u64 conversion)
-                    let offset = u64::try_from(total_bytes_received).unwrap_or(u64::MAX);
-                    let body_chunk = HttpBodyChunk::new(chunk.clone(), offset, false);
-
-                    // Send to body stream (break on receiver drop)
-                    if body_tx.send(body_chunk).is_err() {
-                        tracing::debug!("H2 strategy: Body receiver dropped, stopping processing");
-                        break;
-                    }
-
-                    // CRITICAL: Release flow control capacity for HTTP/2 compliance
-                    if let Err(e) = body.flow_control().release_capacity(chunk.len()) {
-                        tracing::error!("H2 strategy: Flow control release_capacity failed: {}", e);
-                        // Continue processing despite flow control error
-                    }
-
-                    // Reset backoff on successful data
-                    consecutive_pending = 0;
-                    current_sleep_ms = INITIAL_SLEEP_MS;
-                }
-                Poll::Ready(Some(Err(e))) => {
-                    tracing::error!("H2 strategy: Direct stream data error: {}", e);
-                    // Send error as final chunk and break (safe usize to u64 conversion)
-                    let offset = u64::try_from(total_bytes_received).unwrap_or(u64::MAX);
-                    let error_chunk = HttpBodyChunk::new(
-                        bytes::Bytes::from(format!("HTTP/2 stream error: {}", e)),
-                        offset,
-                        true, // is_error
-                    );
-                    drop(body_tx.send(error_chunk));
-                    break;
-                }
-                Poll::Ready(None) => {
-                    tracing::debug!(
-                        "H2 strategy: Direct stream body completed - {} bytes total",
-                        total_bytes_received
-                    );
-                    break;
-                }
-                Poll::Pending => {
-                    consecutive_pending += 1;
-
-                    // Cooperative yielding with exponential backoff
-                    std::thread::sleep(Duration::from_millis(current_sleep_ms));
-                    if current_sleep_ms < MAX_SLEEP_MS {
-                        current_sleep_ms = std::cmp::min(current_sleep_ms * 2, MAX_SLEEP_MS);
-                    }
-
-                    // Timeout check for excessive pending cycles
-                    if consecutive_pending >= MAX_PENDING_CYCLES {
-                        tracing::warn!(
-                            "H2 strategy: Excessive pending cycles ({}), checking timeout",
-                            consecutive_pending
-                        );
-                        if start_time.elapsed() > MAX_TOTAL_TIMEOUT / 2 {
-                            tracing::warn!(
-                                "H2 strategy: Stopping due to excessive pending cycles and timeout"
+                // Process body data using proper async/await inside block_on
+                loop {
+                    match body.data().await {
+                        Some(Ok(chunk)) => {
+                            total_bytes_received += chunk.len();
+                            tracing::debug!(
+                                "H2 strategy: Async stream received {} bytes (total: {})",
+                                chunk.len(),
+                                total_bytes_received
                             );
+
+                            // Create HttpBodyChunk with proper sequencing
+                            let offset = u64::try_from(total_bytes_received).unwrap_or(u64::MAX);
+                            let body_chunk = HttpBodyChunk::new(chunk.clone(), offset, false);
+
+                            // Send to body stream (break on receiver drop)
+                            if body_tx.send(body_chunk).is_err() {
+                                tracing::debug!("H2 strategy: Body receiver dropped, stopping processing");
+                                break;
+                            }
+
+                            // CRITICAL: Release flow control capacity for HTTP/2 compliance
+                            if let Err(e) = body.flow_control().release_capacity(chunk.len()) {
+                                tracing::error!("H2 strategy: Flow control release_capacity failed: {}", e);
+                                // Continue processing despite flow control error
+                            }
+                        }
+                        Some(Err(e)) => {
+                            tracing::error!("H2 strategy: Async stream data error: {}", e);
+                            // Send error as final chunk and break
+                            let offset = u64::try_from(total_bytes_received).unwrap_or(u64::MAX);
+                            let error_chunk = HttpBodyChunk::new(
+                                bytes::Bytes::from(format!("HTTP/2 stream error: {e}")),
+                                offset,
+                                true, // is_error
+                            );
+                            let _ = body_tx.send(error_chunk);
+                            break;
+                        }
+                        None => {
+                            tracing::debug!(
+                                "H2 strategy: Async stream body completed - {} bytes total",
+                                total_bytes_received
+                            );
+                            
+                            // CRITICAL FIX: Emit final chunk to signal completion
+                            let offset = u64::try_from(total_bytes_received).unwrap_or(u64::MAX);
+                            let final_chunk = HttpBodyChunk::new(bytes::Bytes::new(), offset, true);
+                            let _ = body_tx.send(final_chunk);
                             break;
                         }
                     }
                 }
-            }
-        }
 
-        // Process trailers after body completion (lazy processing)
-        Self::process_h2_trailers_lazy(&mut body, &mut cx, trailers_tx);
+                // Process trailers after body completion
+                Self::process_h2_trailers_async(body, trailers_tx).await;
+            });
+
+            // Handle any potential runtime errors
+            if let Err(e) = processing_result {
+                tracing::error!("H2 strategy: GlobalRuntime::block_on failed: {}", e);
+            }
+        });
     }
 
-    /// Process HTTP/2 trailers lazily with proper error handling
-    fn process_h2_trailers_lazy(
-        body: &mut h2::RecvStream,
-        cx: &mut Context<'_>,
+    /// Process HTTP/2 trailers using proper async/await
+    async fn process_h2_trailers_async(
+        mut body: h2::RecvStream,
         trailers_tx: ystream::AsyncStreamSender<crate::http::response::HttpHeader, 64>,
     ) {
         use crate::http::response::HttpHeader;
-        use std::task::Poll;
-        use std::time::Duration;
 
-        const MAX_TRAILER_PENDING_CYCLES: usize = 100; // Shorter timeout for trailers
+        // Process trailers using proper async/await
+        match body.trailers().await {
+            Ok(Some(trailers)) => {
+                tracing::debug!("H2 strategy: Processing {} trailer headers", trailers.len());
 
-        let mut consecutive_pending = 0;
-
-        loop {
-            match body.poll_trailers(cx) {
-                Poll::Ready(Ok(Some(trailers))) => {
-                    tracing::debug!("H2 strategy: Processing {} trailer headers", trailers.len());
-
-                    // Process trailers into HttpHeader format
-                    for (name, value) in &trailers {
-                        let header = HttpHeader::new(name.clone(), value.clone());
-                        if trailers_tx.send(header).is_err() {
-                            tracing::debug!("H2 strategy: Trailers receiver dropped");
-                            return; // Receiver dropped, stop processing
-                        }
+                // Process trailers into HttpHeader format
+                for (name, value) in &trailers {
+                    let header = HttpHeader::new(name.clone(), value.clone());
+                    if trailers_tx.send(header).is_err() {
+                        tracing::debug!("H2 strategy: Trailers receiver dropped");
+                        return; // Receiver dropped, stop processing
                     }
-                    break;
                 }
-                Poll::Ready(Ok(None)) => {
-                    tracing::debug!("H2 strategy: No trailers present (normal)");
-                    break;
-                }
-                Poll::Ready(Err(e)) => {
-                    tracing::error!("H2 strategy: Trailers error: {}", e);
-                    // Send error as trailer header for debugging
-                    let error_header = HttpHeader::new(
-                        http::HeaderName::from_static("x-h2-trailer-error"),
-                        http::HeaderValue::from_str(&format!("Error: {}", e)).unwrap_or_else(
-                            |_| http::HeaderValue::from_static("Invalid error format"),
-                        ),
-                    );
-                    drop(trailers_tx.send(error_header));
-                    break;
-                }
-                Poll::Pending => {
-                    consecutive_pending += 1;
-                    if consecutive_pending >= MAX_TRAILER_PENDING_CYCLES {
-                        tracing::debug!(
-                            "H2 strategy: No trailers available after {} polls",
-                            consecutive_pending
-                        );
-                        break; // Trailers are optional, so don't error
-                    }
-                    // Small sleep to avoid busy spinning
-                    std::thread::sleep(Duration::from_millis(1));
-                }
+            }
+            Ok(None) => {
+                tracing::debug!("H2 strategy: No trailers present (normal)");
+            }
+            Err(e) => {
+                tracing::error!("H2 strategy: Trailers error: {}", e);
+                // Send error as trailer header for debugging
+                let error_header = HttpHeader::new(
+                    http::HeaderName::from_static("x-h2-trailer-error"),
+                    http::HeaderValue::from_str(&format!("Error: {e}")).unwrap_or_else(
+                        |_| http::HeaderValue::from_static("Invalid error format"),
+                    ),
+                );
+                let _ = trailers_tx.send(error_header);
             }
         }
     }
@@ -977,32 +976,53 @@ impl H2Strategy {
 
 impl ProtocolStrategy for H2Strategy {
     fn execute(&self, request: HttpRequest) -> HttpResponse {
-        tracing::info!("H2 strategy: execute method called for {}", request.url());
+        tracing::info!(
+            target: "quyc::protocols::h2::strategy",
+            url = %request.url(),
+            method = %request.method(),
+            "H2 strategy: execute method called"
+        );
+        
         let h2_config = self.config.clone();
         let context = Self::extract_connection_info(&request);
         let tls_manager_clone = self.tls_manager.clone();
 
         tracing::info!(
-            "H2 strategy: Starting direct H2 execution for {}:{}",
-            context.host,
-            context.port
+            target: "quyc::protocols::h2::strategy",
+            host = %context.host,
+            port = context.port,
+            is_https = context.is_https,
+            "H2 strategy: Starting direct H2 execution"
         );
 
         // Execute H2 request directly
-        tracing::info!("H2 strategy: Waiting for H2 response");
+        tracing::debug!(
+            target: "quyc::protocols::h2::strategy",
+            host = %context.host,
+            port = context.port,
+            "H2 strategy: Calling execute_with_cooperative_runtime"
+        );
 
         match Self::execute_with_cooperative_runtime(&context, &h2_config, &tls_manager_clone) {
             Ok((status, headers, body_stream, real_stream_id)) => {
                 tracing::info!(
-                    "H2 strategy: H2 response received with status: {} for stream ID: {}",
-                    status,
-                    real_stream_id
+                    target: "quyc::protocols::h2::strategy",
+                    status = %status,
+                    stream_id = real_stream_id,
+                    header_count = headers.len(),
+                    "H2 strategy: H2 response received successfully"
                 );
                 // Use the REAL HTTP/2 stream ID from the h2 library
-                Self::convert_h2_response_internal(status, headers, body_stream, real_stream_id)
+                Self::convert_h2_response_internal(status, &headers, body_stream, real_stream_id)
             }
             Err(e) => {
-                tracing::error!("H2 strategy: Response error: {}", e);
+                tracing::error!(
+                    target: "quyc::protocols::h2::strategy", 
+                    error = %e,
+                    host = %context.host,
+                    port = context.port,
+                    "H2 strategy: execute_with_cooperative_runtime failed"
+                );
                 Self::create_error_response(e)
             }
         }

@@ -294,7 +294,9 @@ fn process_body_stream<T>(
         let needs_fallback = boundaries.is_empty() && !buffer_bytes_vec.is_empty();
 
         // Process boundaries and handle early return if sender is closed
-        if process_chunk_boundaries(boundaries.clone(), &buffer_bytes_vec, evaluator, sender).is_err() {
+        if process_chunk_boundaries(boundaries.clone(), &buffer_bytes_vec, evaluator, sender)
+            .is_err()
+        {
             return;
         }
 
@@ -304,7 +306,10 @@ fn process_body_stream<T>(
             if let Ok(json_value) = serde_json::from_slice::<serde_json::Value>(&buffer_bytes_vec) {
                 log::debug!("JSONPath fallback: successfully parsed complete JSON");
                 if let Ok(matches) = evaluator.evaluate(&json_value) {
-                    log::debug!("JSONPath fallback: found {} matches in complete JSON", matches.len());
+                    log::debug!(
+                        "JSONPath fallback: found {} matches in complete JSON",
+                        matches.len()
+                    );
                     for matched_value in matches {
                         if let Ok(typed_obj) = serde_json::from_value::<T>(matched_value) {
                             log::debug!("JSONPath fallback: successfully deserialized match");
@@ -338,10 +343,10 @@ fn process_body_stream<T>(
 
         if bytes_to_consume > 0 {
             if let Err(e) = json_array_stream.consume_bytes(bytes_to_consume) {
-                log::error!("Failed to consume {} bytes: {e}", bytes_to_consume);
+                log::error!("Failed to consume {bytes_to_consume} bytes: {e}");
                 break;
             }
-            log::debug!("JSONPath consumed {} bytes from buffer", bytes_to_consume);
+            log::debug!("JSONPath consumed {bytes_to_consume} bytes from buffer");
         }
     }
 

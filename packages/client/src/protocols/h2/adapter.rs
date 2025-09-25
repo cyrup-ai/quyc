@@ -125,7 +125,7 @@ fn create_h2_connection_stream(
             });
 
             // Create proper H2Connection with config
-            let _h2_connection = H2Connection::with_config(config);
+            let _h2_connection = H2Connection::with_config(config, request.method().clone());
 
             // Convert HttpRequest to http::Request format
             let mut http_request = match http::Request::builder()
@@ -234,7 +234,7 @@ impl H2ConnectionHelper {
         if use_tls {
             // Create TLS manager and establish secure connection using proper async runtime
             let tls_manager = TlsManager::new();
-            
+
             let tls_stream = crate::runtime::GlobalRuntime::block_on(async {
                 tls_manager.create_connection(host, port).await
             })
@@ -291,37 +291,35 @@ impl H2ConnectionHelper {
             }
 
             crate::middleware::cache::set_emission_context(sender.clone());
-            
+
             // Execute H2 request using proper async runtime
             let result = crate::runtime::GlobalRuntime::block_on(async {
                 // Perform H2 handshake
                 let (h2_client, connection) = h2::client::handshake(io_stream).await?;
-                
+
                 // Spawn connection driver
                 ystream::spawn_task(move || {
-                    let _ = crate::runtime::GlobalRuntime::block_on(async {
-                        connection.await
-                    });
+                    let _ = crate::runtime::GlobalRuntime::block_on(connection);
                 });
-                
+
                 // Wait for client ready
                 let mut ready_client = h2_client.ready().await?;
-                
+
                 // Send request
-                let (response_future, mut request_stream) = ready_client
-                    .send_request(http_request, body_bytes.is_none())?;
-                
+                let (response_future, mut request_stream) =
+                    ready_client.send_request(http_request, body_bytes.is_none())?;
+
                 // Send body if present
                 if let Some(body) = body_bytes {
                     request_stream.send_data(body, true)?;
                 }
-                
+
                 // Get response
                 let response = response_future.await?;
-                
+
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(response)
             });
-            
+
             match result {
                 Ok(Ok(response)) => {
                     // Process headers
@@ -329,7 +327,7 @@ impl H2ConnectionHelper {
                         HttpChunk::Headers(response.status(), response.headers().clone()),
                         true
                     );
-                    
+
                     // Process body stream
                     let mut body_stream = response.into_body();
                     loop {
@@ -355,10 +353,13 @@ impl H2ConnectionHelper {
                     emit!(sender, HttpChunk::Error(format!("H2 request failed: {e}")));
                 }
                 Err(_) => {
-                    emit!(sender, HttpChunk::Error("Runtime not initialized".to_string()));
+                    emit!(
+                        sender,
+                        HttpChunk::Error("Runtime not initialized".to_string())
+                    );
                 }
             }
-            
+
             crate::middleware::cache::clear_emission_context();
         })
     }
@@ -602,12 +603,9 @@ fn convert_h2_chunks_to_response(
                         emit!(body_sender, error_chunk);
                         break;
                     }
-                    HttpChunk::Headers(_, _) => {
+                    HttpChunk::Headers(_, _) | HttpChunk::Trailers(_) => {
                         // Additional headers after first one are trailers
                         // We'll handle these in the trailers stream
-                    }
-                    HttpChunk::Trailers(_) => {
-                        // Trailers are handled separately
                     }
                 }
             }

@@ -74,13 +74,13 @@ impl H3Connection {
     /// * `_stream_id` - Legacy parameter, ignored in new architecture
     ///
     /// # Returns
-    /// `Result` containing tuple of (StatusCode, HeaderMap, body stream) or error string
+    /// `Result` containing tuple of (`StatusCode`, `HeaderMap`, body stream) or error string
     ///
     /// # Errors
     /// Returns `String` error if:
     /// - Request validation fails
     /// - Channel communication fails
-    /// - No headers received from H3ConnectionManager
+    /// - No headers received from `H3ConnectionManager`
     /// - Stream processing errors occur
     pub fn send_request_separated(
         &self,

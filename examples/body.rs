@@ -6,7 +6,6 @@ use bytes::Bytes;
 use quyc::Quyc;
 use requestbin::{JsonResponse, RequestbinServer};
 use serde::Serialize;
-use std::collections::HashMap;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     quyc_client::runtime::GlobalRuntime::init().map_err(|e| -> Box<dyn std::error::Error> { e })?;
@@ -35,12 +34,18 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ SUCCESS: Plain text body - {} chars, user_id: {}\x1b[0m", 
-        text_content.len(), text_response.user_id);
+    println!(
+        "\x1b[32m✓ SUCCESS: Plain text body - {} chars, user_id: {}\x1b[0m",
+        text_content.len(),
+        text_response.user_id
+    );
 
     // Test 2: Owned String
-    let owned_text = format!("Owned string content: timestamp={}, user_id={}", 
-        chrono::Utc::now().timestamp(), 12345);
+    let owned_text = format!(
+        "Owned string content: timestamp={}, user_id={}",
+        chrono::Utc::now().timestamp(),
+        12345
+    );
     let owned_response: JsonResponse = Quyc::body(owned_text.clone())
         .debug()
         .put(&body_url)
@@ -51,8 +56,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Input: {}", owned_text);
         eprintln!("   Expected: user_id > 0");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Owned string body - user_id: {}, created_at: '{}'\x1b[0m", 
-            owned_response.user_id, owned_response.created_at);
+        println!(
+            "\x1b[32m✓ SUCCESS: Owned string body - user_id: {}, created_at: '{}'\x1b[0m",
+            owned_response.user_id, owned_response.created_at
+        );
     }
 
     // Test 3: Binary data (Bytes)
@@ -67,12 +74,17 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Input: {} bytes with binary content", binary_data.len());
         eprintln!("   Content-Type should be: application/octet-stream");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Binary Bytes body - {} bytes processed, user_id: {}\x1b[0m", 
-            binary_data.len(), bytes_response.user_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: Binary Bytes body - {} bytes processed, user_id: {}\x1b[0m",
+            binary_data.len(),
+            bytes_response.user_id
+        );
     }
 
     // Test 4: Vec<u8>
-    let byte_vector = vec![0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x57, 0x6F, 0x72, 0x6C, 0x64, 0x21]; // "Hello World!"
+    let byte_vector = vec![
+        0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x57, 0x6F, 0x72, 0x6C, 0x64, 0x21,
+    ]; // "Hello World!"
     let vector_response: JsonResponse = Quyc::body(byte_vector.clone())
         .debug()
         .put(&body_url)
@@ -83,24 +95,30 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Input: {} bytes (Hello World!)", byte_vector.len());
         eprintln!("   Expected: Non-empty settings map");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Vec<u8> body - {} bytes, settings count: {}\x1b[0m", 
-            byte_vector.len(), vector_response.settings.len());
+        println!(
+            "\x1b[32m✓ SUCCESS: Vec<u8> body - {} bytes, settings count: {}\x1b[0m",
+            byte_vector.len(),
+            vector_response.settings.len()
+        );
     }
 
     // Test 5: Byte slice
     let byte_slice: &[u8] = b"Binary slice data with special chars: \x01\x02\x03\x04";
-    let slice_response: JsonResponse = Quyc::body(byte_slice)
-        .debug()
-        .put(&body_url)
-        .collect_one();
+    let slice_response: JsonResponse = Quyc::body(byte_slice).debug().put(&body_url).collect_one();
 
     if slice_response.user_id == 0 {
         eprintln!("❌ ERROR: Byte slice body failed - user_id is 0");
-        eprintln!("   Input: {} bytes with special characters", byte_slice.len());
+        eprintln!(
+            "   Input: {} bytes with special characters",
+            byte_slice.len()
+        );
         eprintln!("   Content-Type should be: application/octet-stream");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Byte slice body - {} bytes, user_id: {}\x1b[0m", 
-            byte_slice.len(), slice_response.user_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: Byte slice body - {} bytes, user_id: {}\x1b[0m",
+            byte_slice.len(),
+            slice_response.user_id
+        );
     }
 
     // Test 6: Serde struct (JSON fallback)
@@ -118,18 +136,17 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         timestamp: chrono::Utc::now().timestamp(),
         data: "Profile update data".to_string(),
     };
-    let api_response: JsonResponse = Quyc::json(api_request)
-        .debug()
-        .put(&body_url)
-        .collect_one();
+    let api_response: JsonResponse = Quyc::json(api_request).debug().put(&body_url).collect_one();
 
     if api_response.user_id != 999 {
         eprintln!("❌ ERROR: Serde struct body failed - user_id mismatch");
         eprintln!("   Expected: 999, Got: {}", api_response.user_id);
         eprintln!("   JSON serialization may have failed");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Serde struct body - user_id: {}, JSON serialized\x1b[0m", 
-            api_response.user_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: Serde struct body - user_id: {}, JSON serialized\x1b[0m",
+            api_response.user_id
+        );
     }
 
     // Test 7: File upload simulation
@@ -150,8 +167,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   File size: {} bytes", file_content.len());
         eprintln!("   Headers: x-file-name=Cargo.toml, x-file-type=toml");
     } else {
-        println!("\x1b[32m✓ SUCCESS: File upload simulation - {} bytes uploaded, user_id: {}\x1b[0m", 
-            file_content.len(), file_response.user_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: File upload simulation - {} bytes uploaded, user_id: {}\x1b[0m",
+            file_content.len(),
+            file_response.user_id
+        );
     }
 
     // Test 8: Large data handling
@@ -166,8 +186,11 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Size: {} bytes (10KB)", large_data.len());
         eprintln!("   Server may have size limits");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Large data body - {} bytes processed, user_id: {}\x1b[0m", 
-            large_data.len(), large_response.user_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: Large data body - {} bytes processed, user_id: {}\x1b[0m",
+            large_data.len(),
+            large_response.user_id
+        );
     }
 
     server.stop();

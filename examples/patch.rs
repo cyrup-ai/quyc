@@ -39,8 +39,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ SUCCESS: Simple PATCH - result: '{}', count: {}\x1b[0m", 
-        patch_response.result, patch_response.count);
+    println!(
+        "\x1b[32m✓ SUCCESS: Simple PATCH - result: '{}', count: {}\x1b[0m",
+        patch_response.result, patch_response.count
+    );
 
     // Test 2: PATCH with headers
     let patch_data2 = BinaryRequest {
@@ -63,8 +65,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Headers: x-patch-operation, x-resource-version, if-match");
         eprintln!("   Expected: count > 0");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Headers PATCH - partial update processed, count: {}\x1b[0m", 
-            headers_patch.count);
+        println!(
+            "\x1b[32m✓ SUCCESS: Headers PATCH - partial update processed, count: {}\x1b[0m",
+            headers_patch.count
+        );
     }
 
     // Test 3: PATCH with authentication
@@ -84,8 +88,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   API Key: patch-secret-key");
         eprintln!("   Response: {}", auth_patch.result);
     } else {
-        println!("\x1b[32m✓ SUCCESS: Authenticated PATCH - API key accepted, result: '{}'\x1b[0m", 
-            auth_patch.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Authenticated PATCH - API key accepted, result: '{}'\x1b[0m",
+            auth_patch.result
+        );
     }
 
     // Test 4: Incremental updates
@@ -106,8 +112,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Update type: incremental");
         eprintln!("   File size: 2048 bytes");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Incremental PATCH - file size updated, result: '{}'\x1b[0m", 
-            incremental_response.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Incremental PATCH - file size updated, result: '{}'\x1b[0m",
+            incremental_response.result
+        );
     }
 
     // Test 5: Error handling
@@ -161,9 +169,15 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if failed_patches > 0 {
-        eprintln!("❌ ERROR: {} out of 3 batch PATCH operations failed", failed_patches);
+        eprintln!(
+            "❌ ERROR: {} out of 3 batch PATCH operations failed",
+            failed_patches
+        );
     } else {
-        println!("\x1b[32m✓ SUCCESS: Batch PATCH operations - all {} succeeded\x1b[0m", successful_patches);
+        println!(
+            "\x1b[32m✓ SUCCESS: Batch PATCH operations - all {} succeeded\x1b[0m",
+            successful_patches
+        );
     }
 
     server.stop();
@@ -171,7 +185,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     if failed_patches == 0 {
         println!("\x1b[32m✓ ALL TESTS PASSED: PATCH functionality verified\x1b[0m");
     } else {
-        eprintln!("❌ CRITICAL: {} PATCH test failures detected", failed_patches);
+        eprintln!(
+            "❌ CRITICAL: {} PATCH test failures detected",
+            failed_patches
+        );
         std::process::exit(1);
     }
 

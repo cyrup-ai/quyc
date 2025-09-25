@@ -87,37 +87,15 @@ impl fmt::Display for JsonPathError {
                 expression,
                 message,
                 position,
-            } => {
-                if let Some(pos) = position {
-                    write!(
-                        f,
-                        "Invalid JSONPath expression '{expression}' at position {pos}: {message}"
-                    )
-                } else {
-                    write!(f, "Invalid JSONPath expression '{expression}': {message}")
-                }
-            }
+            } => Self::format_invalid_expression(f, expression, message, position.as_ref()),
             JsonPathError::JsonParseError { message, position } => {
-                if let Some(pos) = position {
-                    write!(f, "JSON parse error at position {pos}: {message}")
-                } else {
-                    write!(f, "JSON parse error: {message}")
-                }
+                Self::format_json_parse_error(f, message, position.as_ref())
             }
             JsonPathError::StreamError {
                 message,
                 state,
                 recoverable,
-            } => {
-                if *recoverable {
-                    write!(
-                        f,
-                        "Stream error in state '{state}' (recoverable): {message}"
-                    )
-                } else {
-                    write!(f, "Stream error in state '{state}': {message}")
-                }
-            }
+            } => Self::format_stream_error(f, message, state, *recoverable),
             JsonPathError::BufferError { message, operation } => {
                 write!(f, "Buffer error during '{operation}': {message}")
             }
@@ -125,50 +103,21 @@ impl fmt::Display for JsonPathError {
                 message,
                 target_type,
                 json_fragment,
-            } => {
-                write!(
-                    f,
-                    "Deserialization error for type '{target_type}' from '{json_fragment}': {message}"
-                )
-            }
+            } => Self::format_deserialization_error(f, message, target_type, json_fragment),
             JsonPathError::ProcessingError { message, context } => {
-                if let Some(ctx) = context {
-                    write!(f, "Processing error in context '{ctx}': {message}")
-                } else {
-                    write!(f, "Processing error: {message}")
-                }
+                Self::format_processing_error(f, message, context.as_ref())
             }
             JsonPathError::UnsupportedFeature { feature, context } => {
-                if let Some(ctx) = context {
-                    write!(
-                        f,
-                        "Unsupported feature '{feature}' in context '{ctx}': feature not implemented"
-                    )
-                } else {
-                    write!(
-                        f,
-                        "Unsupported feature '{feature}': feature not implemented"
-                    )
-                }
+                Self::format_unsupported_feature(f, feature, context.as_ref())
             }
             JsonPathError::RecursionLimitExceeded {
                 current_depth,
                 max_depth,
-            } => {
-                write!(
-                    f,
-                    "Recursion limit exceeded: depth {current_depth} exceeds maximum {max_depth}"
-                )
-            }
+            } => Self::format_recursion_limit_exceeded(f, *current_depth, *max_depth),
             JsonPathError::OperationLimitExceeded {
                 current_operations,
                 max_operations,
-            } => {
-                write!(
-                    f,
-                    "Operation limit exceeded: {current_operations} operations exceeds maximum {max_operations}"
-                )
-            }
+            } => Self::format_operation_limit_exceeded(f, *current_operations, *max_operations),
             JsonPathError::CycleDetected { context, depth } => {
                 write!(f, "Cycle detected in '{context}' at depth {depth}")
             }
@@ -176,12 +125,10 @@ impl fmt::Display for JsonPathError {
                 depth,
                 path,
                 source,
-            } => {
-                write!(
-                    f,
-                    "Recursive descent error at depth {depth} in path '{path}': {source}"
-                )
-            }
+            } => write!(
+                f,
+                "Recursive descent error at depth {depth} in path '{path}': {source}"
+            ),
         }
     }
 }
@@ -342,5 +289,108 @@ impl JsonPathError {
             path: path.into(),
             source: Box::new(source),
         }
+    }
+
+    // Helper methods for formatting error messages
+    fn format_invalid_expression(
+        f: &mut fmt::Formatter<'_>,
+        expression: &str,
+        message: &str,
+        position: Option<&usize>,
+    ) -> fmt::Result {
+        if let Some(pos) = position {
+            write!(
+                f,
+                "Invalid JSONPath expression '{expression}' at position {pos}: {message}"
+            )
+        } else {
+            write!(f, "Invalid JSONPath expression '{expression}': {message}")
+        }
+    }
+
+    fn format_json_parse_error(
+        f: &mut fmt::Formatter<'_>,
+        message: &str,
+        position: Option<&usize>,
+    ) -> fmt::Result {
+        if let Some(pos) = position {
+            write!(f, "JSON parse error at position {pos}: {message}")
+        } else {
+            write!(f, "JSON parse error: {message}")
+        }
+    }
+
+    fn format_stream_error(
+        f: &mut fmt::Formatter<'_>,
+        message: &str,
+        state: &str,
+        recoverable: bool,
+    ) -> fmt::Result {
+        if recoverable {
+            write!(f, "Stream error in state '{state}' (recoverable): {message}")
+        } else {
+            write!(f, "Stream error in state '{state}': {message}")
+        }
+    }
+
+    fn format_deserialization_error(
+        f: &mut fmt::Formatter<'_>,
+        message: &str,
+        target_type: &str,
+        json_fragment: &str,
+    ) -> fmt::Result {
+        write!(
+            f,
+            "Deserialization error for type '{target_type}' from '{json_fragment}': {message}"
+        )
+    }
+
+    fn format_processing_error(
+        f: &mut fmt::Formatter<'_>,
+        message: &str,
+        context: Option<&String>,
+    ) -> fmt::Result {
+        if let Some(ctx) = context {
+            write!(f, "Processing error in context '{ctx}': {message}")
+        } else {
+            write!(f, "Processing error: {message}")
+        }
+    }
+
+    fn format_unsupported_feature(
+        f: &mut fmt::Formatter<'_>,
+        feature: &str,
+        context: Option<&String>,
+    ) -> fmt::Result {
+        if let Some(ctx) = context {
+            write!(
+                f,
+                "Unsupported feature '{feature}' in context '{ctx}': feature not implemented"
+            )
+        } else {
+            write!(f, "Unsupported feature '{feature}': feature not implemented")
+        }
+    }
+
+    fn format_recursion_limit_exceeded(
+        f: &mut fmt::Formatter<'_>,
+        current_depth: usize,
+        max_depth: usize,
+    ) -> fmt::Result {
+        write!(
+            f,
+            "Recursion limit exceeded: depth {current_depth} exceeds maximum {max_depth}"
+        )
+    }
+
+    fn format_operation_limit_exceeded(
+        f: &mut fmt::Formatter<'_>,
+        current_operations: usize,
+        max_operations: usize,
+    ) -> fmt::Result {
+        write!(
+            f,
+            "Operation limit exceeded: {current_operations} operations exceeds maximum {max_operations}"
+        )
     }
 }

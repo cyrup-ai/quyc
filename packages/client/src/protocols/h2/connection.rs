@@ -37,6 +37,7 @@ pub struct H2Connection {
     h2_config: super::super::strategy::H2Config,
     established_at: Option<Instant>,
     connection_id: u64,
+    method: http::Method,
 }
 
 impl std::fmt::Debug for H2Connection {
@@ -47,23 +48,24 @@ impl std::fmt::Debug for H2Connection {
             .field("h2_config", &self.h2_config)
             .field("established_at", &self.established_at)
             .field("connection_id", &self.connection_id)
+            .field("method", &self.method)
             .finish()
     }
 }
 
 impl Default for H2Connection {
     fn default() -> Self {
-        Self::new()
+        Self::new(http::Method::GET)
     }
 }
 
 impl H2Connection {
     #[must_use]
-    pub fn new() -> Self {
-        Self::with_config(H2Config::default())
+    pub fn new(method: http::Method) -> Self {
+        Self::with_config(H2Config::default(), method)
     }
 
-    pub fn with_config(config: H2Config) -> Self {
+    pub fn with_config(config: H2Config, method: http::Method) -> Self {
         let connection_id = CONNECTION_COUNTER.fetch_add(1, Ordering::Relaxed);
 
         Self {
@@ -72,6 +74,7 @@ impl H2Connection {
             h2_config: config,
             established_at: Some(Instant::now()),
             connection_id,
+            method,
         }
     }
 
@@ -157,8 +160,10 @@ impl H2Connection {
             + Send
             + 'static,
     {
+        let method = self.method.clone();
+        let connection_id = self.connection_id;
         AsyncStream::<HttpChunk, 1024>::with_channel(move |sender| {
-            let processor = H2RequestProcessor::new(sender);
+            let processor = H2RequestProcessor::new(sender, method, connection_id);
             processor.process_request(io, request, body);
         })
     }
@@ -166,11 +171,13 @@ impl H2Connection {
 
 struct H2RequestProcessor {
     sender: ystream::AsyncStreamSender<HttpChunk, 1024>,
+    method: http::Method,
+    connection_id: u64,
 }
 
 impl H2RequestProcessor {
-    fn new(sender: ystream::AsyncStreamSender<HttpChunk, 1024>) -> Self {
-        Self { sender }
+    fn new(sender: ystream::AsyncStreamSender<HttpChunk, 1024>, method: http::Method, connection_id: u64) -> Self {
+        Self { sender, method, connection_id }
     }
 
     fn process_request<T>(self, io: T, request: Request<()>, body: Option<Bytes>)
@@ -316,7 +323,20 @@ impl H2RequestProcessor {
             match Future::poll(pinned_future, cx) {
                 Poll::Ready(Ok(response)) => {
                     self.emit_headers(&response);
-                    self.process_body_stream(response.into_body(), cx, backoff);
+                    
+                    // Process the body stream for all methods, but handle HEAD differently
+                    if self.method == http::Method::HEAD {
+                        tracing::debug!(
+                            "H2 connection {}: HEAD request - processing empty body stream",
+                            self.connection_id
+                        );
+                        // For HEAD requests, we still need to process the body stream
+                        // to properly handle HTTP/2 stream closure, but we don't emit body data
+                        self.process_head_body_stream(response.into_body(), cx, backoff);
+                    } else {
+                        // For all other methods, process the body normally
+                        self.process_body_stream(response.into_body(), cx, backoff);
+                    }
                     break;
                 }
                 Poll::Ready(Err(e)) => {
@@ -358,6 +378,7 @@ impl H2RequestProcessor {
                     break;
                 }
                 Poll::Ready(None) => {
+                    // End of body stream, check for trailers
                     self.process_trailers(body_stream, cx, backoff);
                     break;
                 }
@@ -387,6 +408,45 @@ impl H2RequestProcessor {
                     let _ = self
                         .sender
                         .try_send(HttpChunk::Error(format!("Trailers error: {e}")));
+                    break;
+                }
+                Poll::Pending => {
+                    backoff.snooze();
+                }
+            }
+        }
+    }
+
+    fn process_head_body_stream(
+        &self,
+        mut body_stream: h2::RecvStream,
+        cx: &mut std::task::Context,
+        backoff: &Backoff,
+    ) {
+        // For HEAD requests, we need to properly consume the body stream
+        // even though we don't emit body data, to ensure proper HTTP/2 stream closure
+        loop {
+            match body_stream.poll_data(cx) {
+                Poll::Ready(Some(Ok(data))) => {
+                    let data_len = data.len();
+                    // For HEAD requests, we consume the data but don't emit it
+                    // This ensures proper flow control and stream handling
+                    let _ = body_stream.flow_control().release_capacity(data_len);
+                    tracing::debug!(
+                        "H2 connection {}: HEAD request consumed {} bytes (not emitted)",
+                        self.connection_id, data_len
+                    );
+                }
+                Poll::Ready(Some(Err(e))) => {
+                    let _ = self
+                        .sender
+                        .try_send(HttpChunk::Error(format!("HEAD body stream error: {e}")));
+                    break;
+                }
+                Poll::Ready(None) => {
+                    // End of body stream, check for trailers and emit End
+                    self.process_trailers(body_stream, cx, backoff);
+                    let _ = self.sender.try_send(HttpChunk::End);
                     break;
                 }
                 Poll::Pending => {
@@ -460,6 +520,7 @@ impl ystream::prelude::MessageChunk for H2Connection {
             h2_config: H2Config::default(),
             established_at: None, // No establishment time for error connections
             connection_id: CONNECTION_COUNTER.fetch_add(1, Ordering::Relaxed),
+            method: http::Method::GET, // Default method for error connections
         }
     }
 
@@ -480,6 +541,7 @@ impl Clone for H2Connection {
             h2_config: self.h2_config.clone(),
             established_at: self.established_at,
             connection_id: self.connection_id,
+            method: self.method.clone(),
         }
     }
 }

@@ -64,6 +64,25 @@ impl DownloadMetadata {
         Ok(())
     }
 
+    /// Save metadata to JSON file using blocking I/O (safe for spawn_task context)
+    ///
+    /// This method is designed for use within ystream spawn_task contexts where
+    /// async operations can deadlock. Uses std::fs for blocking I/O operations.
+    ///
+    /// # Errors
+    /// Returns `HttpError` if:
+    /// - JSON serialization fails
+    /// - File write operation fails due to permissions or disk space
+    pub fn save_to_file_blocking(&self, path: &Path) -> Result<(), HttpError> {
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|e| crate::error::request(format!("Serialization error: {e}")))?;
+
+        std::fs::write(path, json)
+            .map_err(|e| crate::error::request(format!("Failed to write metadata: {e}")))?;
+
+        Ok(())
+    }
+
     /// Load metadata from JSON file with validation
     ///
     /// # Errors

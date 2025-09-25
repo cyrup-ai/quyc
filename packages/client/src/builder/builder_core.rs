@@ -3,6 +3,7 @@
 //! ALL methods return `AsyncStream<T, CAP>` directly from ystream
 //! NO middleware, NO abstractions - pure streaming protocols
 
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -13,6 +14,95 @@ use url::Url;
 pub use super::content_type::ContentType;
 pub use super::state_types::{BodyNotSet, BodySet, JsonPathStreaming};
 use crate::prelude::*;
+
+/// Trait for converting data types to form data
+pub trait IntoFormData {
+    /// Convert the data to a HashMap suitable for form encoding
+    fn into_form_data(self) -> Result<HashMap<String, String>, String>;
+}
+
+/// Implementation for String (URL-encoded form data)
+impl IntoFormData for String {
+    fn into_form_data(self) -> Result<HashMap<String, String>, String> {
+        parse_form_string(&self)
+    }
+}
+
+/// Implementation for &str (URL-encoded form data)
+impl IntoFormData for &str {
+    fn into_form_data(self) -> Result<HashMap<String, String>, String> {
+        parse_form_string(self)
+    }
+}
+
+/// Implementation for HashMap<String, String> (direct use)
+impl IntoFormData for HashMap<String, String> {
+    fn into_form_data(self) -> Result<HashMap<String, String>, String> {
+        Ok(self)
+    }
+}
+
+/// Implementation for Vec<u8> (URL-encoded form data)
+impl IntoFormData for Vec<u8> {
+    fn into_form_data(self) -> Result<HashMap<String, String>, String> {
+        let s = String::from_utf8(self)
+            .map_err(|e| format!("Invalid UTF-8 in form data: {}", e))?;
+        parse_form_string(&s)
+    }
+}
+
+/// Implementation for &[u8] (URL-encoded form data)
+impl IntoFormData for &[u8] {
+    fn into_form_data(self) -> Result<HashMap<String, String>, String> {
+        let s = std::str::from_utf8(self)
+            .map_err(|e| format!("Invalid UTF-8 in form data: {}", e))?;
+        parse_form_string(s)
+    }
+}
+
+/// Implementation for array tuples
+impl<const N: usize> IntoFormData for [(&str, &str); N] {
+    fn into_form_data(self) -> Result<HashMap<String, String>, String> {
+        let mut map = HashMap::new();
+        for (key, value) in self {
+            map.insert(key.to_string(), value.to_string());
+        }
+        Ok(map)
+    }
+}
+
+/// Helper function to serialize any serde::Serialize type to form data
+pub fn serialize_form_data<T: serde::Serialize>(data: T) -> Result<HashMap<String, String>, String> {
+    serde_urlencoded::to_string(&data)
+        .map_err(|e| format!("Serde serialization failed: {}", e))
+        .and_then(|s| parse_form_string(&s))
+}
+
+/// Parse a URL-encoded form string into a HashMap
+fn parse_form_string(s: &str) -> Result<HashMap<String, String>, String> {
+    let mut map = HashMap::new();
+    
+    if s.is_empty() {
+        return Ok(map);
+    }
+    
+    for pair in s.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            let decoded_key = urlencoding::decode(key)
+                .map_err(|e| format!("Failed to decode key '{}': {}", key, e))?;
+            let decoded_value = urlencoding::decode(value)
+                .map_err(|e| format!("Failed to decode value '{}': {}", value, e))?;
+            map.insert(decoded_key.to_string(), decoded_value.to_string());
+        } else {
+            // Handle keys without values
+            let decoded_key = urlencoding::decode(pair)
+                .map_err(|e| format!("Failed to decode key '{}': {}", pair, e))?;
+            map.insert(decoded_key.to_string(), String::new());
+        }
+    }
+    
+    Ok(map)
+}
 
 /// Chunk handler function type for error handling in streaming
 type ChunkHandler = Arc<dyn Fn(Result<HttpChunk, HttpError>) -> HttpChunk + Send + Sync + 'static>;
@@ -148,6 +238,40 @@ impl QuycBuilder<BodyNotSet> {
     /// `Self` for method chaining
     pub fn form_urlencoded() -> Self {
         Self::new().content_type(ContentType::ApplicationFormUrlEncoded)
+    }
+
+    /// Create a form request with data
+    ///
+    /// Accepts various data types and converts them to form data:
+    /// - `String`: Parsed as URL-encoded form data
+    /// - `&str`: Parsed as URL-encoded form data  
+    /// - `HashMap<String, String>`: Used directly
+    /// - `Vec<u8>`: Parsed as URL-encoded form data
+    /// - Serde structs: Serialized to form data
+    /// - Array tuples: Converted to HashMap
+    ///
+    /// # Arguments
+    /// * `data` - The form data to serialize
+    ///
+    /// # Returns
+    /// `Self` for method chaining
+    pub fn form<T>(data: T) -> Self
+    where
+        T: IntoFormData,
+    {
+        let mut builder = Self::new().content_type(ContentType::ApplicationFormUrlEncoded);
+        
+        match data.into_form_data() {
+            Ok(form_map) => {
+                builder.request = builder.request.form(form_map);
+            }
+            Err(e) => {
+                // Set error state for deferred error handling
+                builder.request = builder.request.with_error(format!("Form serialization failed: {}", e));
+            }
+        }
+        
+        builder
     }
 
     /// Configure `JSONPath` streaming for array responses

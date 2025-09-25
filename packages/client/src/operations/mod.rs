@@ -15,7 +15,7 @@ pub mod delete;
 pub mod download;
 pub mod download_config;
 pub mod download_metadata;
-pub mod fallback_downloader;
+
 pub mod get;
 pub mod integrity_checker;
 pub mod into_download;
@@ -33,6 +33,7 @@ pub mod put;
 pub mod range_detector;
 pub mod resume_detector;
 pub mod resume_validator;
+pub mod retry_utils;
 
 /// Base trait for all HTTP operations providing common functionality.
 pub trait HttpOperation {

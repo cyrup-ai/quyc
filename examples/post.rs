@@ -28,16 +28,23 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .collect_one();
 
     if simple_post.result.is_empty() {
-        eprintln!("❌ CRITICAL: Simple POST returned empty result - server not processing JSON correctly");
+        eprintln!(
+            "❌ CRITICAL: Simple POST returned empty result - server not processing JSON correctly"
+        );
         eprintln!("   URL: {}", post_url);
-        eprintln!("   Request: {} items in data array", request_data.data.len());
+        eprintln!(
+            "   Request: {} items in data array",
+            request_data.data.len()
+        );
         eprintln!("   Expected: Non-empty result field");
         server.stop();
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ SUCCESS: Simple POST - result: '{}', count: {}\x1b[0m", 
-        simple_post.result, simple_post.count);
+    println!(
+        "\x1b[32m✓ SUCCESS: Simple POST - result: '{}', count: {}\x1b[0m",
+        simple_post.result, simple_post.count
+    );
 
     // Test 2: POST with headers
     let headers_post: SerdeResponseType = Quyc::json(request_data.clone())
@@ -50,8 +57,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Headers: x-request-source=example, x-version=1.0");
         eprintln!("   Expected: count > 0");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Headers POST - custom headers processed, count: {}\x1b[0m", 
-            headers_post.count);
+        println!(
+            "\x1b[32m✓ SUCCESS: Headers POST - custom headers processed, count: {}\x1b[0m",
+            headers_post.count
+        );
     }
 
     // Test 3: POST with API key auth
@@ -66,8 +75,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   API Key: secret123");
         eprintln!("   Response: {}", auth_post.result);
     } else {
-        println!("\x1b[32m✓ SUCCESS: Auth POST - API key accepted, result: '{}'\x1b[0m", 
-            auth_post.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Auth POST - API key accepted, result: '{}'\x1b[0m",
+            auth_post.result
+        );
     }
 
     // Test 4: POST with basic auth
@@ -81,8 +92,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Username: user");
         eprintln!("   Password: [provided]");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Basic auth POST - credentials accepted, result: '{}'\x1b[0m", 
-            basic_auth_post.result);
+        println!(
+            "\x1b[32m✓ SUCCESS: Basic auth POST - credentials accepted, result: '{}'\x1b[0m",
+            basic_auth_post.result
+        );
     }
 
     // Test 5: Error handling
@@ -98,9 +111,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         });
 
     if error_post.result != "error_handled" && error_post.count != 999 {
-        println!("\x1b[32m✓ SUCCESS: Force error POST succeeded unexpectedly - server robust\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Force error POST succeeded unexpectedly - server robust\x1b[0m"
+        );
     } else {
-        println!("\x1b[32m✓ SUCCESS: Error handling verified - forced error properly handled\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Error handling verified - forced error properly handled\x1b[0m"
+        );
     }
 
     // Test 6: Multiple POST requests
@@ -128,9 +145,15 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if failed_posts > 0 {
-        eprintln!("❌ ERROR: {} out of 3 batch POST requests failed", failed_posts);
+        eprintln!(
+            "❌ ERROR: {} out of 3 batch POST requests failed",
+            failed_posts
+        );
     } else {
-        println!("\x1b[32m✓ SUCCESS: Batch POST requests - all {} succeeded\x1b[0m", successful_posts);
+        println!(
+            "\x1b[32m✓ SUCCESS: Batch POST requests - all {} succeeded\x1b[0m",
+            successful_posts
+        );
     }
 
     server.stop();

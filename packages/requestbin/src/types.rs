@@ -1,4 +1,4 @@
-//! Request and response types for requestbin server with complete MessageChunk implementations
+//! Request and response types for requestbin server with complete `MessageChunk` implementations
 
 use quyc::BadChunk;
 use serde::{Deserialize, Serialize};
@@ -89,10 +89,10 @@ impl MessageChunk for JsonResponse {
     }
 
     fn error(&self) -> Option<&str> {
-        if !self.success {
-            Some("Request failed")
-        } else {
+        if self.success {
             None
+        } else {
+            Some("Request failed")
         }
     }
 }

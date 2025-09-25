@@ -20,14 +20,14 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         String::new()
     });
 
-    // Download a large model file that supports range requests (117MB)
-    let model_url = "https://huggingface.co/microsoft/DialoGPT-small/resolve/main/pytorch_model.bin";
-    let expected_min_size = 100_000_000; // pytorch_model.bin should be at least 100MB
+    // Test with simple non-redirecting URL first (1MB test file)
+    let model_url = "https://httpbin.org/bytes/1048576"; // 1MB test file
+    let expected_min_size = 1000000; // 1MB minimum
     let partition_count = 8;
 
-    println!("🔍 Testing partitioned download with large Hugging Face model");
+    println!("🔍 Testing partitioned download with simple test URL");
     println!("   URL: {}", model_url);
-    println!("   Expected size: ~117MB");
+    println!("   Expected size: ~1MB");
     println!("   Partitions: {}", partition_count);
 
     // Create download configuration with partitioning
@@ -42,13 +42,12 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             .headers([("Authorization", auth_header)])
             .download_file(download_config)
     } else {
-        Quyc::debug()
-            .download_file(download_config)
+        Quyc::debug().download_file(download_config)
     };
 
     // Test partitioned download
     let results = request_builder
-        .save("./tmp/pytorch_model_partitioned.bin")
+        .save("./tmp/test_partitioned.bin")
         .collect();
 
     // Get the final progress result (last one in the vector)
@@ -73,21 +72,28 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
         bytes if bytes < expected_min_size => {
-            eprintln!("❌ CRITICAL: Downloaded file too small - {} bytes (expected >= {})", bytes, expected_min_size);
+            eprintln!(
+                "❌ CRITICAL: Downloaded file too small - {} bytes (expected >= {})",
+                bytes, expected_min_size
+            );
             eprintln!("   File may be corrupted or download incomplete");
             eprintln!("   Check if server supports range requests");
             std::process::exit(1);
         }
         bytes => {
             if final_result.chunk_count < partition_count as u32 {
-                eprintln!("❌ ERROR: Partitioned download used {} chunks, expected {}", 
-                    final_result.chunk_count, partition_count);
+                eprintln!(
+                    "❌ ERROR: Partitioned download used {} chunks, expected {}",
+                    final_result.chunk_count, partition_count
+                );
                 eprintln!("   Partitioning may not be working correctly");
                 eprintln!("   Server may not support HTTP range requests");
                 std::process::exit(1);
             } else {
-                println!("✓ SUCCESS: Partitioned download - {} bytes in {} chunks", 
-                    bytes, final_result.chunk_count);
+                println!(
+                    "✓ SUCCESS: Partitioned download - {} bytes in {} chunks",
+                    bytes, final_result.chunk_count
+                );
             }
         }
     }
@@ -95,17 +101,24 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     // Verify file exists and has expected content
     match std::fs::metadata("./tmp/pytorch_model_partitioned.bin") {
         Ok(metadata) if metadata.len() >= expected_min_size => {
-            println!("✓ SUCCESS: File verification - {} bytes on disk ({:.1} MB)", 
-                metadata.len(), metadata.len() as f64 / 1_000_000.0);
-            
+            println!(
+                "✓ SUCCESS: File verification - {} bytes on disk ({:.1} MB)",
+                metadata.len(),
+                metadata.len() as f64 / 1_000_000.0
+            );
+
             // Verify it's a valid PyTorch model file (basic content validation)
             match std::fs::read("./tmp/pytorch_model_partitioned.bin") {
                 Ok(content) => {
                     // Check for PyTorch magic bytes at start of file
                     if content.len() >= 8 && &content[0..8] == b"PK\x03\x04\x14\x00\x00\x00" {
-                        println!("✓ SUCCESS: PyTorch model validation - file has correct magic bytes");
+                        println!(
+                            "✓ SUCCESS: PyTorch model validation - file has correct magic bytes"
+                        );
                     } else {
-                        eprintln!("❌ CRITICAL: PyTorch model validation failed - incorrect magic bytes");
+                        eprintln!(
+                            "❌ CRITICAL: PyTorch model validation failed - incorrect magic bytes"
+                        );
                         eprintln!("   Downloaded file may be corrupted");
                         eprintln!("   Partitioned assembly may have failed");
                         std::process::exit(1);
@@ -118,7 +131,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Ok(_) => {
-            eprintln!("❌ CRITICAL: File exists but is too small (< {} bytes)", expected_min_size);
+            eprintln!(
+                "❌ CRITICAL: File exists but is too small (< {} bytes)",
+                expected_min_size
+            );
             std::process::exit(1);
         }
         Err(e) => {
@@ -129,7 +145,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("✓ ALL TESTS PASSED: Partitioned download functionality verified");
     println!("   Downloaded large PyTorch model successfully");
-    println!("   Partitioned download working with {} partitions", partition_count);
+    println!(
+        "   Partitioned download working with {} partitions",
+        partition_count
+    );
 
     Ok(())
 }

@@ -12,6 +12,7 @@ use crate::builder::core::{BodyNotSet, QuycBuilder};
 // Re-export types from client package - using direct types, no confusing aliases
 pub use quyc_client::builder::fluent::DownloadBuilder;
 pub use quyc_client::http::response::{HttpBodyChunk, HttpChunk};
+use quyc_client::operations::HttpOperation;
 
 // Terminal methods for BodyNotSet (no body required)
 impl QuycBuilder<BodyNotSet> {
@@ -130,6 +131,69 @@ impl QuycBuilder<BodyNotSet> {
         quyc_client::jsonpath::process_json_response::<T>(response)
     }
 
+    /// Execute a HEAD request
+    ///
+    /// HEAD requests return only headers and status code, no body content.
+    /// This is useful for checking resource metadata, content length, last modified time, etc.
+    /// without downloading the actual content.
+    ///
+    /// # Arguments
+    /// * `url` - The URL to send the HEAD request to
+    ///
+    /// # Returns
+    /// `HttpResponse` containing headers and status code (no body)
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use quyc::QuycBuilder;
+    ///
+    /// let response = QuycBuilder::json()
+    ///     .head("https://api.example.com/large-file.zip");
+    /// 
+    /// // Check if request was successful
+    /// if response.is_success() {
+    ///     // Get content length from headers
+    ///     if let Some(content_length) = response.header("content-length") {
+    ///         println!("File size: {} bytes", content_length.to_str().unwrap_or("unknown"));
+    ///     }
+    /// }
+    /// ```
+    #[must_use]
+    pub fn head(mut self, url: &str) -> quyc_client::HttpResponse {
+        // Convert to owned string to avoid lifetime issues
+        let url_string = url.to_string();
+
+        // Parse URL for validation
+        let parsed_url = match url_string.parse::<Url>() {
+            Ok(url) => url,
+            Err(parse_error) => {
+                // Return error response for invalid URLs
+                let error_response = quyc_client::HttpResponse::error(
+                    http::StatusCode::BAD_REQUEST,
+                    format!("Invalid URL '{url_string}': {parse_error}")
+                );
+                return error_response;
+            }
+        };
+
+        self.request = self.request.with_method(Method::HEAD).with_url(parsed_url);
+
+        if self.debug_enabled {
+            log::debug!("HTTP3 Builder: HEAD {url_string}");
+        }
+
+        // Execute request and collect headers immediately
+        let response = self.client.execute(self.request);
+        
+        // For HEAD requests, collect headers immediately and return the response
+        // No body processing needed since HEAD responses contain no body
+        if let Err(e) = response.collect_and_cache_headers() {
+            tracing::warn!("Failed to collect headers for HEAD request: {}", e);
+        }
+        
+        response
+    }
+
     /// Initiate a file download with automatic or manual partitioning
     ///
     /// Accepts either a URL string for simple downloads or a `DownloadConfig`
@@ -164,52 +228,20 @@ impl QuycBuilder<BodyNotSet> {
         mut self,
         download: D,
     ) -> DownloadBuilder {
-        use quyc_client::operations::HttpOperation;
-        use quyc_client::operations::download::DownloadOperation;
-
-        use std::path::PathBuf;
-
         println!("🔧 DEBUG: download_file() method called");
 
         // Convert input to DownloadConfig via IntoDownload trait
         let config = match download.into_download_config() {
             Ok(config) => config,
-            Err(error) => {
-                // Return error stream for invalid inputs
-                let error_stream = ystream::AsyncStream::with_channel(move |sender| {
-                    use quyc_client::http::response::HttpDownloadChunk;
-                    ystream::emit!(
-                        sender,
-                        HttpDownloadChunk::Error {
-                            message: format!("Invalid download configuration: {error}")
-                        }
-                    );
-                });
-                return DownloadBuilder::new(
-                    error_stream,
-                    None,
-                    self.client.clone(),
-                    String::new(),
-                );
-            }
+            Err(error) => return self.create_error_download_builder(error.to_string()),
         };
 
         // Parse URL for validation
-        let config_url = config.url.clone(); // Clone before moving into closure
+        let config_url = config.url.clone();
         let parsed_url = match config.url.parse::<Url>() {
             Ok(url) => url,
             Err(parse_error) => {
-                let error_url = config_url.clone();
-                let error_stream = ystream::AsyncStream::with_channel(move |sender| {
-                    use quyc_client::http::response::HttpDownloadChunk;
-                    ystream::emit!(
-                        sender,
-                        HttpDownloadChunk::Error {
-                            message: format!("Invalid URL '{error_url}': {parse_error}")
-                        }
-                    );
-                });
-                return DownloadBuilder::new(error_stream, None, self.client.clone(), config_url);
+                return self.create_url_error_download_builder(config_url, parse_error.to_string());
             }
         };
 
@@ -223,9 +255,52 @@ impl QuycBuilder<BodyNotSet> {
             );
         }
 
-        // Use the existing DownloadOperation implementation - no rewriting needed
+        let download_op = self.create_download_operation(&config);
+        let body_stream = download_op.execute();
+        let download_stream = Self::convert_body_stream_to_download_stream(body_stream);
 
-        // Create DownloadOperation with config
+        DownloadBuilder::new(
+            download_stream,
+            Some(config.clone()),
+            self.client.clone(),
+            config.url,
+        )
+    }
+
+    /// Create error download builder for invalid configurations
+    fn create_error_download_builder(&self, error_message: String) -> DownloadBuilder {
+        let error_stream = ystream::AsyncStream::with_channel(move |sender| {
+            use quyc_client::http::response::HttpDownloadChunk;
+            ystream::emit!(
+                sender,
+                HttpDownloadChunk::Error {
+                    message: format!("Invalid download configuration: {error_message}")
+                }
+            );
+        });
+        DownloadBuilder::new(error_stream, None, self.client.clone(), String::new())
+    }
+
+    /// Create error download builder for URL parsing errors
+    fn create_url_error_download_builder(&self, url: String, error_message: String) -> DownloadBuilder {
+        let error_url = url.clone();
+        let error_stream = ystream::AsyncStream::with_channel(move |sender| {
+            use quyc_client::http::response::HttpDownloadChunk;
+            ystream::emit!(
+                sender,
+                HttpDownloadChunk::Error {
+                    message: format!("Invalid URL '{error_url}': {error_message}")
+                }
+            );
+        });
+        DownloadBuilder::new(error_stream, None, self.client.clone(), url)
+    }
+
+    /// Create and configure download operation
+    fn create_download_operation(&self, config: &quyc_client::operations::download_config::DownloadConfig) -> quyc_client::operations::download::DownloadOperation {
+        use quyc_client::operations::download::DownloadOperation;
+        use std::path::PathBuf;
+
         let mut download_op = DownloadOperation::new(self.client.clone(), config.url.clone())
             .with_config(config.clone());
 
@@ -235,47 +310,29 @@ impl QuycBuilder<BodyNotSet> {
                 "🔧 DEBUG: Enabling partitioned download with {} partitions",
                 config.partition_count.unwrap_or(1)
             );
-            println!(
-                "🔧 DEBUG: Config download_directory: {:?}",
-                config.download_directory
-            );
-            println!(
-                "🔧 DEBUG: Config custom_filename: {:?}",
-                config.custom_filename
-            );
 
-            // Generate target path for partitions (use temp directory if no custom path specified)
             let target_path = config
                 .download_directory
                 .clone()
                 .unwrap_or_else(|| PathBuf::from("./tmp"))
                 .join(config.custom_filename.as_deref().unwrap_or("download"));
 
-            println!("🔧 DEBUG: Partition target_path: {}", target_path.display());
-
             download_op = download_op.with_partitions(target_path);
-            println!("🔧 DEBUG: Partition manager created successfully");
-        } else {
-            println!(
-                "🔧 DEBUG: Using single download (partition_count: {})",
-                config.partition_count.unwrap_or(1)
-            );
         }
 
-        // Execute using existing implementation - returns HttpBodyChunk stream
-        let body_stream = download_op.execute();
+        download_op
+    }
 
-        // Convert HttpBodyChunk stream to HttpDownloadChunk stream using correct blocking pattern
-        let download_stream = ystream::AsyncStream::with_channel(move |sender| {
+    /// Convert `HttpBodyChunk` stream to `HttpDownloadChunk` stream
+    fn convert_body_stream_to_download_stream(body_stream: ystream::AsyncStream<quyc_client::http::HttpBodyChunk, 1024>) -> ystream::AsyncStream<quyc_client::http::response::HttpDownloadChunk, 1024> {
+        ystream::AsyncStream::with_channel(move |sender| {
             use quyc_client::http::response::HttpDownloadChunk;
 
             let mut total_downloaded = 0u64;
 
-            // Use correct blocking iterator pattern - no try_next() infinite loop
             for body_chunk in body_stream {
                 total_downloaded += body_chunk.data.len() as u64;
 
-                // Convert HttpBodyChunk to HttpDownloadChunk
                 ystream::emit!(
                     sender,
                     HttpDownloadChunk::Data {
@@ -287,13 +344,6 @@ impl QuycBuilder<BodyNotSet> {
             }
 
             ystream::emit!(sender, HttpDownloadChunk::Complete);
-        });
-
-        DownloadBuilder::new(
-            download_stream,
-            Some(config.clone()),
-            self.client.clone(),
-            config.url.clone(),
-        )
+        })
     }
 }

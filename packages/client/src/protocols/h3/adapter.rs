@@ -600,16 +600,16 @@ fn create_quiche_config(config: &H3Config) -> Result<quiche::Config, HttpError> 
     // Set congestion control algorithm
     match config.congestion_control {
         CongestionControl::Cubic => {
-            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC)
+            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::CUBIC);
         }
         CongestionControl::Reno => {
-            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno)
+            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::Reno);
         }
         CongestionControl::Bbr => {
-            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR)
+            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR);
         }
         CongestionControl::BbrV2 => {
-            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2)
+            quiche_config.set_cc_algorithm(quiche::CongestionControlAlgorithm::BBR2);
         }
     }
 

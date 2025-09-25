@@ -29,6 +29,15 @@ pub struct DownloadConfig {
     /// Custom filename override
     pub custom_filename: Option<String>,
 
+    /// Progress reporting interval (default 500ms)
+    pub progress_interval: Duration,
+
+    /// Enable progress reporting (default true)
+    pub enable_progress: bool,
+
+    /// Enable bandwidth calculation for progress reports (default true)
+    pub bandwidth_calculation: bool,
+
     /// Edge case handling configuration
     pub edge_case_config: EdgeCaseConfig,
 }
@@ -42,6 +51,9 @@ impl Default for DownloadConfig {
             chunk_size: Some(8192), // 8KB chunks
             download_directory: None,
             custom_filename: None,
+            progress_interval: Duration::from_millis(500), // 500ms progress updates
+            enable_progress: true,
+            bandwidth_calculation: true,
             edge_case_config: EdgeCaseConfig::default(),
         }
     }
@@ -88,6 +100,27 @@ impl DownloadConfig {
     #[must_use]
     pub fn filename(mut self, filename: String) -> Self {
         self.custom_filename = Some(filename);
+        self
+    }
+
+    /// Set progress reporting interval
+    #[must_use]
+    pub fn progress_interval(mut self, interval: Duration) -> Self {
+        self.progress_interval = interval;
+        self
+    }
+
+    /// Disable progress reporting
+    #[must_use]
+    pub fn no_progress(mut self) -> Self {
+        self.enable_progress = false;
+        self
+    }
+
+    /// Disable bandwidth calculation in progress reports
+    #[must_use]
+    pub fn no_bandwidth_calculation(mut self) -> Self {
+        self.bandwidth_calculation = false;
         self
     }
 

@@ -5,8 +5,7 @@
 
 // Pure streams - no futures imports needed
 
-use crate::operations::HttpOperation;
-use crate::operations::download::DownloadOperation;
+
 use crate::utils::PathResolver;
 use ystream::prelude::MessageChunk;
 
@@ -147,70 +146,14 @@ impl DownloadBuilder {
     pub fn save(self, local_path: &str) -> ystream::AsyncStream<DownloadProgress, 1024> {
         let local_path = local_path.to_string();
 
-        // Check if partition configuration has been set
-        let stream = if let Some(partition_config) = self.partition_config {
-            println!(
-                "🔧 DEBUG: DownloadBuilder.save() - Using partition config with {} partitions",
-                partition_config.partition_count.unwrap_or(1)
-            );
-
-            // Create a new partitioned download with the updated configuration
-            let mut download_op = DownloadOperation::new(self.client.clone(), self.url.clone())
-                .with_config(partition_config.clone());
-
-            // Set up partitions if needed
-            if partition_config.partition_count.unwrap_or(1) > 1 {
-                use std::path::PathBuf;
-                let target_path = PathBuf::from(&local_path);
-                download_op = download_op.with_partitions(target_path);
-            }
-
-            // Execute the download operation to get the HttpBodyChunk stream
-            let body_stream = download_op.execute();
-
-            // Convert HttpBodyChunk stream to HttpDownloadChunk stream
-            ystream::AsyncStream::with_channel(move |sender| {
-                use crate::http::response::HttpDownloadChunk;
-
-                let mut total_downloaded = 0u64;
-                let backoff = crossbeam_utils::Backoff::new();
-
-                // Use blocking pattern to avoid Iterator race condition
-                loop {
-                    if let Some(body_chunk) = body_stream.try_next() {
-                        total_downloaded += body_chunk.data.len() as u64;
-
-                        // Convert HttpBodyChunk to HttpDownloadChunk
-                        ystream::emit!(
-                            sender,
-                            HttpDownloadChunk::Data {
-                                chunk: body_chunk.data.to_vec(),
-                                downloaded: total_downloaded,
-                                total_size: None,
-                            }
-                        );
-
-                        if body_chunk.is_final {
-                            ystream::emit!(sender, HttpDownloadChunk::Complete);
-                            break;
-                        }
-                    } else {
-                        // Use backoff pattern for efficient waiting
-                        if backoff.is_completed() {
-                            std::thread::sleep(std::time::Duration::from_millis(1));
-                            backoff.reset();
-                        } else {
-                            backoff.snooze();
-                        }
-                    }
-                }
-            })
-        } else {
-            println!(
-                "🔧 DEBUG: DownloadBuilder.save() - Using original stream (no partition config)"
-            );
-            self.stream
-        };
+        // ALWAYS use the stream provided to the constructor
+        // The partitioning decision must be made BEFORE creating DownloadBuilder
+        let stream = self.stream;
+        
+        println!(
+            "🔧 DEBUG: DownloadBuilder.save() - Using provided stream for file: {}",
+            local_path
+        );
 
         ystream::AsyncStream::with_channel(move |sender| {
             let mut total_written = 0;

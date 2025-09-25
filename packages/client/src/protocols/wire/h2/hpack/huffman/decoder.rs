@@ -21,10 +21,7 @@ pub fn huffman_decode(data: &[u8]) -> Result<String, String> {
                 // Safe conversion: symbol < 256 is guaranteed by the guard condition
                 result.push(u8::try_from(symbol).unwrap_or_else(|_| {
                     // This should never happen due to the guard condition above
-                    panic!(
-                        "Critical Huffman decoder error: symbol {} should be < 256",
-                        symbol
-                    );
+                    panic!("Critical Huffman decoder error: symbol {symbol} should be < 256");
                 }));
             }
             Some(256) => {

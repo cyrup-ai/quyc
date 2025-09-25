@@ -58,7 +58,9 @@ impl Connection {
         _local_addr: std::net::SocketAddr,
         _remote_addr: std::net::SocketAddr,
     ) -> Self {
-        Connection::H2(H2Connection::new())
+        // Use GET as default method for connection creation
+        // The actual method will be set when making the request
+        Connection::H2(H2Connection::new(http::Method::GET))
     }
 
     /// Create new H3 connection with real network addresses

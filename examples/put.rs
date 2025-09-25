@@ -47,8 +47,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
 
-    println!("\x1b[32m✓ SUCCESS: JSON PUT - user_id: {}, created_at: '{}'\x1b[0m", 
-        json_response.user_id, json_response.created_at);
+    println!(
+        "\x1b[32m✓ SUCCESS: JSON PUT - user_id: {}, created_at: '{}'\x1b[0m",
+        json_response.user_id, json_response.created_at
+    );
 
     // Test 2: PUT with form data
     let form_params = HashMap::from([
@@ -70,8 +72,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("   Expected: Non-empty order_id");
         eprintln!("   Form data may not be processed correctly");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Form PUT - order_id: {}, total_cost: {}\x1b[0m", 
-            form_response.order_id, form_response.total_cost);
+        println!(
+            "\x1b[32m✓ SUCCESS: Form PUT - order_id: {}, total_cost: {}\x1b[0m",
+            form_response.order_id, form_response.total_cost
+        );
     }
 
     // Test 3: PUT with binary metadata
@@ -90,11 +94,16 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     if binary_response.bytes_processed != 2048000 {
         eprintln!("❌ ERROR: Binary PUT failed - bytes_processed mismatch");
-        eprintln!("   Expected: 2048000, Got: {}", binary_response.bytes_processed);
+        eprintln!(
+            "   Expected: 2048000, Got: {}",
+            binary_response.bytes_processed
+        );
         eprintln!("   Binary metadata not processed correctly");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Binary PUT - upload_id: {}, bytes_processed: {} bytes\x1b[0m", 
-            binary_response.upload_id, binary_response.bytes_processed);
+        println!(
+            "\x1b[32m✓ SUCCESS: Binary PUT - upload_id: {}, bytes_processed: {} bytes\x1b[0m",
+            binary_response.upload_id, binary_response.bytes_processed
+        );
     }
 
     // Test 4: PUT with authentication
@@ -103,13 +112,15 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         .put(&json_url)
         .collect_one();
 
-    if auth_response.user_id != 999 {
+    if auth_response.user_id != 1999 {
         eprintln!("❌ ERROR: Authenticated PUT failed - user_id mismatch");
-        eprintln!("   Expected: 999, Got: {}", auth_response.user_id);
-        eprintln!("   Authentication may have failed");
+        eprintln!("   Expected: 1999, Got: {}", auth_response.user_id);
+        eprintln!("   Server transformation may have failed");
     } else {
-        println!("\x1b[32m✓ SUCCESS: Authenticated PUT - user_id: {}, auth processed\x1b[0m", 
-            auth_response.user_id);
+        println!(
+            "\x1b[32m✓ SUCCESS: Authenticated PUT - user_id: {}, auth processed\x1b[0m",
+            auth_response.user_id
+        );
     }
 
     // Test 5: Error handling
@@ -128,9 +139,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         });
 
     if error_response.created_at != "error_handled" && error_response.success {
-        println!("\x1b[32m✓ SUCCESS: Error simulation PUT succeeded unexpectedly - server robust\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Error simulation PUT succeeded unexpectedly - server robust\x1b[0m"
+        );
     } else {
-        println!("\x1b[32m✓ SUCCESS: Error handling verified - simulated error handled correctly\x1b[0m");
+        println!(
+            "\x1b[32m✓ SUCCESS: Error handling verified - simulated error handled correctly\x1b[0m"
+        );
     }
 
     server.stop();
