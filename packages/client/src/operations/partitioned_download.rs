@@ -2,6 +2,24 @@
 //!
 //! This module implements the orchestration layer for concurrent partition
 //! downloads using H2/H3 adapter patterns for thread safety.
+//!
+//! ## Channel Communication Patterns
+//!
+//! This module uses two distinct sending patterns based on context:
+//!
+//! ### `send()` - Blocking sends (`stream_sender`)
+//! Used for main download stream communication where blocking is acceptable:
+//! - Final completion chunks that must be delivered
+//! - Error notifications that are critical for user experience
+//! - Progress data chunks where backpressure provides natural flow control
+//!
+//! ### `try_send()` - Non-blocking sends (mpsc channels)  
+//! Used for partition coordination where blocking would cause deadlocks:
+//! - Error notifications from spawned partition tasks
+//! - Status updates from concurrent partition downloaders
+//! - Any communication that could block task spawning or cleanup
+//!
+//! All send operations include proper error handling with structured logging.
 
 use crate::{
     client::HttpClient,
@@ -16,7 +34,7 @@ use crate::{
     },
 };
 use tokio::sync::mpsc;
-use ystream::{AsyncStream, spawn_task};
+use ystream::AsyncStream;
 
 /// Execute partitioned download with concurrent partition spawning using H2/H3 pattern
 ///
@@ -34,45 +52,68 @@ pub fn execute_partitioned(
 ) -> AsyncStream<HttpBodyChunk, 1024> {
     // Step 1: Detect server capabilities OUTSIDE AsyncStream context to avoid deadlock
     // This follows the same pattern as working HEAD requests in body_not_set.rs
-    let server_capabilities = match detect_server_capabilities(&client, &url) {
-        Ok(caps) => {
-            tracing::info!(
-                target: "quyc::operations::partitioned_download",
-                url = %url,
-                content_length = caps.content_length,
-                supports_range = caps.supports_range,
-                "Server capabilities detected successfully"
-            );
-            caps
-        }
+    let server_capabilities = match detect_server_capabilities(&client, &url, &config) {
+        Ok(caps) => caps,
         Err(e) => {
             tracing::error!(
                 target: "quyc::operations::partitioned_download",
                 url = %url,
                 error = %e,
-                "Server capability detection failed, using fallback"
+                "Server capability detection failed"
             );
-            // Fallback to conservative defaults
-            ServerCapabilities {
-                content_length: 0, // Unknown size
-                supports_range: false, // No range support assumed
-                max_concurrent_connections: Some(1), // Single connection
-            }
+            // Return error stream
+            return AsyncStream::with_channel(move |sender| {
+                let error_chunk = HttpBodyChunk::new(
+                    bytes::Bytes::from(format!("Server capability detection failed: {e}")),
+                    0,
+                    true,
+                );
+                ystream::emit!(sender, error_chunk);
+            });
         }
     };
+    
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        url = %url,
+        content_length = server_capabilities.content_length,
+        supports_range = server_capabilities.supports_range,
+        "Server capabilities detected successfully"
+    );
 
-    // Step 2: Create AsyncStream with pre-detected capabilities
+    // Step 2: Create AsyncStream and execute download sequentially in current context
+    // This completely avoids threading, spawning, and runtime nesting issues
     AsyncStream::with_channel(move |sender| {
-        spawn_task(move || {
-            run_partitioned_download_direct(&client, &url, &partition_manager, &config, &sender, server_capabilities);
-        });
+        // Execute directly without spawning - sequential execution in current async context
+        let future = run_partitioned_download_direct(&client, &url, &partition_manager, &config, &sender, server_capabilities);
+        
+        // Use block_on only if we're not already in an async context
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::runtime::GlobalRuntime::block_on(future)
+        })) {
+            Ok(result) => {
+                if let Err(e) = result {
+                    tracing::error!(
+                        target: "quyc::operations::partitioned_download",
+                        error = %e,
+                        "Partitioned download execution failed"
+                    );
+                }
+            }
+            Err(_) => {
+                tracing::error!(
+                    target: "quyc::operations::partitioned_download",
+                    "Partitioned download panicked during execution"
+                );
+            }
+        }
     })
 }
 
 
 
 /// Calculate adaptive partitions based on server capabilities and create metadata
-fn calculate_adaptive_partitions(
+async fn calculate_adaptive_partitions(
     server_caps: &ServerCapabilities,
     config: &DownloadConfig,
     partition_manager: &PartitionManager,
@@ -80,18 +121,46 @@ fn calculate_adaptive_partitions(
     _stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
 ) -> Option<(Vec<crate::operations::partition_manager::ByteRange>, u8)> {
     let num_partitions = calculate_adaptive_partition_count(server_caps, config);
-    println!("🔧 DEBUG: Using {num_partitions} partitions (adaptive based on server capabilities)");
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        num_partitions = num_partitions,
+        content_length = server_caps.content_length,
+        supports_range = server_caps.supports_range,
+        "Using adaptive partition count based on server capabilities"
+    );
     
     let file_size = server_caps.content_length;
     let partitions = PartitionManager::calculate_partitions(file_size, num_partitions);
-    println!("🔧 DEBUG: Calculated {} partition ranges", partitions.len());
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        partition_count = partitions.len(),
+        file_size = file_size,
+        "Calculated partition ranges"
+    );
+
+    // Validate that we don't have more partitions than we can handle with u8 IDs
+    if partitions.len() > 255 {
+        tracing::error!(
+            target: "quyc::operations::partitioned_download",
+            partition_count = partitions.len(),
+            "Too many partitions calculated - cannot assign u8 partition IDs"
+        );
+        return None;
+    }
 
     // Create metadata for the download
     let partition_infos: Vec<PartitionInfo> = partitions
         .iter()
         .enumerate()
         .map(|(index, partition)| {
-            let partition_id = u8::try_from(index).unwrap_or(0);
+            let partition_id = u8::try_from(index).unwrap_or_else(|_| {
+                tracing::error!(
+                    target: "quyc::operations::partitioned_download",
+                    index = index,
+                    "Partition index exceeds u8 range - using fallback ID 255"
+                );
+                255 // Safe fallback - last valid u8 value
+            });
             let part_file_path = partition_manager.get_part_path(partition_id);
 
             PartitionInfo {
@@ -106,7 +175,7 @@ fn calculate_adaptive_partitions(
         })
         .collect();
 
-    let _metadata = DownloadMetadata::new(
+    let metadata = DownloadMetadata::new(
         url.to_string(),
         file_size,
         partition_infos,
@@ -114,23 +183,32 @@ fn calculate_adaptive_partitions(
         None, // last_modified - we don't have this from HEAD request
     );
 
-    // Save metadata file for later assembly
-    // Skip metadata save to avoid async complications in spawn_task context
+    // Save metadata file for later assembly and resumption
     let metadata_path = partition_manager.metadata_path();
-    println!("🔧 DEBUG: Skipping metadata save to avoid async deadlock");
-    println!("🔧 DEBUG: Would save metadata to {}", metadata_path.display());
-    tracing::info!(
-        target: "quyc::operations::partitioned_download",
-        metadata_path = %metadata_path.display(),
-        partitions = partitions.len(),
-        "Metadata save skipped to avoid async issues"
-    );
+    match metadata.save_to_file(metadata_path).await {
+        Ok(()) => {
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                metadata_path = %metadata_path.display(),
+                partitions = partitions.len(),
+                "Metadata saved successfully for download resumption"
+            );
+        }
+        Err(e) => {
+            tracing::warn!(
+                target: "quyc::operations::partitioned_download",
+                metadata_path = %metadata_path.display(),
+                error = %e,
+                "Failed to save metadata - download resumption may not work"
+            );
+        }
+    }
 
     Some((partitions, num_partitions))
 }
 
 /// Coordinate intelligent downloads with retry logic for all partitions
-fn coordinate_intelligent_downloads(
+async fn coordinate_intelligent_downloads(
     partitions: Vec<crate::operations::partition_manager::ByteRange>,
     client: &HttpClient,
     url: &str,
@@ -141,43 +219,80 @@ fn coordinate_intelligent_downloads(
     let retry_config = RetryConfig::default();
     
     for (index, partition) in partitions.into_iter().enumerate() {
-        let partition_id = u8::try_from(index).unwrap_or(0);
+        let partition_id = u8::try_from(index).unwrap_or_else(|_| {
+            tracing::error!(
+                target: "quyc::operations::partitioned_download",
+                index = index,
+                "Partition index exceeds u8 range - using fallback ID 255"
+            );
+            255 // Safe fallback - last valid u8 value
+        });
         let part_file_path = partition_manager.get_part_path(partition_id);
 
-        println!(
-            "🔧 DEBUG: Creating partition {partition_id} - range: {}-{} ({} bytes), file: {}",
-            partition.start,
-            partition.end,
-            partition.size,
-            part_file_path.display()
+        tracing::debug!(
+            target: "quyc::operations::partitioned_download",
+            partition_id = partition_id,
+            start_byte = partition.start,
+            end_byte = partition.end,
+            size_bytes = partition.size,
+            file_path = %part_file_path.display(),
+            "Creating partition with byte range"
         );
 
-        let client_clone = client.clone();
-        let url_clone = url.to_string();
-        let chunk_sender = chunk_tx.clone();
-        let retry_config_clone = retry_config.clone();
+        // Execute partition download with retry logic sequentially
+        let download_operation = || async {
+            crate::operations::partition_downloader::stream_partition(
+                partition_id,
+                partition.clone(),
+                client.clone(),
+                url.to_string(),
+                &part_file_path,
+                chunk_tx.clone(),
+            )
+            .await
+        };
 
-        // Use intelligent partition spawning with retry logic
-        match spawn_partition_with_retry(
-            partition_id,
-            partition,
-            client_clone,
-            url_clone,
-            part_file_path,
-            chunk_sender,
-            retry_config_clone,
-        ) {
+        // Execute with intelligent retry logic
+        match execute_with_retry(download_operation, &retry_config).await {
             Ok(()) => {
-                println!("🔧 DEBUG: Successfully spawned partition task {partition_id}");
+                tracing::info!(
+                    target: "quyc::operations::partitioned_download",
+                    partition_id = partition_id,
+                    "Partition download completed successfully after retry logic"
+                );
             }
             Err(error) => {
-                println!("🔧 DEBUG: Failed to spawn partition {partition_id}: {error}");
-                let _ = chunk_tx.try_send(PartitionChunk::Error {
+                tracing::error!(
+                    target: "quyc::operations::partitioned_download",
+                    partition_id = partition_id,
+                    error = %error,
+                    max_retries = retry_config.max_retries,
+                    "Partition failed after all retry attempts - sending error notification"
+                );
+                
+                // Send error notification
+                let error_chunk = crate::operations::partition_downloader::PartitionChunk::Error {
                     partition_id,
-                    error: format!("Failed to spawn partition: {error}"),
-                });
+                    error: format!("Failed after {} retries: {error}", retry_config.max_retries),
+                };
+                
+                if let Err(send_error) = chunk_tx.try_send(error_chunk) {
+                    tracing::warn!(
+                        target: "quyc::operations::partitioned_download",
+                        partition_id = partition_id,
+                        send_error = ?send_error,
+                        original_error = %error,
+                        "Failed to send partition retry exhaustion error notification"
+                    );
+                }
             }
         }
+        
+        tracing::debug!(
+            target: "quyc::operations::partitioned_download",
+            partition_id = partition_id,
+            "Partition download completed"
+        );
 
         active_partitions += 1;
     }
@@ -186,7 +301,7 @@ fn coordinate_intelligent_downloads(
 }
 
 /// Internal function to run the partitioned download logic using H2/H3 patterns
-fn run_partitioned_download_direct(
+async fn run_partitioned_download_direct(
     client: &HttpClient,
     url: &str,
     partition_manager: &PartitionManager,
@@ -194,11 +309,13 @@ fn run_partitioned_download_direct(
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
     server_caps: ServerCapabilities,
 ) {
-    println!("🔧 DEBUG: Starting partitioned download for {url}");
-    println!(
-        "🔧 DEBUG: Using server capabilities - Content-Length: {}, Range support: {}", 
-        server_caps.content_length, 
-        server_caps.supports_range
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        url = %url,
+        content_length = server_caps.content_length,
+        supports_range = server_caps.supports_range,
+        max_connections = server_caps.max_concurrent_connections,
+        "Starting partitioned download with server capabilities"
     );
 
     // Step 2: Calculate adaptive partitions and create metadata
@@ -208,10 +325,32 @@ fn run_partitioned_download_direct(
         partition_manager,
         url,
         stream_sender,
-    ) else { return };
+    ).await else { 
+        tracing::error!(
+            target: "quyc::operations::partitioned_download",
+            url = url,
+            "Failed to calculate partitions - aborting download"
+        );
+        let error_chunk = HttpBodyChunk::new(
+            bytes::Bytes::from("Failed to calculate partitions for download"), 
+            0, 
+            true
+        );
+        if let Err(send_error) = stream_sender.send(error_chunk) {
+            tracing::warn!(
+                target: "quyc::operations::partitioned_download",
+                error = ?send_error,
+                "Failed to send partition calculation error to stream"
+            );
+        }
+        return;
+    };
 
     // Step 3: Coordinate intelligent downloads
-    println!("🔧 DEBUG: Starting partition coordination");
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        "Starting partition coordination phase"
+    );
     let (chunk_tx, chunk_rx) = mpsc::channel::<PartitionChunk>(1024);
     let active_partitions = coordinate_intelligent_downloads(
         partitions,
@@ -219,13 +358,21 @@ fn run_partitioned_download_direct(
         url,
         partition_manager,
         &chunk_tx,
+    ).await;
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        active_partitions = active_partitions,
+        "Partition coordination completed"
     );
-    println!("🔧 DEBUG: Coordination completed with {active_partitions} active partitions");
 
     // Drop sender to detect completion when all tasks are done
     drop(chunk_tx);
 
-    println!("🔧 DEBUG: Starting chunk processing with {active_partitions} active partitions");
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        active_partitions = active_partitions,
+        "Starting chunk processing phase"
+    );
 
     // Step 4: Process chunks with unified progress tracking
     process_partition_chunks(
@@ -233,7 +380,8 @@ fn run_partitioned_download_direct(
         stream_sender,
         active_partitions,
         partition_manager,
-    );
+        config,
+    ).await;
 }
 
 /// Handle data chunk processing and emission
@@ -242,15 +390,26 @@ fn handle_data_chunk(
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
 ) {
     if let PartitionChunk::Data { partition_id, .. } = partition_chunk {
-        println!("🔧 DEBUG: Processing data chunk from partition {partition_id}");
+        tracing::trace!(
+            target: "quyc::operations::partitioned_download",
+            partition_id = partition_id,
+            "Processing data chunk from partition"
+        );
         // Convert partition chunk to HttpBodyChunk and send
-        if let Some(body_chunk) = partition_chunk.to_body_chunk() {
-            let _ = stream_sender.send(body_chunk);
+        if let Some(body_chunk) = partition_chunk.to_body_chunk()
+            && let Err(send_error) = stream_sender.send(body_chunk) {
+                tracing::warn!(
+                    target: "quyc::operations::partitioned_download",
+                    partition_id = partition_id,
+                    error = ?send_error,
+                    "Failed to send data chunk to stream"
+                );
         }
     }
 }
 
 /// Handle partition completion, metadata updates, and assembly
+#[allow(clippy::too_many_lines)]
 fn handle_completion_chunk(
     partition_id: u8,
     completed_partitions: &mut u8,
@@ -259,8 +418,12 @@ fn handle_completion_chunk(
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
 ) -> bool {
     *completed_partitions += 1;
-    println!(
-        "🔧 DEBUG: Partition {partition_id} completed ({completed_partitions}/{active_partitions} total)"
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        partition_id = partition_id,
+        completed_partitions = *completed_partitions,
+        active_partitions = active_partitions,
+        "Partition download completed"
     );
 
     // Update metadata to mark this partition as completed
@@ -268,50 +431,94 @@ fn handle_completion_chunk(
     {
         Ok(result) => {
             if let Err(e) = result {
-                println!("🔧 DEBUG: Failed to update metadata for partition {partition_id}: {e}");
+                tracing::warn!(
+                    target: "quyc::operations::partitioned_download",
+                    partition_id = partition_id,
+                    error = %e,
+                    "Failed to update partition metadata"
+                );
             }
         }
         Err(e) => {
-            println!(
-                "🔧 DEBUG: Failed to execute metadata update for partition {partition_id}: {e}"
+            tracing::error!(
+                target: "quyc::operations::partitioned_download",
+                partition_id = partition_id,
+                error = %e,
+                "Failed to execute metadata update operation"
             );
         }
     }
 
     if *completed_partitions >= active_partitions {
         // All partitions completed successfully - now assemble them
-        println!("🔧 DEBUG: All partitions complete, starting assembly");
+        tracing::info!(
+            target: "quyc::operations::partitioned_download",
+            completed_partitions = *completed_partitions,
+            active_partitions = active_partitions,
+            "All partitions completed - starting final assembly"
+        );
 
         // Assemble the partition files into final file
         match crate::runtime::execute_async(assemble_partitions(partition_manager)) {
             Ok(assembly_result) => {
                 match assembly_result {
                     Ok(()) => {
-                        println!("🔧 DEBUG: Assembly completed successfully");
+                        tracing::info!(
+                            target: "quyc::operations::partitioned_download",
+                            "Partition assembly completed successfully"
+                        );
                         let final_chunk = HttpBodyChunk::new(bytes::Bytes::new(), 0, true);
-                        let _ = stream_sender.send(final_chunk);
+                        if let Err(send_error) = stream_sender.send(final_chunk) {
+                            tracing::warn!(
+                                target: "quyc::operations::partitioned_download",
+                                error = ?send_error,
+                                "Failed to send final completion chunk"
+                            );
+                        }
                         return true; // Successfully completed assembly
                     }
                     Err(assembly_error) => {
-                        println!("🔧 DEBUG: Assembly failed with error: {assembly_error}");
+                        tracing::error!(
+                            target: "quyc::operations::partitioned_download",
+                            error = %assembly_error,
+                            "Partition assembly failed"
+                        );
                         let error_chunk = HttpBodyChunk::new(
                             bytes::Bytes::from(format!("Assembly failed: {assembly_error}")),
                             0,
                             true,
                         );
-                        let _ = stream_sender.send(error_chunk);
+                        if let Err(send_error) = stream_sender.send(error_chunk) {
+                            tracing::warn!(
+                                target: "quyc::operations::partitioned_download",
+                                send_error = ?send_error,
+                                assembly_error = %assembly_error,
+                                "Failed to send assembly error notification"
+                            );
+                        }
                         return true; // Completed with error, still exit
                     }
                 }
             }
             Err(e) => {
-                println!("🔧 DEBUG: Assembly execution failed: {e}");
+                tracing::error!(
+                    target: "quyc::operations::partitioned_download",
+                    error = %e,
+                    "Assembly execution failed - runtime error"
+                );
                 let error_chunk = HttpBodyChunk::new(
                     bytes::Bytes::from(format!("Assembly execution failed: {e}")),
                     0,
                     true,
                 );
-                let _ = stream_sender.send(error_chunk);
+                if let Err(send_error) = stream_sender.send(error_chunk) {
+                    tracing::warn!(
+                        target: "quyc::operations::partitioned_download",
+                        send_error = ?send_error,
+                        execution_error = %e,
+                        "Failed to send assembly execution error notification"
+                    );
+                }
             }
         }
         true // All partitions completed - exit loop
@@ -330,14 +537,26 @@ fn handle_error_chunk(
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
 ) -> bool {
     *failed_partitions += 1;
-    println!(
-        "🔧 DEBUG: Partition {partition_id} failed: {error} ({failed_partitions}/{active_partitions} total failed)"
+    tracing::error!(
+        target: "quyc::operations::partitioned_download",
+        partition_id = partition_id,
+        error = error,
+        failed_partitions = *failed_partitions,
+        active_partitions = active_partitions,
+        "Partition download failed"
     );
 
     // Check if all partitions are done (either completed or failed)
     if *failed_partitions + completed_partitions >= active_partitions {
         let final_chunk = HttpBodyChunk::new(bytes::Bytes::from("Some partitions failed"), 0, true);
-        let _ = stream_sender.send(final_chunk);
+        if let Err(send_error) = stream_sender.send(final_chunk) {
+            tracing::warn!(
+                target: "quyc::operations::partitioned_download",
+                send_error = ?send_error,
+                failed_partitions = *failed_partitions,
+                "Failed to send partition failure notification"
+            );
+        }
         return true; // Exit loop - all partitions processed
     }
     false // Continue processing
@@ -345,17 +564,27 @@ fn handle_error_chunk(
 
 /// Send final completion chunk to close the stream
 fn send_final_chunk(stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>) {
-    println!("🔧 DEBUG: Chunk processing loop ended - sending final chunk");
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        "Chunk processing completed - sending final stream termination chunk"
+    );
     let final_chunk = HttpBodyChunk::new(bytes::Bytes::new(), 0, true);
-    let _ = stream_sender.send(final_chunk);
+    if let Err(send_error) = stream_sender.send(final_chunk) {
+        tracing::warn!(
+            target: "quyc::operations::partitioned_download",
+            error = ?send_error,
+            "Failed to send final stream termination chunk"
+        );
+    }
 }
 
 /// Process partition chunks with unified progress reporting
-fn process_partition_chunks(
+async fn process_partition_chunks(
     mut chunk_rx: mpsc::Receiver<PartitionChunk>,
     stream_sender: &ystream::AsyncStreamSender<HttpBodyChunk, 1024>,
     active_partitions: u8,
     partition_manager: &PartitionManager,
+    config: &DownloadConfig,
 ) {
     let mut completed_partitions = 0u8;
     let mut failed_partitions = 0u8;
@@ -363,18 +592,25 @@ fn process_partition_chunks(
     let mut last_progress_report = std::time::Instant::now();
     let progress_interval = std::time::Duration::from_millis(500);
 
-    println!("🔧 DEBUG: Entering intelligent chunk processing loop with progress tracking");
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        active_partitions = active_partitions,
+        timeout_seconds = config.chunk_processing_timeout.as_secs(),
+        progress_interval_ms = 500,
+        "Starting chunk processing loop with progress tracking"
+    );
 
-    let timeout_duration = std::time::Duration::from_secs(30);
+    let timeout_duration = config.chunk_processing_timeout;
     let start_time = std::time::Instant::now();
 
     loop {
         // Try to receive a chunk with non-blocking approach
         match chunk_rx.try_recv() {
             Ok(partition_chunk) => {
-                println!(
-                    "🔧 DEBUG: Received partition chunk: {:?}",
-                    std::mem::discriminant(&partition_chunk)
+                tracing::trace!(
+                    target: "quyc::operations::partitioned_download",
+                    chunk_type = ?std::mem::discriminant(&partition_chunk),
+                    "Received partition chunk from download task"
                 );
 
                 match &partition_chunk {
@@ -386,11 +622,12 @@ fn process_partition_chunks(
                             // Report progress periodically
                             if last_progress_report.elapsed() >= progress_interval {
                                 let progress = report_progress(start_time, total_bytes_downloaded, None);
-                                println!(
-                                    "🔧 PROGRESS: Downloaded {} bytes, Speed: {} KB/s, Elapsed: {:?}",
-                                    progress.bytes_downloaded,
-                                    progress.speed_bps / 1024,
-                                    progress.elapsed
+                                tracing::info!(
+                                    target: "quyc::operations::partitioned_download",
+                                    bytes_downloaded = progress.bytes_downloaded,
+                                    speed_kbps = progress.speed_bps / 1024,
+                                    elapsed_seconds = progress.elapsed.as_secs(),
+                                    "Download progress update"
                                 );
                                 last_progress_report = std::time::Instant::now();
                             }
@@ -429,14 +666,22 @@ fn process_partition_chunks(
             Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
                 // No message available, check timeout
                 if start_time.elapsed() > timeout_duration {
-                    println!("🔧 DEBUG: Chunk processing timeout after {timeout_duration:?}");
+                    tracing::warn!(
+                        target: "quyc::operations::partitioned_download",
+                        timeout_seconds = timeout_duration.as_secs(),
+                        elapsed_seconds = start_time.elapsed().as_secs(),
+                        "Chunk processing timeout reached"
+                    );
                     break;
                 }
-                // Small sleep to avoid busy waiting
-                std::thread::sleep(std::time::Duration::from_millis(10));
+                // Yield to allow other tasks to run, avoiding busy waiting
+                tokio::task::yield_now().await;
             }
             Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {
-                println!("🔧 DEBUG: Channel disconnected - all senders dropped");
+                tracing::debug!(
+                    target: "quyc::operations::partitioned_download",
+                    "Channel disconnected - all partition senders completed"
+                );
                 break;
             }
         }
@@ -455,29 +700,35 @@ struct ServerCapabilities {
 }
 
 /// Detect server capabilities including Range support for adaptive partitioning
-fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCapabilities, HttpError> {
+#[allow(clippy::too_many_lines)]
+fn detect_server_capabilities(client: &HttpClient, url: &str, config: &DownloadConfig) -> Result<ServerCapabilities, HttpError> {
     use crate::http::request::HttpRequest;
     use http::{HeaderMap, Method};
     use url::Url;
 
-    println!("🔧 DEBUG: detect_server_capabilities() function called with URL: {}", url);
-    
     tracing::info!(
         target: "quyc::operations::partitioned_download",
         url = %url,
         "Starting server capability detection"
     );
-    
-    println!("🔧 DEBUG: About to parse URL: {}", url);
 
     let parsed_url = match Url::parse(url) {
         Ok(url) => {
-            println!("🔧 DEBUG: URL parsing successful: {}", url);
+            tracing::debug!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                "URL parsing successful"
+            );
             url
         },
         Err(e) => {
-            println!("🔧 DEBUG: URL parsing failed: {}", e);
-            let error_msg = format!("Invalid URL parsing for '{}': {}", url, e);
+            tracing::debug!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                error = %e,
+                "URL parsing failed - returning error"
+            );
+            let error_msg = format!("Invalid URL parsing for '{url}': {e}");
             tracing::error!(
                 target: "quyc::operations::partitioned_download",
                 url = %url,
@@ -488,13 +739,11 @@ fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCa
         }
     };
 
-    println!("🔧 DEBUG: About to log parsed URL");
     tracing::debug!(
         target: "quyc::operations::partitioned_download", 
         parsed_url = %parsed_url,
         "URL parsed successfully"
     );
-    println!("🔧 DEBUG: Logged parsed URL successfully");
 
     // First, get basic file info with HEAD request
     let head_request = HttpRequest::new(
@@ -502,7 +751,7 @@ fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCa
         parsed_url.clone(),
         Some(HeaderMap::new()),
         None,
-        Some(std::time::Duration::from_secs(10)),
+        Some(config.head_request_timeout),
     );
 
     tracing::info!(
@@ -533,8 +782,7 @@ fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCa
     let response_status = head_response.status();
     if response_status == 0 {
         let error_msg = format!(
-            "HEAD request to {} failed - no status code received (connection/protocol failure)", 
-            url
+            "HEAD request to {url} failed - no status code received (connection/protocol failure)"
         );
         tracing::error!(
             target: "quyc::operations::partitioned_download",
@@ -562,15 +810,97 @@ fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCa
         );
     }
 
+    // Check for Accept-Ranges header first (most efficient method)
+    let mut supports_range = false;
+    let mut used_range_request_for_content_length = false;
+    
+    if let Some(accept_ranges) = head_response.header("accept-ranges")
+        && let Ok(accept_ranges_str) = accept_ranges.to_str() {
+            supports_range = accept_ranges_str.eq_ignore_ascii_case("bytes");
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                accept_ranges = accept_ranges_str,
+                supports_range = supports_range,
+                "Range support determined from Accept-Ranges header"
+            );
+    }
+
     // Get content-length using direct method (same as working HEAD example)
-    let content_length = head_response.content_length().ok_or_else(|| {
-        tracing::error!(
+    let content_length = if let Some(length) = head_response.content_length() {
+        tracing::info!(
             target: "quyc::operations::partitioned_download",
             url = %url,
-            "No content-length header found in HEAD response"
+            content_length = length,
+            "Successfully retrieved content-length from HEAD response"
         );
-        crate::error::request("No content-length header found".to_string())
-    })? as u64;
+        length as u64
+    } else {
+            // DEBUG: Log all headers to diagnose why content-length is missing
+            tracing::warn!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                "No content-length header found in HEAD response - debugging headers..."
+            );
+            
+            let collected_headers = head_response.headers();
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                header_count = collected_headers.len(),
+                "Collected headers for analysis"
+            );
+            
+            for header in &collected_headers {
+                tracing::info!(
+                    target: "quyc::operations::partitioned_download",
+                    url = %url,
+                    header_name = header.name.as_str(),
+                    header_value = header.value.to_str().unwrap_or("<invalid-utf8>"),
+                    "Header: {} = {}",
+                    header.name.as_str(),
+                    header.value.to_str().unwrap_or("<invalid-utf8>")
+                );
+            }
+            
+            // Fallback: Try to get content-length via Range request
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                "Attempting fallback method using Range request to get content-length"
+            );
+            
+            match get_content_length_via_range_request(client, url) {
+                Ok(length) => {
+                    tracing::info!(
+                        target: "quyc::operations::partitioned_download",
+                        url = %url,
+                        content_length = length,
+                        "Successfully retrieved content-length via Range request fallback"
+                    );
+                    // Since Range request succeeded, we know server supports Range requests
+                    supports_range = true;
+                    used_range_request_for_content_length = true;
+                    tracing::info!(
+                        target: "quyc::operations::partitioned_download",
+                        url = %url,
+                        "Range support confirmed by successful Range request for content-length"
+                    );
+                    length
+                }
+                Err(e) => {
+                    tracing::error!(
+                        target: "quyc::operations::partitioned_download",
+                        url = %url,
+                        error = %e,
+                        "Failed to get content-length via both HEAD and Range request methods"
+                    );
+                    return Err(crate::error::request(format!(
+                        "Unable to determine file size: HEAD response missing content-length, Range request failed: {e}"
+                    )));
+                }
+            }
+        };
 
     tracing::info!(
         target: "quyc::operations::partitioned_download",
@@ -579,8 +909,24 @@ fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCa
         "Successfully retrieved content-length"
     );
 
-    // Test Range support with a small range request
-    let supports_range = test_range_support(client, &parsed_url);
+    // Only test Range support if we haven't determined it yet
+    if !supports_range && !used_range_request_for_content_length {
+        supports_range = test_range_support(client, &parsed_url, config);
+        tracing::info!(
+            target: "quyc::operations::partitioned_download",
+            url = %url,
+            supports_range = supports_range,
+            "Range support determined by separate test request"
+        );
+    } else {
+        tracing::info!(
+            target: "quyc::operations::partitioned_download",
+            url = %url,
+            supports_range = supports_range,
+            used_range_fallback = used_range_request_for_content_length,
+            "Range support already determined - skipping separate test request"
+        );
+    }
 
     tracing::info!(
         target: "quyc::operations::partitioned_download",
@@ -597,8 +943,107 @@ fn detect_server_capabilities(client: &HttpClient, url: &str) -> Result<ServerCa
     })
 }
 
+/// Fallback method to get content-length via Range request when HEAD doesn't provide it
+/// 
+/// Some servers (like httpbin.org with HTTP/2) don't return content-length in HEAD responses
+/// but do return it in the Content-Range header of a GET Range: bytes=0-0 request.
+fn get_content_length_via_range_request(
+        client: &HttpClient,
+        url: &str,
+    ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>> {
+        use crate::http::request::HttpRequest;
+        use http::{HeaderMap, Method, HeaderValue};
+
+        tracing::info!(
+            target: "quyc::operations::partitioned_download",
+            url = %url,
+            "Attempting to get content-length via Range request (bytes=0-0)"
+        );
+
+        let parsed_url = url::Url::parse(url)
+            .map_err(|e| format!("Failed to parse URL for range request: {e}"))?;
+
+        let mut headers = HeaderMap::new();
+        headers.insert("Range", HeaderValue::from_static("bytes=0-0"));
+
+        let request = HttpRequest::new(Method::GET, parsed_url.clone(), Some(headers), None, None);
+        let response = client.execute(request);
+
+        // Collect headers to access Content-Range
+        if let Err(e) = response.collect_and_cache_headers() {
+            tracing::warn!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                error = %e,
+                "Failed to collect headers from Range response"
+            );
+        }
+
+        // Look for Content-Range header: "bytes 0-0/12345" where 12345 is the total size
+        if let Some(content_range) = response.header("content-range") {
+            let content_range_str = content_range.to_str()
+                .map_err(|_| "Content-Range header contains invalid UTF-8")?;
+
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                content_range = content_range_str,
+                "Found Content-Range header"
+            );
+
+            // Parse "bytes 0-0/12345" format
+            if let Some(total_size_part) = content_range_str.split('/').nth(1) {
+                let total_size = total_size_part.parse::<u64>()
+                    .map_err(|e| format!("Failed to parse total size from Content-Range '{content_range_str}': {e}"))?;
+                
+                tracing::info!(
+                    target: "quyc::operations::partitioned_download",
+                    url = %url,
+                    total_size = total_size,
+                    "Successfully extracted content-length from Content-Range header"
+                );
+
+                return Ok(total_size);
+            }
+        }
+
+        // Also check for Content-Length in the Range response (some servers include it)
+        if let Some(length) = response.content_length() {
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                content_length = length,
+                "Found content-length in Range response headers"
+            );
+            return Ok(length as u64);
+        }
+
+        // Debug: Log all headers from Range response
+        let collected_headers = response.headers();
+        tracing::warn!(
+            target: "quyc::operations::partitioned_download",
+            url = %url,
+            header_count = collected_headers.len(),
+            "Range request succeeded but no content-length information found - debugging headers:"
+        );
+        
+        for header in &collected_headers {
+            tracing::info!(
+                target: "quyc::operations::partitioned_download",
+                url = %url,
+                header_name = header.name.as_str(),
+                header_value = header.value.to_str().unwrap_or("<invalid-utf8>"),
+                "Range Response Header: {} = {}",
+                header.name.as_str(),
+                header.value.to_str().unwrap_or("<invalid-utf8>")
+            );
+        }
+
+        Err("Range request did not provide content-length information".into())
+    }
+
 /// Test if server supports Range requests by attempting a small range
-fn test_range_support(client: &HttpClient, parsed_url: &url::Url) -> bool {
+fn test_range_support(client: &HttpClient, parsed_url: &url::Url, config: &DownloadConfig) -> bool {
     use crate::http::request::HttpRequest;
     use http::{HeaderMap, Method, HeaderValue};
 
@@ -618,7 +1063,7 @@ fn test_range_support(client: &HttpClient, parsed_url: &url::Url) -> bool {
         parsed_url.clone(),
         Some(headers),
         None,
-        Some(std::time::Duration::from_secs(5)),
+        Some(config.range_request_timeout),
     );
 
     tracing::debug!(
@@ -707,16 +1152,17 @@ impl Default for RetryConfig {
 }
 
 /// Execute operation with exponential backoff retry logic
-fn execute_with_retry<T, F, E>(mut operation: F, config: &RetryConfig) -> Result<T, E>
+async fn execute_with_retry<T, F, Fut, E>(mut operation: F, config: &RetryConfig) -> Result<T, E>
 where
-    F: FnMut() -> Result<T, E>,
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
     E: std::fmt::Display,
 {
     let mut retry_count = 0;
     let mut delay = config.initial_delay;
 
     loop {
-        match operation() {
+        match operation().await {
             Ok(result) => return Ok(result),
             Err(error) => {
                 retry_count += 1;
@@ -725,13 +1171,17 @@ where
                     return Err(error);
                 }
 
-                println!(
-                    "🔧 DEBUG: Operation failed (attempt {}/{}): {}. Retrying in {:?}",
-                    retry_count, config.max_retries, error, delay
+                tracing::info!(
+                    target: "quyc::operations::partitioned_download",
+                    attempt = retry_count,
+                    max_retries = config.max_retries,
+                    error = %error,
+                    delay_ms = delay.as_millis(),
+                    "Operation failed - retrying with exponential backoff"
                 );
 
-                // Sleep with current delay
-                std::thread::sleep(delay);
+                // Sleep with current delay using async sleep
+                tokio::time::sleep(delay).await;
 
                 // Calculate next delay with exponential backoff + jitter
                 let current_ms = delay.as_millis();
@@ -794,9 +1244,15 @@ fn calculate_adaptive_partition_count(
     server_caps: &ServerCapabilities,
     config: &DownloadConfig,
 ) -> u8 {
-    // If server doesn't support Range requests, use single partition (sequential download)
+    // CRITICAL: Server capabilities override user configuration for correctness
+    // If server doesn't support Range requests, MUST use single partition (sequential download)
+    // regardless of user-specified partition_count
     if !server_caps.supports_range {
-        println!("🔧 DEBUG: Server doesn't support Range requests - using single partition");
+        tracing::warn!(
+            target: "quyc::operations::partitioned_download",
+            user_specified_partitions = config.partition_count,
+            "Server doesn't support Range requests - FORCING single partition for sequential download (overriding user configuration)"
+        );
         return 1;
     }
     
@@ -820,69 +1276,18 @@ fn calculate_adaptive_partition_count(
     // Ensure we have at least 1 partition
     let result = u8::try_from(final_count).unwrap_or(1).max(1);
     
-    println!(
-        "🔧 DEBUG: Partition calculation - Base: {base_partition_count}, Max allowed: {max_partitions}, Final: {result}"
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        base_partition_count = base_partition_count,
+        max_partitions = max_partitions,
+        final_count = result,
+        "Partition count calculation completed"
     );
     
     result
 }
 
-/// Spawn partition download task with intelligent retry logic
-fn spawn_partition_with_retry(
-    partition_id: u8,
-    partition: crate::operations::partition_manager::ByteRange,
-    client: HttpClient,
-    url: String,
-    part_file_path: std::path::PathBuf,
-    chunk_sender: tokio::sync::mpsc::Sender<crate::operations::partition_downloader::PartitionChunk>,
-    retry_config: RetryConfig,
-) -> Result<(), String> {
-    // Use global runtime context with retry logic
-    crate::runtime::with_runtime(|handle| {
-        let chunk_sender_for_error = chunk_sender.clone();
-        let handle_clone = handle.clone();
 
-        // Spawn task with intelligent retry handling
-        ystream::spawn_task(move || {
-            println!("🔧 DEBUG: Starting intelligent partition task {partition_id}");
-
-            // Clone partition for use in retry closure
-            let partition_clone = partition;
-            
-            // Define the partition download operation with retry capability
-            let download_operation = || {
-                handle_clone.block_on(async {
-                    crate::operations::partition_downloader::stream_partition(
-                        partition_id,
-                        partition_clone.clone(),
-                        client.clone(),
-                        url.clone(),
-                        &part_file_path,
-                        chunk_sender.clone(),
-                    )
-                    .await
-                })
-            };
-
-            // Execute with intelligent retry logic
-            match execute_with_retry(download_operation, &retry_config) {
-                Ok(()) => {
-                    println!("🔧 DEBUG: Partition {partition_id} completed successfully");
-                }
-                Err(error) => {
-                    println!("🔧 DEBUG: Partition {partition_id} failed after all retries: {error}");
-                    let _ = chunk_sender_for_error.try_send(
-                        crate::operations::partition_downloader::PartitionChunk::Error {
-                            partition_id,
-                            error: format!("Failed after {} retries: {error}", retry_config.max_retries),
-                        }
-                    );
-                }
-            }
-        });
-    })
-    .map_err(|e| format!("Global runtime not available: {e}"))
-}
 
 /// Report progress with speed and ETA calculations
 fn report_progress(
@@ -934,34 +1339,46 @@ impl PartitionManager {
 
 /// Assemble partition files into final file and clean up
 async fn assemble_partitions(partition_manager: &PartitionManager) -> Result<(), HttpError> {
-    println!("🔧 DEBUG: assemble_partitions() called");
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        "Starting partition assembly process"
+    );
 
     // Load metadata to get partition information
-    println!(
-        "🔧 DEBUG: Loading metadata from {}",
-        partition_manager.metadata_path().display()
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        metadata_path = %partition_manager.metadata_path().display(),
+        "Loading download metadata from file"
     );
     let metadata = crate::operations::download_metadata::DownloadMetadata::load_from_file(
         partition_manager.metadata_path(),
     )
     .await?;
-    println!(
-        "🔧 DEBUG: Metadata loaded with {} partitions",
-        metadata.partitions.len()
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        partition_count = metadata.partitions.len(),
+        "Download metadata loaded successfully"
     );
 
     // Create assembler for the target path
     let assembler = PartAssembler::new(partition_manager.base_path());
-    println!(
-        "🔧 DEBUG: Created assembler for {}",
-        partition_manager.base_path().display()
+    tracing::debug!(
+        target: "quyc::operations::partitioned_download",
+        target_path = %partition_manager.base_path().display(),
+        "Created partition assembler"
     );
 
     // Assemble all partition files
-    println!("🔧 DEBUG: Starting assembly process");
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        "Starting assembly of partition files into final download"
+    );
     assembler.assemble_from_parts(&metadata).await?;
 
-    println!("🔧 DEBUG: Partition files assembled and cleaned up successfully");
+    tracing::info!(
+        target: "quyc::operations::partitioned_download",
+        "Partition files assembled and cleaned up successfully"
+    );
     Ok(())
 }
 
@@ -990,12 +1407,19 @@ async fn update_partition_metadata(
             partition.current_size = file_metadata.len();
         }
 
-        println!(
-            "🔧 DEBUG: Updated metadata for partition {} - completed: true, size: {}",
-            partition_id, partition.current_size
+        tracing::debug!(
+            target: "quyc::operations::partitioned_download",
+            partition_id = partition_id,
+            completed = true,
+            size_bytes = partition.current_size,
+            "Updated partition metadata - marked as completed"
         );
     } else {
-        println!("🔧 DEBUG: Warning: Partition {partition_id} not found in metadata");
+        tracing::warn!(
+            target: "quyc::operations::partitioned_download",
+            partition_id = partition_id,
+            "Partition not found in metadata during update"
+        );
     }
 
     // Update the timestamp

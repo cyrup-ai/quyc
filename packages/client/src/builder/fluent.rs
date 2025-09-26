@@ -151,8 +151,7 @@ impl DownloadBuilder {
         let stream = self.stream;
         
         println!(
-            "🔧 DEBUG: DownloadBuilder.save() - Using provided stream for file: {}",
-            local_path
+            "🔧 DEBUG: DownloadBuilder.save() - Using provided stream for file: {local_path}"
         );
 
         ystream::AsyncStream::with_channel(move |sender| {

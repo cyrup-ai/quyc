@@ -38,6 +38,15 @@ pub struct DownloadConfig {
     /// Enable bandwidth calculation for progress reports (default true)
     pub bandwidth_calculation: bool,
 
+    /// Timeout for chunk processing operations (default 30 seconds)
+    pub chunk_processing_timeout: Duration,
+
+    /// Timeout for HEAD requests during capability detection (default 10 seconds)
+    pub head_request_timeout: Duration,
+
+    /// Timeout for Range request tests (default 5 seconds)
+    pub range_request_timeout: Duration,
+
     /// Edge case handling configuration
     pub edge_case_config: EdgeCaseConfig,
 }
@@ -54,6 +63,9 @@ impl Default for DownloadConfig {
             progress_interval: Duration::from_millis(500), // 500ms progress updates
             enable_progress: true,
             bandwidth_calculation: true,
+            chunk_processing_timeout: Duration::from_secs(30), // 30 second timeout
+            head_request_timeout: Duration::from_secs(10), // 10 second timeout
+            range_request_timeout: Duration::from_secs(5), // 5 second timeout
             edge_case_config: EdgeCaseConfig::default(),
         }
     }

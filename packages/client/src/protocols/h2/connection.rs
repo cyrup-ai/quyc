@@ -196,7 +196,13 @@ impl H2RequestProcessor {
         let backoff = Backoff::new();
 
         // Non-blocking handshake with elite polling
-        let mut handshake = Box::pin(h2::client::Builder::new().handshake(io));
+        let mut handshake = Box::pin(
+            h2::client::Builder::new()
+                .max_frame_size(16_777_215) // Maximum allowed by HTTP/2 spec (2^24 - 1)
+                .initial_window_size(65_535 * 1024) // 64MB window for better throughput
+                .enable_push(false) // Disable server push to avoid frame parsing issues
+                .handshake(io)
+        );
 
         loop {
             match handshake.as_mut().poll(&mut cx) {
@@ -423,19 +429,24 @@ impl H2RequestProcessor {
         cx: &mut std::task::Context,
         backoff: &Backoff,
     ) {
-        // For HEAD requests, we need to properly consume the body stream
-        // even though we don't emit body data, to ensure proper HTTP/2 stream closure
+        // For HEAD requests, we must still poll for data frames (which should be empty)
+        // to properly consume the stream and prevent "bytes remaining on stream" error
+        tracing::debug!(
+            "H2 connection {}: HEAD request - polling for empty data frames",
+            self.connection_id
+        );
+        
         loop {
             match body_stream.poll_data(cx) {
                 Poll::Ready(Some(Ok(data))) => {
                     let data_len = data.len();
-                    // For HEAD requests, we consume the data but don't emit it
-                    // This ensures proper flow control and stream handling
+                    // For HEAD requests, data should be empty, but we still need to consume it
                     let _ = body_stream.flow_control().release_capacity(data_len);
                     tracing::debug!(
-                        "H2 connection {}: HEAD request consumed {} bytes (not emitted)",
+                        "H2 connection {}: HEAD request received {} bytes (should be 0)",
                         self.connection_id, data_len
                     );
+                    // Don't emit data for HEAD requests, just consume it
                 }
                 Poll::Ready(Some(Err(e))) => {
                     let _ = self
@@ -444,7 +455,11 @@ impl H2RequestProcessor {
                     break;
                 }
                 Poll::Ready(None) => {
-                    // End of body stream, check for trailers and emit End
+                    // End of body stream, now check for trailers
+                    tracing::debug!(
+                        "H2 connection {}: HEAD request body stream ended, checking trailers",
+                        self.connection_id
+                    );
                     self.process_trailers(body_stream, cx, backoff);
                     let _ = self.sender.try_send(HttpChunk::End);
                     break;

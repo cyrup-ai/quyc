@@ -64,10 +64,10 @@ impl DownloadMetadata {
         Ok(())
     }
 
-    /// Save metadata to JSON file using blocking I/O (safe for spawn_task context)
+    /// Save metadata to JSON file using blocking I/O (safe for `spawn_task` context)
     ///
-    /// This method is designed for use within ystream spawn_task contexts where
-    /// async operations can deadlock. Uses std::fs for blocking I/O operations.
+    /// This method is designed for use within ystream `spawn_task` contexts where
+    /// async operations can deadlock. Uses `std::fs` for blocking I/O operations.
     ///
     /// # Errors
     /// Returns `HttpError` if:

@@ -3,7 +3,7 @@
 //! Tests both static API and builder API HEAD methods with various scenarios
 //! including valid URLs, invalid URLs, and real network endpoints.
 
-use quyc::{Quyc, QuycBuilder};
+use quyc::Quyc;
 
 // Initialize crypto provider for tests
 fn init_crypto_provider() {

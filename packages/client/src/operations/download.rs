@@ -16,7 +16,7 @@ use crate::{
         download_config::{DownloadConfig, RetryConfig}, 
         partition_manager::PartitionManager, 
         partitioned_download,
-        retry_utils,
+
     },
 };
 
@@ -309,124 +309,121 @@ impl DownloadOperation {
         resume_position
     }
 
-    /// Execute the download and return a stream of chunks with retry logic.
-    /// Execute HTTP request with intelligent retry logic and progress tracking
+    /// Execute HTTP request with simple, working implementation
+    /// 
+    /// Replaces the broken retry logic with the working pattern from server capability detection.
+    /// The HTTP client already handles retries internally, so we just need to execute and stream.
     fn execute_request_with_retry(
         request: HttpRequest,
         client: HttpClient,
         config: DownloadConfig,
-        retry_config: RetryConfig,
+        _retry_config: RetryConfig,
     ) -> DownloadStream {
         AsyncStream::with_channel(move |sender| {
             use ystream::emit;
             
-            let mut current_attempt = 0usize;
-            let mut current_delay = retry_utils::initial_retry_delay(&retry_config);
+            tracing::info!(
+                target: "quyc::download::simple",
+                method = %request.method(),
+                url = %request.url(),
+                "Executing simple download request"
+            );
             
-            loop {
-                // Enhanced network error recovery: Monitor execution time for timeout detection
-                let request_start = Instant::now();
-                let timeout_threshold = std::time::Duration::from_secs(30);
-                
-                // Execute the request with timeout monitoring
-                let response = client.execute(request.clone());
-                let request_duration = request_start.elapsed();
-                
-                // Enhanced network error classification
-                let status = response.status();
-                let (should_retry, network_error_type) = if status == 0 {
-                    // No status received - classify by execution time
-                    let error_type = if request_duration > timeout_threshold {
-                        retry_utils::NetworkErrorType::IoTimeout
-                    } else {
-                        retry_utils::NetworkErrorType::Connection
-                    };
-                    
-                    (retry_utils::should_retry_error(None, Some(error_type)), Some(error_type))
-                } else if let Ok(status_code) = http::StatusCode::from_u16(status) {
-                    // HTTP status received - check for network-related errors
-                    let is_retryable = retry_utils::should_retry_error(Some(status_code), None);
-                    
-                    // Detect connection throttling vs server capacity issues
-                    let error_type = match status_code.as_u16() {
-                        429 | 503 => Some(retry_utils::NetworkErrorType::Generic), // Rate limiting / Service unavailable
-                        504 => Some(retry_utils::NetworkErrorType::IoTimeout), // Gateway timeout
-                        _ => None,
-                    };
-                    
-                    (is_retryable, error_type)
-                } else {
-                    // Invalid status code - don't retry
-                    (false, None)
-                };
-                
-                // Log network performance metrics
-                if let Some(net_err) = network_error_type {
-                    tracing::debug!(
-                        target: "quyc::download::network",
-                        network_error_type = ?net_err,
-                        request_duration_ms = request_duration.as_millis(),
-                        status = status,
-                        "Network error detected during download"
-                    );
-                } else if request_duration > timeout_threshold / 2 {
-                    // Log slow but successful requests
-                    tracing::debug!(
-                        target: "quyc::download::performance",
-                        request_duration_ms = request_duration.as_millis(),
-                        status = status,
-                        "Slow network request detected"
-                    );
-                }
-                
-                // If successful or non-retryable error, process response
-                if !should_retry || retry_utils::is_retry_exhausted(&retry_config, current_attempt) {
-                    // Extract body stream from response
-                    let body_stream = response.into_body_stream();
-                    
-                    // Enhanced progress tracking with bandwidth calculation
-                    if config.enable_progress {
-                        Self::emit_with_progress_tracking(&sender, body_stream, &config);
-                    } else {
-                        // Standard streaming without progress overhead
-                        for body_chunk in body_stream {
-                            emit!(sender, body_chunk);
-                        }
+            // Execute the request using the working pattern from server capability detection
+            tracing::info!(
+                target: "quyc::download::simple",
+                "About to execute HTTP request"
+            );
+            
+            // Fix: Execute HTTP request directly without nested tokio calls
+            // This mirrors the working pattern from server capability detection
+            let response = client.execute(request);
+            
+            tracing::info!(
+                target: "quyc::download::simple",
+                "HTTP request executed, about to collect headers"
+            );
+            
+            // Process headers to ensure response is ready (same as working server capability detection)
+            if let Err(e) = response.collect_and_cache_headers() {
+                tracing::error!(
+                    target: "quyc::download::simple",
+                    error = %e,
+                    "CRITICAL: Failed to collect headers for download request"
+                );
+                let error_msg = format!("Failed to collect headers: {e}");
+                emit!(
+                    sender,
+                    HttpBodyChunk {
+                        data: Bytes::from(error_msg),
+                        offset: 0,
+                        is_final: true,
+                        timestamp: Instant::now(),
                     }
+                );
+                return;
+            }
+            
+            tracing::info!(
+                target: "quyc::download::simple",
+                "Headers collected successfully"
+            );
+            
+            // Check response status
+            let status = response.status();
+            if status == 0 {
+                tracing::error!(
+                    target: "quyc::download::simple",
+                    "Request failed - no status code received (connection/protocol failure)"
+                );
+                let error_msg = "Request failed - no status code received";
+                emit!(
+                    sender,
+                    HttpBodyChunk {
+                        data: Bytes::from(error_msg),
+                        offset: 0,
+                        is_final: true,
+                        timestamp: Instant::now(),
+                    }
+                );
+                return;
+            }
+            
+            // Check if response indicates success
+            if let Ok(status_code) = http::StatusCode::from_u16(status)
+                && !status_code.is_success() {
+                    tracing::error!(
+                        target: "quyc::download::simple", 
+                        status = status,
+                        "Request failed with HTTP error status"
+                    );
+                    let error_msg = format!("Request failed with status {status}");
+                    emit!(
+                        sender,
+                        HttpBodyChunk {
+                            data: Bytes::from(error_msg),
+                            offset: 0,
+                            is_final: true,
+                            timestamp: Instant::now(),
+                        }
+                    );
                     return;
                 }
-                
-                // Retryable error - apply backoff delay and retry
-                tracing::debug!(
-                    target: "quyc::download::retry",
-                    attempt = current_attempt + 1,
-                    max_attempts = retry_config.max_attempts,
-                    delay_ms = current_delay.as_millis(),
-                    status = status,
-                    "Retrying download after error"
-                );
-                
-                // Sleep for backoff delay
-                std::thread::sleep(current_delay);
-                
-                // Update delay for next attempt
-                current_delay = retry_utils::exponential_backoff_with_jitter(
-                    &retry_config,
-                    current_delay,
-                    current_attempt,
-                );
-                
-                // Enhanced backoff for server throttling (429, 503)
-                if status == 429 || status == 503 {
-                    current_delay = retry_utils::server_throttling_backoff(
-                        &retry_config,
-                        current_delay,
-                        None, // No Retry-After header parsing in this implementation
-                    );
-                }
-                
-                current_attempt += 1;
-            }
+            
+            tracing::info!(
+                target: "quyc::download::simple",
+                status = status,
+                "Request successful - streaming response body"
+            );
+            
+            // Stream the response body with progress tracking
+            let body_stream = response.into_body_stream();
+            Self::emit_with_progress_tracking(&sender, body_stream, &config);
+            
+            tracing::info!(
+                target: "quyc::download::simple",
+                "Response body streaming completed"
+            );
         })
     }
 

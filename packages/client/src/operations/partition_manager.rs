@@ -55,10 +55,10 @@ impl PartitionManager {
     /// Based on manic's algorithm: `file_size` / `partition_count`
     #[must_use]
     pub fn calculate_partitions(file_size: u64, num_partitions: u8) -> Vec<ByteRange> {
-        if num_partitions <= 1 {
+        if num_partitions <= 1 || file_size == 0 {
             return vec![ByteRange {
                 start: 0,
-                end: file_size - 1,
+                end: file_size.saturating_sub(1),
                 size: file_size,
             }];
         }

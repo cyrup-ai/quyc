@@ -17,7 +17,10 @@ use crate::prelude::*;
 
 /// Trait for converting data types to form data
 pub trait IntoFormData {
-    /// Convert the data to a HashMap suitable for form encoding
+    /// Convert the data to a `HashMap` suitable for form encoding
+    /// 
+    /// # Errors
+    /// Returns an error if the data cannot be parsed or contains invalid UTF-8
     fn into_form_data(self) -> Result<HashMap<String, String>, String>;
 }
 
@@ -35,10 +38,11 @@ impl IntoFormData for &str {
     }
 }
 
-/// Implementation for HashMap<String, String> (direct use)
-impl IntoFormData for HashMap<String, String> {
+/// Implementation for `HashMap`<String, String> (direct use)
+impl<S: ::std::hash::BuildHasher> IntoFormData for HashMap<String, String, S> {
     fn into_form_data(self) -> Result<HashMap<String, String>, String> {
-        Ok(self)
+        // Convert to HashMap with default hasher
+        Ok(self.into_iter().collect())
     }
 }
 
@@ -46,7 +50,7 @@ impl IntoFormData for HashMap<String, String> {
 impl IntoFormData for Vec<u8> {
     fn into_form_data(self) -> Result<HashMap<String, String>, String> {
         let s = String::from_utf8(self)
-            .map_err(|e| format!("Invalid UTF-8 in form data: {}", e))?;
+            .map_err(|e| format!("Invalid UTF-8 in form data: {e}"))?;
         parse_form_string(&s)
     }
 }
@@ -55,7 +59,7 @@ impl IntoFormData for Vec<u8> {
 impl IntoFormData for &[u8] {
     fn into_form_data(self) -> Result<HashMap<String, String>, String> {
         let s = std::str::from_utf8(self)
-            .map_err(|e| format!("Invalid UTF-8 in form data: {}", e))?;
+            .map_err(|e| format!("Invalid UTF-8 in form data: {e}"))?;
         parse_form_string(s)
     }
 }
@@ -71,14 +75,17 @@ impl<const N: usize> IntoFormData for [(&str, &str); N] {
     }
 }
 
-/// Helper function to serialize any serde::Serialize type to form data
+/// Helper function to serialize any `serde::Serialize` type to form data
+/// 
+/// # Errors
+/// Returns an error if serialization fails or the resulting form data contains invalid UTF-8
 pub fn serialize_form_data<T: serde::Serialize>(data: T) -> Result<HashMap<String, String>, String> {
     serde_urlencoded::to_string(&data)
-        .map_err(|e| format!("Serde serialization failed: {}", e))
+        .map_err(|e| format!("Serde serialization failed: {e}"))
         .and_then(|s| parse_form_string(&s))
 }
 
-/// Parse a URL-encoded form string into a HashMap
+/// Parse a URL-encoded form string into a `HashMap`
 fn parse_form_string(s: &str) -> Result<HashMap<String, String>, String> {
     let mut map = HashMap::new();
     
@@ -89,14 +96,14 @@ fn parse_form_string(s: &str) -> Result<HashMap<String, String>, String> {
     for pair in s.split('&') {
         if let Some((key, value)) = pair.split_once('=') {
             let decoded_key = urlencoding::decode(key)
-                .map_err(|e| format!("Failed to decode key '{}': {}", key, e))?;
+                .map_err(|e| format!("Failed to decode key '{key}': {e}"))?;
             let decoded_value = urlencoding::decode(value)
-                .map_err(|e| format!("Failed to decode value '{}': {}", value, e))?;
+                .map_err(|e| format!("Failed to decode value '{value}': {e}"))?;
             map.insert(decoded_key.to_string(), decoded_value.to_string());
         } else {
             // Handle keys without values
             let decoded_key = urlencoding::decode(pair)
-                .map_err(|e| format!("Failed to decode key '{}': {}", pair, e))?;
+                .map_err(|e| format!("Failed to decode key '{pair}': {e}"))?;
             map.insert(decoded_key.to_string(), String::new());
         }
     }
@@ -248,7 +255,7 @@ impl QuycBuilder<BodyNotSet> {
     /// - `HashMap<String, String>`: Used directly
     /// - `Vec<u8>`: Parsed as URL-encoded form data
     /// - Serde structs: Serialized to form data
-    /// - Array tuples: Converted to HashMap
+    /// - Array tuples: Converted to `HashMap`
     ///
     /// # Arguments
     /// * `data` - The form data to serialize
@@ -267,7 +274,7 @@ impl QuycBuilder<BodyNotSet> {
             }
             Err(e) => {
                 // Set error state for deferred error handling
-                builder.request = builder.request.with_error(format!("Form serialization failed: {}", e));
+                builder.request = builder.request.with_error(format!("Form serialization failed: {e}"));
             }
         }
         

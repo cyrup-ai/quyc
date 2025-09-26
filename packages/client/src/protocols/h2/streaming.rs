@@ -70,7 +70,13 @@ impl H2ConnectionManager {
             let mut cx = Context::from_waker(waker);
 
             // Create handshake future for manual polling
-            let mut handshake = Box::pin(h2::client::Builder::new().handshake(io));
+            let mut handshake = Box::pin(
+                h2::client::Builder::new()
+                    .max_frame_size(16_777_215) // Maximum allowed by HTTP/2 spec (2^24 - 1)
+                    .initial_window_size(65_535 * 1024) // 64MB window for better throughput
+                    .enable_push(false) // Disable server push to avoid frame parsing issues
+                    .handshake(io)
+            );
 
             // Manual polling loop with exponential backoff
             let mut backoff_ms = 1;
